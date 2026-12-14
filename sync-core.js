@@ -85,11 +85,14 @@
     const inc = incl.length ? ` (incl. ${incl.join(" + ")})` : "";
     const m = RNG.exec(base);
     if (m){
-      const [, a, rest, street] = m; const nums = rest.trim().replace(/^[-\/\s]+|[-\/\s]+$/g, "").split(/\s*[-\/]\s*/);
-      let b = nums[nums.length - 1];
-      if (b.length < a.length && /^\d+$/.test(a) && /^\d+$/.test(b)) b = a.slice(0, a.length - b.length) + b;
-      return [{name: `${a} ${street}`, note: `#${n} Start (${base})${inc} - ${tasks}`, kind: "start", key: norm(base), loc},
-              {name: `${b} ${street}`, note: `#${n} End (${base})`, kind: "end", key: norm(base), loc}];
+      // "70-88 Coleman Ave": ONE property named as written; the pin (and navigation) goes to the first number, "70 Coleman Ave"
+      const [, a, , street] = m, nm = base + (tag ? " " + tag[0] : "") + (incl.length ? " + " + incl.join(" + ") : "");
+      return [{name: nm, note: `#${n} -${inc} ${tasks}`.replace("-  ", "- "), kind: "plain", key: norm(nm), loc, geo: `${a} ${street}`, multi: true, alt: ["start", norm(base)]}];
+    }
+    if (incl.length){
+      // "431+433 Queen St E": ONE property, one scope of work covering both; the pin goes to the first address
+      const nm = loc.replace(/\s*\+\s*/g, "+");
+      return [{name: nm, note: `#${n} -${inc} ${tasks}`.replace("-  ", "- "), kind: "plain", key: norm(nm), loc, geo: base, multi: true, alt: ["plain", norm(base + (tag ? " " + tag[0] : ""))]}];
     }
     return [{name: base + (tag ? " " + tag[0] : ""), note: `#${n} -${inc} ${tasks}`.replace("-  ", "- "), kind: "plain", key: norm(base + (tag ? " " + tag[0] : "")), loc}];
   }
@@ -122,7 +125,8 @@
     }));
     const used = new Set();
     const findOld = (pin, listName) => {
-      const arr = (idx[pin.kind][pin.key] || []).filter(x => !used.has(x.p.id));
+      let arr = (idx[pin.kind][pin.key] || []).filter(x => !used.has(x.p.id));
+      if (!arr.length && pin.alt) arr = (idx[pin.alt[0]][pin.alt[1]] || []).filter(x => !used.has(x.p.id));   // was split into separate pins before: keep the first one's pin
       return arr.find(x => x.l.name === listName) || arr[0] || null;
     };
     const newLists = [], summary = [], geocodeQ = [];
@@ -134,11 +138,11 @@
       (r.stops || []).filter(s => s && String(s.n || "").trim() && String(s.location || "").trim()).forEach(stop => stopPins(stop).forEach(pin => {
         const o = findOld(pin, old ? old.name : listName);
         let p;
-        if (o){ used.add(o.p.id); p = {...o.p, name: o.p.name || pin.name, note: pin.note}; if (pin.sb != null) p.sb = pin.sb; p._was = o; }
+        if (o){ used.add(o.p.id); p = {...o.p, name: pin.multi ? pin.name : (o.p.name || pin.name), note: pin.note}; if (pin.sb != null) p.sb = pin.sb; p._was = o; }
         else {
-          const c = coords[norm(pin.loc)] || null;
+          const c = (pin.geo && coords[norm(pin.geo)]) || coords[norm(pin.loc)] || null;
           p = {id: uid(), name: pin.name, address: "", note: pin.note, lat: c ? c[0] : null, lng: c ? c[1] : null}; if (pin.sb != null) p.sb = pin.sb;
-          if (!c) geocodeQ.push(p); p._new = true;
+          if (!c) geocodeQ.push(p); p._new = true; if (pin.geo) p._geo = pin.geo;
         }
         places.push(p);
       }));
@@ -156,11 +160,11 @@
     if (geocodeQ.length && geocode){
       log(`Finding locations for ${geocodeQ.length} new address${geocodeQ.length === 1 ? "" : "es"}\u{2026}`);
       for (const p of geocodeQ){
-        try { const g = await geocode(p.name); if (g){ p.lat = g.lat; p.lng = g.lng; if (g.address) p.address = g.address; p._guess = true; } } catch(e){}
+        try { const g = await geocode(p._geo || p.name); if (g){ p.lat = g.lat; p.lng = g.lng; if (g.address) p.address = g.address; p._guess = true; } } catch(e){}
         await new Promise(r => setTimeout(r, 400));
       }
     }
-    newLists.forEach(l => l.places.forEach(p => { delete p._was; delete p._new; }));
+    newLists.forEach(l => l.places.forEach(p => { delete p._was; delete p._new; delete p._geo; }));
     const flagged = []; newLists.forEach(l => l.places.forEach(p => { if (p._guess || p.lat == null) flagged.push({run: l.name, name: p.name, none: p.lat == null}); delete p._guess; }));
     const changed = summary.filter(s => s.isNew || s.added.length || s.removed.length || s.reordered || s.noteCh);
     const removedRuns = S.filter(l => !newLists.some(n => n.id === l.id)).map(l => l.name);
