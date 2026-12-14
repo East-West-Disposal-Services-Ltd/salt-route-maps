@@ -22,6 +22,9 @@ const COLORS = ["#1a73e8","#d93025","#188038","#f29900","#9334e6","#e8710a","#12
 const uid = () => Math.random().toString(36).slice(2,10) + Date.now().toString(36).slice(-4);
 const $ = (s, el=document) => el.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+// "22 Calls": a run counts its calls (stop numbers), not its pins (a call can have more than one pin)
+const callCount = l => new Set((l.places || []).map((p, i) => stopNum(p, i))).size;
+const callsTxt = l => { const n = callCount(l); return n + (n === 1 ? " Call" : " Calls"); };
 const stopNum = (p, i) => { const m = /^#\s*(\d+)/.exec(p.note || ""); return m ? m[1] : (p.stopNo || String(i + 1)); };
 const SM = window.EMBEDDED_SITEMAPS || {};
 const hasSM = p => !!(p.smimg && SM[p.smimg]) || !!p.sitemap;
@@ -375,7 +378,7 @@ function openHide(){
     <div style="display:flex;justify-content:space-between;margin:4px 0"><a href="#" id="hdAll">Show all</a><a href="#" id="hdNone">Hide all</a></div>
     <div style="max-height:55vh;overflow:auto">${S.lists.map((l, i) => `<label style="display:flex;gap:10px;align-items:center;padding:9px 2px;border-bottom:1px solid var(--line)">
       <input type="checkbox" data-hr="${i}" ${hid.has(l.name) ? "" : "checked"} style="width:22px;height:22px;flex:none">
-      <span style="width:12px;height:12px;border-radius:50%;background:${esc(l.color || "#1a73e8")};flex:none"></span><span>${esc(l.name)} <small style="color:#6b7385">· ${l.places.length}</small></span></label>`).join("") || "<p>No runs yet.</p>"}</div>
+      <span style="width:12px;height:12px;border-radius:50%;background:${esc(l.color || "#1a73e8")};flex:none"></span><span>${esc(l.name)} <small style="color:#6b7385">· ${callsTxt(l)}</small></span></label>`).join("") || "<p>No runs yet.</p>"}</div>
     <footer><button class="btn primary" id="hdDone">Done</button></footer>`;
   if (!d.open) d.showModal();
   const save = () => { const h = []; $("#dlgBody").querySelectorAll("[data-hr]").forEach(b => { if (!b.checked) h.push(S.lists[+b.dataset.hr].name); }); lsSet(hideKey(), h);
@@ -518,9 +521,9 @@ function renderSide(){
   $("#undoBtn").disabled = !undoStack.length;
 }
 function listsView(){
-  const total = S.lists.reduce((n,l) => n + l.places.length, 0);
+  const total = S.lists.reduce((n,l) => n + callCount(l), 0);
   return `<div class="toolbar"><button class="btn primary" id="newList">＋ New list</button><button class="btn" id="fitAll">Show all</button></div>
-  <div class="section-title">Lists · ${S.lists.length} · ${total} places</div>
+  <div class="section-title">Lists · ${S.lists.length} · ${total} calls</div>
   ${S.publishedAt ? `<div class="updated">🕒 Routes last updated ${fmtStamp(S.publishedAt)}</div>` : ""}
   ${ACCESS && ACCESS.role === "crew" ? `<div class="updated">👤 Signed in as <b>${esc(ACCESS.name)}</b>${ACCESS.offline ? " · offline, showing your saved runs" : ""}</div>` : ""}
   ${S.lists.some(isHid) ? `<div class="updated">🙈 ${S.lists.filter(isHid).length} hidden · <a href="#" onclick="openHide();return false">change</a></div>` : ""}
@@ -528,7 +531,7 @@ function listsView(){
     <div class="list-item" data-id="${l.id}">
       <span class="handle" title="Drag to reorder">⋮⋮</span>
       <input type="color" class="swatch" value="${l.color}" data-color="${l.id}" title="List colour">
-      <div class="name" data-open="${l.id}"><b>${esc(l.name)}</b><small>${l.places.length} place${l.places.length===1?"":"s"}${l.visible?"":" · hidden"}</small></div>
+      <div class="name" data-open="${l.id}"><b>${esc(l.name)}</b><small>${callsTxt(l)}${l.visible?"":" · hidden"}</small></div>
       <button class="icon" data-vis="${l.id}" title="${l.visible?"Hide":"Show"} on map">${l.visible?"👁":"🚫"}</button>
       <button class="icon" data-open="${l.id}" title="Open">›</button>
     </div>`).join("")}</div>
@@ -570,7 +573,7 @@ function detailView(l){
           <hr><button data-lact="del" style="color:var(--danger)">Delete list</button>
         </div></div>` : ""}
     </div>
-    <div class="section-title">${l.places.length} place${l.places.length===1?"":"s"} · in your order</div>
+    <div class="section-title">${callsTxt(l)} · in your order</div>
     <div id="runTime"></div>
     <div class="focusbar"><button type="button" id="focusBack">‹ Back to list</button></div>
     <div id="places">${(() => { const fi = ui.focusPlace ? l.places.findIndex(p => p.id === ui.focusPlace) : -1;
@@ -2580,7 +2583,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-14 g";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-14 h";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;

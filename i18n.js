@@ -111,7 +111,7 @@
     [/^📍 Arrival at stop (\S+) recorded$/, "📍 Llegada a la parada $1 registrada"],
     [/^📷 Photo saved for stop (.+)$/, "📷 Foto guardada para la parada $1"],
     [/^Sent (\d+) updates? to the office log$/, "Se enviaron $1 registros a la oficina"],
-    [/^Lists · (\d+) · (\d+) places$/, "Listas · $1 · $2 lugares"], [/^(\d+) places$/, "$1 lugares"], [/^(\d+) places · in your order$/i, "$1 lugares · en su orden"],
+    [/^Lists · (\d+) · (\d+) places$/, "Listas · $1 · $2 lugares"], [/^Lists · (\d+) · (\d+) calls$/, "Listas · $1 · $2 llamadas"], [/^(\d+) places$/, "$1 lugares"], [/^(\d+) places · in your order$/i, "$1 lugares · en su orden"], [/^(\d+) Calls?$/, "$1 llamadas"], [/^(\d+) Calls? · in your order$/i, "$1 llamadas · en su orden"],
     [/^🕒 Routes last updated (.+)$/, "🕒 Rutas actualizadas el $1"],
     [/^Directions unavailable right now\. Stop (\S+) is (.+) away in a straight line\.$/, "Indicaciones no disponibles ahora. La parada $1 está a $2 en línea recta."],
     [/^Hi (.+), which truck are you in\? It's saved on this phone and added to each completed stop\.$/, "Hola $1, ¿en qué camión va? Se guarda en este teléfono y se agrega a cada parada completada."],
