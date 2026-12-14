@@ -362,9 +362,34 @@ function bigPhoto(p){
     <footer><a class="btn" href="${streetLink(p)}" target="_blank" rel="noopener">Street View ↗</a><button class="btn" id="bpClose">Close</button></footer>`;
   $("#dlg").showModal(); $("#bpClose").onclick = () => $("#dlg").close();
 }
+// 🙈 Hide: each phone/computer picks which runs it shows (map + list). Everything shows until unticked. Kept on this device only.
+const hideKey = () => "routemaps:hideRuns:" + (window.__SECTION || "snow");
+const hiddenRuns = () => new Set(lsGet(hideKey()) || []);
+const isHid = l => hiddenRuns().has(l.name);
+function hideBadge(){ const n = S.lists.filter(isHid).length, b = $("#hideN"), btn = $("#hideBtn"); if (!b) return;
+  b.textContent = n ? n : ""; b.style.display = n ? "" : "none"; btn.classList.toggle("primary", !!n); btn.title = n ? n + " run" + (n === 1 ? "" : "s") + " hidden: tap to choose" : "Choose which runs to show"; }
+function openHide(){
+  const d = $("#dlg"), hid = hiddenRuns();
+  $("#dlgBody").innerHTML = `<h3>🙈 Show / hide runs</h3>
+    <p style="color:#6b7385;margin:0 0 6px">Ticked runs show on the map and list. This only changes this device.</p>
+    <div style="display:flex;justify-content:space-between;margin:4px 0"><a href="#" id="hdAll">Show all</a><a href="#" id="hdNone">Hide all</a></div>
+    <div style="max-height:55vh;overflow:auto">${S.lists.map((l, i) => `<label style="display:flex;gap:10px;align-items:center;padding:9px 2px;border-bottom:1px solid var(--line)">
+      <input type="checkbox" data-hr="${i}" ${hid.has(l.name) ? "" : "checked"} style="width:22px;height:22px;flex:none">
+      <span style="width:12px;height:12px;border-radius:50%;background:${esc(l.color || "#1a73e8")};flex:none"></span><span>${esc(l.name)} <small style="color:#6b7385">· ${l.places.length}</small></span></label>`).join("") || "<p>No runs yet.</p>"}</div>
+    <footer><button class="btn primary" id="hdDone">Done</button></footer>`;
+  if (!d.open) d.showModal();
+  const save = () => { const h = []; $("#dlgBody").querySelectorAll("[data-hr]").forEach(b => { if (!b.checked) h.push(S.lists[+b.dataset.hr].name); }); lsSet(hideKey(), h);
+    if (ui.openList && isHid(getList(ui.openList) || {})) ui.openList = null; hideBadge(); renderSide(); renderMap(); };
+  $("#dlgBody").querySelectorAll("[data-hr]").forEach(b => b.onchange = save);
+  $("#hdAll").onclick = e => { e.preventDefault(); $("#dlgBody").querySelectorAll("[data-hr]").forEach(b => b.checked = true); save(); };
+  $("#hdNone").onclick = e => { e.preventDefault(); $("#dlgBody").querySelectorAll("[data-hr]").forEach(b => b.checked = false); save(); };
+  $("#hdDone").onclick = () => d.close();
+}
 function renderMap(){
   layer.clearLayers(); for (const k in markers) delete markers[k];
+  hideBadge();
   S.lists.forEach(l => {
+    if (isHid(l) && ui.openList !== l.id) return;
     if (ui.openList ? ui.openList !== l.id : !l.visible) return;
     const dim = ui.openList && ui.openList !== l.id;
     const pts = [];
@@ -411,7 +436,7 @@ function fitList(l){
   else if (pts.length) map.fitBounds(pts, {padding: [40,40], maxZoom: 17});
 }
 function fitAll(){
-  const pts = []; S.lists.forEach(l => l.visible && l.places.forEach(p => hasLoc(p) && pts.push([p.lat,p.lng])));
+  const pts = []; S.lists.forEach(l => l.visible && !isHid(l) && l.places.forEach(p => hasLoc(p) && pts.push([p.lat,p.lng])));
   if (pts.length) map.fitBounds(pts, {padding: [40,40], maxZoom: 16});
 }
 
@@ -498,7 +523,8 @@ function listsView(){
   <div class="section-title">Lists · ${S.lists.length} · ${total} places</div>
   ${S.publishedAt ? `<div class="updated">🕒 Routes last updated ${fmtStamp(S.publishedAt)}</div>` : ""}
   ${ACCESS && ACCESS.role === "crew" ? `<div class="updated">👤 Signed in as <b>${esc(ACCESS.name)}</b>${ACCESS.offline ? " · offline, showing your saved runs" : ""}</div>` : ""}
-  <div id="lists">${S.lists.map(l => `
+  ${S.lists.some(isHid) ? `<div class="updated">🙈 ${S.lists.filter(isHid).length} hidden · <a href="#" onclick="openHide();return false">change</a></div>` : ""}
+  <div id="lists">${S.lists.filter(l => !isHid(l)).map(l => `
     <div class="list-item" data-id="${l.id}">
       <span class="handle" title="Drag to reorder">⋮⋮</span>
       <input type="color" class="swatch" value="${l.color}" data-color="${l.id}" title="List colour">
@@ -518,7 +544,7 @@ function bindListsView(){
   $("#side").querySelectorAll("[data-open]").forEach(el => el.onclick = () => { ui.openList = el.dataset.open; ui.selPlace = ui.editPlace = null; ui.results = null; render(); fitList(getList(ui.openList)); });
   $("#side").querySelectorAll("[data-vis]").forEach(el => el.onclick = () => commit(() => { const l = getList(el.dataset.vis); l.visible = !l.visible; }, {view: true}));
   $("#side").querySelectorAll("[data-color]").forEach(el => el.onchange = () => commit(() => { getList(el.dataset.color).color = el.value; }));
-  sortables.push(Sortable.create($("#lists"), {disabled: !ADMIN || isDispLike(), handle: ".handle", animation: 150, onEnd: e => { if (e.oldIndex === e.newIndex) return; commit(() => { const [x] = S.lists.splice(e.oldIndex, 1); S.lists.splice(e.newIndex, 0, x); }); }}));
+  sortables.push(Sortable.create($("#lists"), {disabled: !ADMIN || isDispLike() || S.lists.some(isHid), handle: ".handle", animation: 150, onEnd: e => { if (e.oldIndex === e.newIndex) return; commit(() => { const [x] = S.lists.splice(e.oldIndex, 1); S.lists.splice(e.newIndex, 0, x); }); }}));
 }
 function detailView(l){
   const others = S.lists.filter(x => x.id !== l.id);
@@ -2554,7 +2580,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-14 b";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-14 c";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3001,7 +3027,7 @@ async function loadDash(url){
 }
 // get the dashboard ready in the background after an admin opens the app, so the first tap is instant
 if (ADMIN && DASH_URL) setTimeout(() => { if (!navigator.onLine) return; dashFetch(dashToday()).catch(() => {}); }, 6000);
-$("#dashBtn").onclick = openDash;
+$("#dashBtn").onclick = openDash; $("#hideBtn").onclick = openHide;
 // the dashboard asks the app to load another of its pages (dates, SALT / Disposal) inside the panel
 window.addEventListener("message", e => {
   const u = e.data && e.data.ewDashNav; if (!u || typeof u !== "string" || !/^https:\/\/script\.google\.com\//.test(u)) return;
