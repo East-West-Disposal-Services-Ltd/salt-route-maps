@@ -985,6 +985,36 @@ async function openPushSend(){
     else toast(r && r.error === "nobody subscribed" ? "Nobody you picked has notifications turned on yet." : r && r.error === "no key" ? "Notifications aren't set up yet: add ONESIGNAL_KEY to the Google script's Script properties." : r && r.error === "Unknown action" ? "This needs the updated Google script." : "Couldn't send: " + apiErr(r), 6000);
   };
 }
+// ⚡ Force update (admin): every phone with the app open reloads the newest version within about a minute (a phone mid-form or in Drive waits until it's free)
+function openForceUpdate(){
+  if (!ADMIN) return;
+  const fld = "width:100%;box-sizing:border-box;font-size:16px;padding:9px 11px;border:1px solid var(--line);border-radius:10px";
+  $("#dlgBody").innerHTML = `<h3>⚡ Force update</h3>
+    <p style="margin:0 0 8px">Every phone with the app open reloads the newest app and routes within about a minute. A driver in the middle of a form or in Drive mode gets it as soon as they finish. Phones with the app closed get it next time they open it.</p>
+    <label style="display:flex;gap:10px;align-items:center;margin:8px 0"><input type="checkbox" id="fuPush" checked style="width:22px;height:22px"> <b>Also send a notification to everyone</b></label>
+    <div id="fuPushBox">
+      <input id="fuTitle" type="text" maxlength="80" value="App updated" style="${fld};margin:4px 0">
+      <textarea id="fuText" maxlength="500" style="${fld};min-height:80px;font:15px/1.4 system-ui">The route app has been updated. Open it to get the newest version.</textarea>
+      <small style="color:#6b7385;display:block">Only phones that turned on 🔔 Notifications get it.</small></div>
+    <footer><button class="btn" id="fuClose">Cancel</button><button class="btn primary" id="fuGo">⚡ Force update</button></footer>`;
+  const d = $("#dlg"); if (!d.open) d.showModal(); $("#fuClose").onclick = () => d.close();
+  $("#fuPush").onchange = () => { $("#fuPushBox").style.display = $("#fuPush").checked ? "" : "none"; };
+  $("#fuGo").onclick = async () => {
+    const push = $("#fuPush").checked, title = $("#fuTitle").value.trim(), body = $("#fuText").value.trim();
+    if (push && !body) return toast("Type a message, or untick the notification");
+    if (!confirm("Update every phone now?" + (push ? " A notification goes to everyone too." : ""))) return;
+    const go = $("#fuGo"); go.disabled = true; go.textContent = "Updating…";
+    let r = null; try { r = await adminApi("app.force"); } catch(e){}
+    if (!r || !r.ok){ go.disabled = false; go.textContent = "⚡ Force update"; return toast("Couldn't reach the office script: " + apiErr(r), 4000); }
+    lsSet(FORCE_SEEN, r.force);   // this computer doesn't need to reload itself
+    let pushed = "";
+    if (push){ let dj = null; try { dj = await adminApi("drivers.list"); } catch(e){}
+      const tags = []; ((dj && dj.drivers) || []).forEach(x => { tags.push("p_d" + x.id); (x.helpers || []).forEach(h => tags.push("p_h" + h.id)); });
+      let pr = null; if (tags.length) try { pr = await adminApi("push.send", {to: tags, title, body}); } catch(e){}
+      pushed = pr && pr.ok ? " · notification sent" : " · notification not sent" + (pr && pr.error ? " (" + pr.error + ")" : ""); }
+    d.close(); toast("⚡ Update sent to every phone" + pushed, 4500);
+  };
+}
 function sendHelperPin(h, driverName, back){
   const msgs = {
     en: () => `👷 ${h.name}, you're helping ${driverName} on the salt runs.\n\nOpen this link: ${HOSTED}\nYour PIN: ${h.pin}\n\n${h.canSubmit ? "You can see the runs and record work." : "You can see the runs and what needs to be done (view only)."}\nTap "Sign out (helper)" at the top when you're done.`,
@@ -2583,7 +2613,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-14 h";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-14 i";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -2611,6 +2641,29 @@ function showUpdate(v){
   document.body.appendChild(b);
 }
 window.__checkUpdate = checkUpdate;
+// ⚡ Force update from the office: ask the script about once a minute; a newer stamp reloads the app (fresh app files + routes)
+const FORCE_SEEN = "routemaps:forceSeen";
+let forceWait = 0;
+async function checkForce(){
+  if (!logUrl() || !navigator.onLine || document.visibilityState !== "visible") return;
+  let j = null; try { j = await apiCall({action: "app.ver"}, 10000); } catch(e){}
+  if (!j || !j.ok) return;
+  const f = +j.force || 0, seen = lsGet(FORCE_SEEN);
+  if (seen == null){ lsSet(FORCE_SEEN, f); return; }   // first time on this phone: just remember it
+  if (f > +seen) forceNow(f);
+}
+function forceNow(f){
+  const ae = document.activeElement, typing = ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName);
+  const busy = (typeof NAV !== "undefined" && NAV.on) || ($("#dlg") && $("#dlg").open) || typing;
+  if (busy){ if (!forceWait){ toast("⚡ The office sent an app update: it installs when you finish this", 4000); }
+    clearTimeout(forceWait); forceWait = setTimeout(() => forceNow(f), 15000); return; }
+  lsSet(FORCE_SEEN, f); toast("⚡ Updating the app…", 2000);
+  (async () => { try { await fetch(location.pathname, {cache: "reload"}); } catch(e){}
+    try { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map(r => r.update().catch(() => {}))); } catch(e){}
+    setTimeout(() => location.reload(), 300); })();
+}
+setTimeout(checkForce, 6000); setInterval(checkForce, 60000);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") setTimeout(checkForce, 1500); });
 setTimeout(checkUpdate, 2500); setInterval(checkUpdate, 5 * 60 * 1000);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkUpdate(); });
 
@@ -3051,6 +3104,7 @@ fm.querySelectorAll("[data-act]").forEach(b => b.onclick = () => { fm.classList.
   if (a === "truck"){ askDriver(() => toast("Saved on this phone")); return; }
   if (a === "sms"){ openSms(); return; }
   if (a === "pushsend"){ openPushSend(); return; }
+  if (a === "forceupd"){ openForceUpdate(); return; }
   if (a === "ui-big" || a === "ui-hc"){ const k = a === "ui-big" ? "big" : "hc"; lsSet("routemaps:ui-" + k, !uiPref(k)); applyUiPrefs(); return; }
   if (a === "ui-rot"){ const on = !uiPref("rot"); lsSet("routemaps:ui-rot", on); applyUiPrefs(); applyRotate();
     toast(on ? "Two-finger rotate on: twist two fingers to turn the map" : "Two-finger rotate off: the map points north again", 3000); return; }
