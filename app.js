@@ -46,7 +46,32 @@ function normalize(m){
     l.color = l.color || COLORS[i % COLORS.length]; l.visible = l.visible !== false;
     l.places = (l.places || []).map(p => ({id: p.id || uid(), name: p.name || "", address: p.address || "",
       note: p.note || "", sitemap: p.sitemap || "", smimg: p.smimg || "", lat: p.lat == null ? null : +p.lat, lng: p.lng == null ? null : +p.lng, ...(p.stopNo ? {stopNo: String(p.stopNo)} : {}), ...(p.sb != null && p.sb !== "" ? {sb: +p.sb} : {})})); });
+  m.lists.forEach(l => { l.places = mergeMulti(l.places); });
   return m;
+}
+// One property per call: "70-88 Coleman Ave" used to come in as two pins (Start 70 / End 88), and "431+433 Queen St E" was named
+// after the first address only. Keep ONE pin named as written (pin + navigation stay on the first address), one scope of work.
+function mergeMulti(places){
+  const ends = new Set();
+  places.forEach(p => { const e = /^#\s*(\d+)\s*End\s*\(([^)]*)\)/i.exec(p.note || ""); if (e) ends.add(e[1] + "|" + e[2].trim().toLowerCase()); });
+  const out = [];
+  places.forEach(p => {
+    const note = p.note || "";
+    if (/^#\s*\d+\s*End\s*\(/i.test(note)){
+      const e = /^#\s*(\d+)\s*End\s*\(([^)]*)\)/i.exec(note);
+      if (places.some(q => q !== p && new RegExp("^#\\s*" + e[1] + "\\s*Start\\s*\\(", "i").test(q.note || ""))) return;   // its Start pin carries the property
+      out.push(p); return; }
+    const st = /^#\s*(\d+)\s*Start\s*\(([^)]*)\)\s*(?:\(incl\.\s*([^)]*)\))?\s*-?\s*([\s\S]*)$/i.exec(note);
+    if (st){ const [, n, range, incl, rest] = st;
+      out.push({...p, name: range.trim() + (incl ? " + " + incl.trim() : ""), note: `#${n} -${incl ? ` (incl. ${incl.trim()})` : ""} ${rest}`.replace(/\s+$/, "")}); return; }
+    const pl = /^#\s*\d+\s*-\s*\(incl\.\s*([^)]*)\)/i.exec(note);
+    if (pl && !/\+/.test(p.name || "")){
+      const parts = [p.name, ...pl[1].split(/\s*\+\s*/)].map(x => /^(\d+[A-Za-z]?(?:[-\/]\d+[A-Za-z]?)*)\s+(.+)$/.exec(String(x).trim()));
+      const same = parts.every(x => x && x[2].toLowerCase() === parts[0][2].toLowerCase());
+      out.push({...p, name: same ? parts.map(x => x[1]).join("+") + " " + parts[0][2] : [p.name, ...pl[1].split(/\s*\+\s*/)].join(" + ")}); return; }
+    out.push(p);
+  });
+  return out;
 }
 function lsGet(k){ try { return JSON.parse(localStorage.getItem(k)); } catch(e){ return null; } }
 function lsSet(k,v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} }
@@ -2613,7 +2638,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-14 i";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-14 j";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
