@@ -2580,7 +2580,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-14 c";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-14 e";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3887,7 +3887,7 @@ async function fetchRoute(){
   if (NAV.idx !== idx && !NAV.route) fetchRoute();   // the driver skipped ahead while this was loading
 }
 // ---------- Geofence: records arriving at and leaving each stop on the run being driven ----------
-const GEO_IN = 50, GEO_OUT = 120, GEO_MAXACC = 75, GEO_COOLDOWN = 3 * 60000;
+const GEO_IN = 50, GEO_OUT = 120, GEO_MAXACC = 75, GEO_COOLDOWN = 3 * 60000;   // "left site" only counts past 120 m
 function stopDist(s, here){ let best = Infinity, bp = null; s.places.forEach(p => { if (hasLoc(p)){ const d = hav(here, [p.lat, p.lng]); if (d < best){ best = d; bp = p; } } }); return {d: best, p: bp}; }
 const fmtDur = ms => { const m = Math.round(ms / 60000); return m < 1 ? "under 1 min" : m < 60 ? m + " min" : Math.floor(m / 60) + " h " + (m % 60) + " min"; };
 function geofence(){
@@ -3897,19 +3897,25 @@ function geofence(){
   navStops(NAV.list).forEach(s => {
     const {d, p} = stopDist(s, here); if (!p) return;
     const ins = G.inside[s.num];
+    if (ins && d <= GEO_OUT) G.far && delete G.far[s.num];   // back in range: start the "really left?" count over
     if (!ins && d <= GEO_IN && !(G.left[s.num] && now - G.left[s.num] < GEO_COOLDOWN)){
       G.inside[s.num] = {t: now, p};
       logEvent("arrived", NAV.list, p, s.num, "", {t: now, pos: {...NAV.pos}, dist: Math.round(d)});
       toast(`📍 Arrival at stop ${s.num} recorded`, 2500);
     } else if (ins && d > GEO_OUT){
-      delete G.inside[s.num]; G.left[s.num] = now;
+      G.far = G.far || {}; G.far[s.num] = (G.far[s.num] || 0) + 1;
+      if (G.far[s.num] < 2) return;   // one jumpy GPS reading isn't leaving: needs two in a row past 120 m
+      delete G.far[s.num]; delete G.inside[s.num]; G.left[s.num] = now;
       logEvent("departed", NAV.list, ins.p, s.num, "", {t: now, pos: {...NAV.pos}, dist: Math.round(d), onsite: fmtDur(now - ins.t)});
     }
   });
 }
 function geofenceEnd(){
   const G = NAV.geo; if (!G || !NAV.list) return; const now = Date.now();
-  Object.entries(G.inside).forEach(([num, ins]) => logEvent("departed", NAV.list, ins.p, num, "", {t: now, pos: NAV.pos ? {...NAV.pos} : null, onsite: fmtDur(now - ins.t) + " (drive ended)"}));
+  // Drive ended: only record "left" if the phone is really more than 120 m from the stop (a driver parked on site hasn't left)
+  Object.entries(G.inside).forEach(([num, ins]) => { if (!NAV.pos || !hasLoc(ins.p)) return;
+    const d = hav([NAV.pos.lat, NAV.pos.lng], [ins.p.lat, ins.p.lng]); if (d <= GEO_OUT || (NAV.pos.acc || 999) > GEO_MAXACC) return;
+    logEvent("departed", NAV.list, ins.p, num, "", {t: now, pos: {...NAV.pos}, dist: Math.round(d), onsite: fmtDur(now - ins.t) + " (drive ended)"}); });
   NAV.geo = null;
 }
 function onPos(p){
