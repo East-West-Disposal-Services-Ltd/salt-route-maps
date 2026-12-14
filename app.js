@@ -2554,7 +2554,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-11 z4";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-14 b";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -2669,7 +2669,8 @@ document.addEventListener("keydown", e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)){ e.preventDefault(); undo(); }
   if (e.key === "Escape" && ui.pick) endPick();
 });
-{ const tb = document.querySelector('[data-act="truck"]'); if (tb && IS_HELPER) tb.style.display = "none"; if (tb && window.__SECTION === "disposal") tb.textContent = "🚚 Truck"; const da = $("#dumpsAct"); if (da && window.__SECTION === "disposal") da.style.display = ""; }
+{ const tb = document.querySelector('[data-act="truck"]'); if (tb && IS_HELPER) tb.style.display = "none"; if (tb && window.__SECTION === "disposal") tb.textContent = "🚚 Truck"; const da = $("#dumpsAct"); if (da && window.__SECTION === "disposal") da.style.display = "";
+  const ss = $("#saltSitesAct"); if (ss && (window.__SECTION || "snow") === "snow") ss.style.display = ""; }
 { const ca = $("#contactsAct"); if (ca && IS_DRIVER) ca.style.display = ""; }
 // 🔔 Notifications (OneSignal): a phone follows its driver (a helper: the drivers they ride with) and gets a notification when the
 // office changes their runs or orders, even with the app closed. iPhone: only once the app is on the home screen.
@@ -2828,6 +2829,39 @@ const DUMPS = [
 ];
 const dumpPhoto = d => `https://api.mapbox.com/styles/v1/mapbox/satellite-streets-v12/static/pin-l+e8710a(${d.lng},${d.lat})/${d.lng},${d.lat},16.3,0/600x260@2x?access_token=${MAPBOX_TOKEN}`;
 const dumpDrive = d => `https://www.google.com/maps/dir/?api=1&destination=${d.lat},${d.lng}&travelmode=driving`;
+// 🧂 Salt Reloading Sites (Snow → Menu): from the office's "Salt Reloading Sites" list. Drive only where the list gives a street address.
+const SALT_SITES = [
+  {n: "20 Maud St", t: "Bin", key: true, a: "20 Maud St, Toronto, ON"},
+  {n: "409 King St", t: "Bin", key: true, a: "409 King St W, Toronto, ON"},
+  {n: "68 Broadview Ave", t: "2 bins", key: true, a: "68 Broadview Ave, Toronto, ON"},
+  {n: "Porsche Dealership", t: "2 bins", key: true},
+  {n: "Liberty Mowalt", t: "Skidsteer", lock: true},
+  {n: "Finch", t: "Skidsteer"},
+  {n: "Draglam (Horner & Kipling)", t: "Vendor", a: "Horner Ave & Kipling Ave, Toronto, ON"},
+  {n: "47 Ingram Dr", t: "Vendor", a: "47 Ingram Dr, Toronto, ON"},
+  {n: "Senso", t: "Vendor"},
+];
+async function openSaltSites(){
+  let codes = (lsGet("routemaps:saltCodes") || {});   // combos come from the office script after sign-in, never from the public code
+  const d = $("#dlg"), tag = (txt, bg, fg) => `<span style="display:inline-block;font-size:13px;font-weight:700;padding:2px 9px;border-radius:999px;background:${bg};color:${fg};margin:2px 4px 0 0">${txt}</span>`;
+  const card = (x, i) => `<div style="border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin:10px 0;background:var(--card,#fff)">
+      <b style="font-size:17px">${i + 1}. ${esc(x.n)}</b>
+      <div style="margin:4px 0 2px">${tag(x.t === "Vendor" ? "🏪 Vendor" : x.t === "Skidsteer" ? "🚜 Skidsteer" : "🧂 " + x.t, "#e8f0fe", "#174ea6")}${x.key ? tag("🔑 Need key", "#fef7e0", "#7a4f01") : ""}${x.lock ? `<span data-lock="${esc(x.n)}">${tag(codes[x.n] ? "🔒 Lockbox combo: " + esc(codes[x.n]) : codes.__wait ? "🔒 Lockbox · getting the combo…" : "🔒 Lockbox · ask the office for the combo", "#fef7e0", "#7a4f01")}</span>` : ""}</div>
+      ${x.a ? `<div style="color:#3c4043;margin:4px 0 0">${esc(x.a)}</div>
+        <a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(x.a)}" target="_blank" rel="noopener" style="margin-top:10px;width:100%;box-sizing:border-box;justify-content:center;min-height:46px;background:#1a73e8;border-color:#1a73e8;color:#fff;font-weight:700;text-decoration:none">🚗 Drive</a>`
+        : `<div style="color:#6b7385;font-size:14px;margin-top:4px">No street address on the list: ask the office for directions.</div>`}
+    </div>`;
+  $("#dlgBody").innerHTML = `<h3>🧂 Salt Reloading Sites</h3>
+    <div tabindex="-1" style="max-height:66vh;overflow:auto;outline:none;border:0">${SALT_SITES.map(card).join("")}</div>
+    <footer><button class="btn" id="ssClose">Close</button></footer>`;
+  if (!d.open) d.showModal(); $("#ssClose").onclick = () => d.close();
+  if (!logUrl() || !(CREW_PW || (ACCESS && ACCESS.pin))) return;
+  let j = null; try { j = await apiCall({action: "salt.sites", key: CREW_PW || undefined, pin: ACCESS && ACCESS.pin || undefined}, 12000); } catch(e){}
+  if (!j || !j.ok || !j.codes) return;
+  codes = j.codes; lsSet("routemaps:saltCodes", codes);
+  if (!d.open) return;
+  document.querySelectorAll("[data-lock]").forEach(el => { const c = codes[el.dataset.lock]; if (c) el.innerHTML = tag("🔒 Lockbox combo: " + esc(c), "#fef7e0", "#7a4f01"); });
+}
 async function openDumps(){
   const d = $("#dlg"), fld = "width:100%;box-sizing:border-box;font-size:16px;padding:9px 11px;border:1px solid var(--line);border-radius:10px";
   let here = null;
@@ -2999,6 +3033,7 @@ fm.querySelectorAll("[data-act]").forEach(b => b.onclick = () => { fm.classList.
   if (a === "contacts"){ openContacts(); return; }
   if (a === "notify"){ openNotify(); return; }
   if (a === "dumps"){ openDumps(); return; }
+  if (a === "saltsites"){ openSaltSites(); return; }
   if (a === "admin-in"){ if (window.__FROM_SITE) signOutSite(true); else adminSignIn(); }
   if (a === "signout") signOutSite(false);
   if (a === "sections"){ location.reload(); return; }
