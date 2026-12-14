@@ -2580,7 +2580,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-14 f";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-14 g";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -2879,7 +2879,7 @@ async function openSaltSites(){
       <a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(x.a)}" target="_blank" rel="noopener" style="margin-top:10px;width:100%;box-sizing:border-box;justify-content:center;min-height:46px;background:#1a73e8;border-color:#1a73e8;color:#fff;font-weight:700;text-decoration:none">🚗 Drive</a>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${call(x.p, x.pn)}${x.p2 ? call(x.p2, x.pn ? "Salt Depot" : "") : ""}</div>
     </div>`;
-  $("#dlgBody").innerHTML = `<h3>🧂 Salt Depot</h3>
+  $("#dlgBody").innerHTML = `<h3><span class="saltico" style="vertical-align:-3px"></span>Salt Depot</h3>
     <div tabindex="-1" style="max-height:66vh;overflow:auto;outline:none;border:0">${SALT_SITES.map(card).join("")}
       <small style="display:block;color:#9aa0a6;margin:4px 0 8px">From saltdepot.ca/locations, checked Dec 14, 2026. Yard hours vary: call the switchboard.</small></div>
     <footer><button class="btn" id="ssClose">Close</button></footer>`;
