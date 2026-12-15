@@ -1010,6 +1010,35 @@ async function openPushSend(){
     else toast(r && r.error === "nobody subscribed" ? "Nobody you picked has notifications turned on yet." : r && r.error === "no key" ? "Notifications aren't set up yet: add ONESIGNAL_KEY to the Google script's Script properties." : r && r.error === "Unknown action" ? "This needs the updated Google script." : "Couldn't send: " + apiErr(r), 6000);
   };
 }
+// 👤 Which admin is this? Asked once after an admin signs in (kept on this device), so work an admin submits
+// shows on the dashboard as "Wayne (Admin)" instead of just "Admin".
+const ADMIN_NAMES = ["Wayne", "Larry", "Jessie", "Jay", "Kathy"];
+const adminWho = () => String(lsGet("routemaps:adminWho") || "").trim();
+const isAdminNow = () => !!((typeof ADMIN !== "undefined" && ADMIN) || (ACCESS && ACCESS.role === "admin"));
+function askAdminWho(force){
+  if (!isAdminNow() || (!force && adminWho())) return;
+  const d = $("#dlg"); if (d.open && !force) return setTimeout(() => askAdminWho(), 3000);   // after the current window closes
+  const cur = adminWho(), other = cur && !ADMIN_NAMES.includes(cur);
+  const opt = (v, lab) => `<label style="display:flex;gap:12px;align-items:center;padding:12px 10px;border:1px solid var(--line);border-radius:12px;margin:6px 0;font-size:17px;cursor:pointer">
+      <input type="radio" name="aw" value="${esc(v)}" ${(v === cur || (v === "__other" && other)) ? "checked" : ""} style="width:22px;height:22px;flex:none"> ${lab}</label>`;
+  $("#dlgBody").innerHTML = `<h3>👤 Who's signing in?</h3>
+    <p style="margin:0 0 6px">So any work you submit shows on the dashboard under your name.</p>
+    <form id="awForm">${ADMIN_NAMES.map((n, i) => opt(n, `${i + 1}. ${esc(n)}`)).join("")}${opt("__other", (ADMIN_NAMES.length + 1) + ". Other")}
+      <input id="awOther" type="text" autocomplete="off" maxlength="40" placeholder="Your name" value="${other ? esc(cur) : ""}" style="display:${other ? "block" : "none"};width:100%;box-sizing:border-box;font-size:17px;padding:11px 13px;border:1.5px solid #c4c9d4;border-radius:12px;margin:4px 0 0">
+      <p id="awErr" style="color:var(--danger);min-height:18px;margin:6px 0 0"></p>
+      <footer>${force ? `<button class="btn" type="button" id="awCancel">Cancel</button>` : ""}<button class="btn primary" type="submit">Continue</button></footer></form>`;
+  if (!d.open) d.showModal();
+  const f = $("#awForm"), oth = $("#awOther");
+  f.querySelectorAll("input[name=aw]").forEach(r => r.onchange = () => { oth.style.display = r.value === "__other" && r.checked ? "block" : "none"; $("#awErr").textContent = ""; });
+  if ($("#awCancel")) $("#awCancel").onclick = () => d.close();
+  f.onsubmit = e => { e.preventDefault();
+    const v = (f.querySelector("input[name=aw]:checked") || {}).value;
+    if (!v) return ($("#awErr").textContent = "Pick your name.");
+    const name = v === "__other" ? oth.value.trim() : v;
+    if (!name) return ($("#awErr").textContent = "Type your name.");
+    lsSet("routemaps:adminWho", name); d.close(); toast("👤 Signed in as " + name + " (Admin)", 3000); };
+}
+setTimeout(() => askAdminWho(), 2500);
 // ⚡ Force update (admin): every phone with the app open reloads the newest version within about a minute (a phone mid-form or in Drive waits until it's free)
 function openForceUpdate(){
   if (!ADMIN) return;
@@ -1197,7 +1226,7 @@ async function signOutSite(toAdmin){
     while (Date.now() < until && (lsGet(LOGQ) || []).length){ await flushLog(); await new Promise(r => setTimeout(r, 400)); }
     try { localStorage.removeItem("routemaps:signinPos"); localStorage.removeItem("routemaps:timerPos"); } catch(e){}
   }
-  try { localStorage.removeItem("routemaps:access"); localStorage.removeItem("routemaps:admin"); localStorage.removeItem("routemaps:crew"); } catch(e){}
+  try { localStorage.removeItem("routemaps:access"); localStorage.removeItem("routemaps:admin"); localStorage.removeItem("routemaps:crew"); localStorage.removeItem("routemaps:adminWho"); } catch(e){}
   location.hash = toAdmin ? "admin" : ""; location.reload();
 }
 
@@ -1865,6 +1894,7 @@ async function logEvent(event, l, p, num, photo, extra = {}){
   if (!CREW_PW){ if (!warnedCrew){ warnedCrew = true; toast("Saved on this phone. Sign in as crew to send it to the office log.", 3500); } return; }
   const dv = lsGet("routemaps:driver") || {};
   if (knownDriver()) dv.name = knownDriver();
+  if (isAdminNow() && adminWho()) dv.name = adminWho() + " (Admin)";   // an admin submitting work shows up by name on the dashboard
   if (!dv.name && ACCESS && ACCESS.name) dv.name = ACCESS.name;   // never log a blank driver
   if (IS_HELPER){ dv.name = ACCESS.name + " · with " + ACCESS.driverName; dv.truck = dv.truck || ACCESS.truck || ""; }
   l = l || {name: ""}; p = p || {name: ""};
@@ -2654,7 +2684,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-14 k";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-15 a";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -2749,6 +2779,7 @@ function adminSignIn(){
     if (h !== ADMIN_HASH){ $("#adErr").textContent = "Wrong password."; $("#adPw").select(); return; }
     ADMIN = true; lsSet("routemaps:admin", ADMIN_HASH); d.close(); applyRole(); render({noFit: true});
     toast("Admin mode: you can edit. Use Menu → Publish to update the site.", 4000);
+    askAdminWho();
   };
 }
 
@@ -3146,6 +3177,7 @@ fm.querySelectorAll("[data-act]").forEach(b => b.onclick = () => { fm.classList.
   if (a === "sms"){ openSms(); return; }
   if (a === "pushsend"){ openPushSend(); return; }
   if (a === "forceupd"){ openForceUpdate(); return; }
+  if (a === "adminwho"){ askAdminWho(true); return; }
   if (a === "ui-big" || a === "ui-hc"){ const k = a === "ui-big" ? "big" : "hc"; lsSet("routemaps:ui-" + k, !uiPref(k)); applyUiPrefs(); return; }
   if (a === "ui-rot"){ const on = !uiPref("rot"); lsSet("routemaps:ui-rot", on); applyUiPrefs(); applyRotate();
     toast(on ? "Two-finger rotate on: twist two fingers to turn the map" : "Two-finger rotate off: the map points north again", 3000); return; }
@@ -3160,7 +3192,7 @@ fm.querySelectorAll("[data-act]").forEach(b => b.onclick = () => { fm.classList.
   if (a === "sections"){ location.reload(); return; }
   if (a === "admin-out"){ try { localStorage.removeItem("routemaps:dashurl"); localStorage.removeItem(DASH_KEEP); } catch(e){} DASH_URL = null; DASH_CUR = null; }
   if (a === "admin-out" && window.__FROM_SITE) return signOutSite(false);
-  if (a === "admin-out"){ ADMIN = false; try { localStorage.removeItem("routemaps:admin"); } catch(e){} undoStack = []; applyRole(); render(); toast("Signed out. View only."); }
+  if (a === "admin-out"){ ADMIN = false; try { localStorage.removeItem("routemaps:admin"); localStorage.removeItem("routemaps:adminWho"); } catch(e){} undoStack = []; applyRole(); render(); toast("Signed out. View only."); }
   if (a === "publish") publishSite();
   if (a === "settings") openSettings();
   if (a === "crew-in") crewSignIn();
