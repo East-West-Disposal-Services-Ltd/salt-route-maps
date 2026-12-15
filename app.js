@@ -1337,7 +1337,16 @@ function resetAccess(){
 let SHARE_CTX = null;
 function startShare(){ openDrivers(); }
 // ---------- Drivers (admin): each driver signs in with their own PIN and sees only the runs you assign ----------
+// ---------- East-West Android app (Capacitor shell around this site) ----------
+const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+// In the background, Android slows down the web view's own requests after ~5 min, so the app sends through native HTTP instead
+async function postText(url, text){
+  const H = NATIVE && document.hidden && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorHttp;
+  if (H){ const r = await H.post({url, headers: {"Content-Type": "text/plain;charset=utf-8"}, data: text}); return typeof r.data === "string" ? JSON.parse(r.data) : r.data; }
+  const r = await fetch(url, {method: "POST", headers: {"Content-Type": "text/plain;charset=utf-8"}, body: text}); return r.json();
+}
 async function apiCall(body, ms = 20000){
+  if (NATIVE && document.hidden && logUrl()) return postText(logUrl(), JSON.stringify(body));
   if (window.__rmApi) return window.__rmApi(body, ms);
   const url = logUrl(); if (!url) throw new Error("no server");
   const r = await fetch(url, {method: "POST", headers: {"Content-Type": "text/plain;charset=utf-8"}, body: JSON.stringify(body)}); return r.json();
@@ -1936,8 +1945,7 @@ async function logEvent(event, l, p, num, photo, extra = {}){
 }
 // Each entry stays queued on the phone until the script answers that it's saved (busy or no signal: try again shortly)
 async function sendLog(e){
-  const r = await fetch(logUrl(), {method: "POST", headers: {"Content-Type": "text/plain;charset=utf-8"}, body: JSON.stringify({...e, key: CREW_PW})});
-  let j = null; try { j = await r.json(); } catch(err){ throw new Error("no reply"); }
+  let j = null; try { j = await postText(logUrl(), JSON.stringify({...e, key: CREW_PW})); } catch(err){ throw new Error("no reply"); }
   if (j && j.ok) return;
   if (!j || j.error === "busy" || j.error === "bad request") throw new Error((j && j.error) || "no reply");
   // anything else (e.g. view-only helper) can never be saved: drop it instead of blocking the queue
@@ -2719,7 +2727,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-15 f";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-15 g";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3680,7 +3688,7 @@ async function liveFix(){
 }
 async function livePing(off){
   if (!(ACCESS && ACCESS.role === "crew" && ACCESS.pin && (ACCESS.kind || "driver") !== "guest") || !logUrl()) return;
-  if (!off && document.hidden) return;
+  if (!off && document.hidden && !BGEO.on) return;
   if (!off) liveWatch();
   const g = off ? null : await liveFix(); if (!off && !g) return;
   let nav = ""; try { if (NAV.on && NAV.list){ const st = navStops(NAV.list)[NAV.idx]; nav = `${NAV.list.name} → stop ${st ? st.num : "?"}`; } } catch(e){}
@@ -3693,6 +3701,57 @@ if (ACCESS && ACCESS.role === "crew" && (ACCESS.kind || "driver") !== "guest"){
   LIVEME.since = Date.now(); liveWatch();
   document.addEventListener("visibilitychange", () => { if (!document.hidden){ LIVEME.lastT = 0; liveWatch(); livePing(); } else liveUnwatch(); });
   if (!lsGet("routemaps:liveNote")){ lsSet("routemaps:liveNote", 1); setTimeout(() => toast("📍 While this app is open, your location is shared with the office.", 6000), 4000); }
+}
+// ---------- Android app: background GPS while on shift or in Drive mode ----------
+// Keeps arrivals / "Left site" and the office's live map going with the screen off. Uses a foreground service
+// (Android shows a "On shift" notification), started only after the driver agrees, and stops at Shift end / Drive end.
+const BGEO = {id: null, on: false, busy: false, plugin: null};
+const bgPlugin = () => BGEO.plugin || (NATIVE && window.Capacitor.registerPlugin ? (BGEO.plugin = window.Capacitor.registerPlugin("BackgroundGeolocation")) : null);
+const bgWanted = () => NATIVE && ACCESS && ACCESS.role === "crew" && (ACCESS.kind || "driver") !== "guest" && !!(lsGet(SHIFT) || (typeof NAV !== "undefined" && NAV.on));
+function bgAsk(go){
+  const ov = mkOverlay("bgAsk");
+  ov.style.cssText = OV_BASE + "display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.45)";
+  ov.innerHTML = `<div style="background:#fff;color:#1f2430;border-radius:18px;padding:18px;width:min(440px,100%);box-shadow:0 8px 30px rgba(0,0,0,.3)">
+    <b style="font-size:19px">📍 Location while you work</b>
+    <p style="font-size:16px;line-height:1.45;margin:10px 0">The East-West app uses your location <b>only while your shift is started or Drive mode is on</b>, even when the screen is off or you're in another app.</p>
+    <p style="font-size:16px;line-height:1.45;margin:0 0 10px">It records when you arrive at and leave each property and shows the office where the truck is. It stops when you end your shift. A notification shows while it's on.</p>
+    <p style="font-size:14px;color:#6b7385;margin:0 0 14px">Next, Android asks for location: pick <b>While using the app</b> (precise).</p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"><button type="button" class="btn" data-no>Not now</button><button type="button" class="btn primary" data-ok>Continue</button></div></div>`;
+  ov.onclick = e => { if (e.target.closest("[data-ok]")){ lsSet("routemaps:bgOk", Date.now()); ov.remove(); go(); } else if (e.target.closest("[data-no]")){ lsSet("routemaps:bgNo", Date.now()); ov.remove(); } };
+  showOv(ov);
+}
+function bgFix(loc){
+  const f = {lat: loc.latitude, lng: loc.longitude, acc: loc.accuracy || 9999, t: loc.time || Date.now()};
+  if (!document.hidden) { try { noteNear(f); } catch(e){} return; }   // on screen, the normal GPS already handles everything
+  const old = LIVEME.pos; if (!old || f.acc <= old.acc * 1.5 || Date.now() - old.t > 45000) LIVEME.pos = f;
+  try { noteNear(f); } catch(e){}
+  if (typeof NAV !== "undefined" && NAV.on) try { onPos({coords: {latitude: f.lat, longitude: f.lng, accuracy: f.acc, heading: loc.bearing, speed: loc.speed}}); } catch(e){}
+  if (Date.now() - (LIVEME.lastT || 0) > 60000) livePing();
+  if ((lsGet(LOGQ) || []).length) flushLog();
+}
+async function bgStart(){
+  const P = bgPlugin(); if (!P || BGEO.on || BGEO.busy || document.hidden) return;   // Android only lets it start while the app is on screen
+  if (!lsGet("routemaps:bgOk")){ if (!$("#bgAsk") && Date.now() - (lsGet("routemaps:bgNo") || 0) > 6 * 3600e3) bgAsk(bgStart); return; }
+  BGEO.busy = true;
+  try {
+    BGEO.id = await P.addWatcher({backgroundTitle: "East-West: on shift", backgroundMessage: "Recording arrivals at your stops. Stops when you end your shift.",
+      requestPermissions: true, stale: false, distanceFilter: 10}, (loc, err) => {
+        if (err){ if (err.code === "NOT_AUTHORIZED"){ bgStop(); lsSet("routemaps:bgOk", null);
+            toast("📍 Location is off for the East-West app. Open Settings → Apps → East-West → Location → Allow while using the app.", 9000); try { P.openSettings(); } catch(e){} }
+          return; }
+        if (loc) bgFix(loc); });
+    BGEO.on = true;
+  } catch(e){} finally { BGEO.busy = false; }
+}
+async function bgStop(){
+  const P = bgPlugin(); if (!P || BGEO.id == null) { BGEO.on = false; return; }
+  try { await P.removeWatcher({id: BGEO.id}); } catch(e){}
+  BGEO.id = null; BGEO.on = false;
+}
+if (NATIVE){
+  document.body.classList.add("native-app");
+  const bgSync = () => { const w = bgWanted(); if (w && !BGEO.on) bgStart(); else if (!w && BGEO.on) bgStop(); };
+  setInterval(bgSync, 4000); setTimeout(bgSync, 2500); document.addEventListener("visibilitychange", bgSync);
 }
 function openShareDialog(){
   const C = SHARE_CTX;

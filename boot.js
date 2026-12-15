@@ -100,7 +100,7 @@
   const card = inner => `<div style="background:#fff;border-radius:16px;padding:26px 22px;max-width:380px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.18);text-align:center">${inner}</div>`;
   const brand = `<img src="icon-192.png" alt="" style="width:64px;height:64px;border-radius:14px"><h2 style="margin:8px 0 4px;font-size:22px">East-West Services</h2>`;
   // ---------- "Add to Home Screen" under the sign-in button: one tap on Android, a short how-to on iPhone ----------
-  const isStandalone = () => window.__installed || (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+  const isStandalone = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) || window.__installed || (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
   const installBtn = () => isStandalone() ? "" : `<button type="button" id="ulInstall" style="display:block;width:100%;margin-top:12px;padding:12px;border-radius:12px;border:1.5px solid #d93025;background:#d93025;color:#fff;font:600 17px system-ui;cursor:pointer">📲 Add to Home Screen</button><div id="ulInstallHelp" style="display:none;text-align:left;margin-top:10px;padding:12px;border-radius:12px;background:#e8f0fe;color:#1f2430;font-size:15px;line-height:1.45"></div>`;
   function wireInstall(){
     const b = box.querySelector("#ulInstall"), help = box.querySelector("#ulInstallHelp"); if (!b) return;
