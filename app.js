@@ -1976,8 +1976,8 @@ function reservicePrompt(l, num, places, pre, after, finish, left, reopen){
   if (!rows.length){ if (finish) return finish(); return toast("Nothing has been done here yet"); }
   const host = $("#dlg").open ? $("#dlg") : document.body;
   const old = document.getElementById("resAsk"); if (old) old.remove();
-  const ov = document.createElement("div"); ov.id = "resAsk";
-  ov.style.cssText = "position:fixed;inset:0;z-index:100001;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px";
+  const ov = mkOverlay("resAsk");
+  ov.style.cssText = OV_BASE + "display:flex;align-items:center;justify-content:center;padding:16px";
   const multi = places.length > 1;
   ov.innerHTML = `<form class="resbox" style="background:#fff;color:#1f2430;border-radius:18px;padding:16px;width:min(440px,100%);box-shadow:0 8px 30px rgba(0,0,0,.3)">
       <b style="font-size:18px">↻ Would you like to reservice this property?</b>
@@ -1987,7 +1987,7 @@ function reservicePrompt(l, num, places, pre, after, finish, left, reopen){
         <input type="checkbox" value="${i}" style="width:22px;height:22px;flex:none"><span>${esc(r.t)}${multi ? ` <small style="color:#6b7385">· ${esc(r.q.name)}</small>` : ""}</span></label>`).join("")}</div>
       ${finish ? `<button type="button" class="btn" id="resFinish" style="width:100%;margin-top:12px;justify-content:center;border-color:#188038;color:#188038">▶ Submit the rest (${left} not done yet)</button>` : ""}
       <div style="display:flex;gap:10px;margin-top:12px"><button type="button" class="btn" style="flex:1">Cancel</button><button type="submit" class="btn primary" style="flex:1">↻ Reservice</button></div></form>`;
-  host.appendChild(ov);
+  showOv(ov);
   const bs = () => [...ov.querySelectorAll("input[type=checkbox]")];
   ov.querySelector("#resAll").onclick = e => { e.preventDefault(); const on = bs().some(b => !b.checked); bs().forEach(b => b.checked = on); };
   ov.querySelector("button[type=button]:not(#resFinish)").onclick = () => ov.remove();
@@ -2117,13 +2117,13 @@ function svcTap(l, num, p, after){
 function askYes(title, msg, yes, onYes){
   const host = $("#dlg").open ? $("#dlg") : document.body;
   const old = document.getElementById("yesAsk"); if (old) old.remove();
-  const ov = document.createElement("div"); ov.id = "yesAsk";
-  ov.style.cssText = "position:fixed;inset:0;z-index:100001;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px";
+  const ov = mkOverlay("yesAsk");
+  ov.style.cssText = OV_BASE + "display:flex;align-items:center;justify-content:center;padding:16px";
   ov.innerHTML = `<div style="background:#fff;border-radius:18px;padding:18px;width:min(420px,100%);box-shadow:0 8px 30px rgba(0,0,0,.3)">
       <b style="font-size:20px">${esc(title)}</b><p style="margin:8px 0 14px;font-size:16px;color:#3c4352">${esc(msg)}</p>
       <div style="display:flex;gap:10px"><button type="button" class="btn" data-n style="flex:1;min-height:52px;font-size:17px">Cancel</button>
       <button type="button" class="btn" data-y style="flex:1;min-height:52px;font-size:17px;background:#e8710a;border-color:#e8710a;color:#fff;font-weight:700">${esc(yes)}</button></div></div>`;
-  host.appendChild(ov);
+  showOv(ov);
   ov.querySelector("[data-n]").onclick = () => ov.remove();
   ov.querySelector("[data-y]").onclick = () => { ov.remove(); onYes(); };
   ov.onclick = e => { if (e.target === ov) ov.remove(); };
@@ -2189,7 +2189,7 @@ function commForm(l, places, num, onSave){
   const f = $("#cfForm"), num0 = el => /^\d+$/.test(el.value.trim());
   const missing = () => [num0($("#cfLifts")) ? "" : "number of lifts", num0($("#cfBags")) ? "" : "number of bags"].filter(Boolean);
   const check = () => { const m = missing(); $("#cfGo").disabled = !!m.length; $("#cfMiss").textContent = m.length ? "Still needed: " + m.join(", ") + "." : ""; };
-  f.addEventListener("input", check); check(); setTimeout(() => $("#cfLifts").focus(), 50);
+  f.addEventListener("input", check); check();
   $("#cfPhoto").onclick = () => takePhoto(l, p0, num, n => { photos += n; $("#cfPhotoN").textContent = photos + " photo" + (photos === 1 ? "" : "s") + " added"; });
   $("#cfCancel").onclick = () => d.close();
   f.onsubmit = e => {
@@ -2357,11 +2357,11 @@ function doneForm(l, places, num, onSave, opts = {}){
   const all = $("#dfAll"); if (all) all.onclick = e => { e.preventDefault(); const bs = [...$("#dfForm").querySelectorAll("input[name=work]:not(:disabled)")]; const on = bs.some(b => !b.checked); bs.forEach(b => b.checked = on); all.textContent = on ? "Clear all" : "Select all"; };
   $("#dfCancel").onclick = () => d.close();
   { const nb = $("#dfNotes"); if (nb && notes) nb.onclick = () => {   // the property's notes, big and easy to read
-      const host = $("#dlg"), ov = document.createElement("div"); ov.id = "notesAsk";
-      ov.style.cssText = "position:fixed;inset:0;z-index:100001;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px";
+      const ov = mkOverlay("notesAsk");
+      ov.style.cssText = OV_BASE + "display:flex;align-items:center;justify-content:center;padding:16px";
       ov.innerHTML = `<div style="background:#fff;color:#1f2430;border-radius:18px;padding:16px;width:min(440px,100%);box-shadow:0 8px 30px rgba(0,0,0,.3)"><b style="font-size:18px">📝 Notes · ${esc(p0.name)}</b>
         <div style="font-size:17px;line-height:1.45;margin:10px 0 14px;white-space:pre-wrap;max-height:55vh;overflow:auto">${esc(notes)}</div><button type="button" class="btn primary" style="width:100%">OK</button></div>`;
-      ov.onclick = e => { if (e.target === ov || e.target.closest("button")) ov.remove(); }; host.appendChild(ov); }; }
+      ov.onclick = e => { if (e.target === ov || e.target.closest("button")) ov.remove(); }; showOv(ov); }; }
   // A photo is required for every submit (photos taken from the 📷 button count too)
   const phKey = tKey(l, num); let photos = (lsGet("routemaps:dphotos") || {})[phKey] || 0;
   const phTxt = () => { $("#dfPhotoN").textContent = photos ? photos + " photo" + (photos === 1 ? "" : "s") + " added" : ""; }; phTxt();
@@ -2384,17 +2384,33 @@ function doneForm(l, places, num, onSave, opts = {}){
   };
 }
 // Small "How much?" box over the open form; the text field brings up the full keyboard
+// Pop-up prompts (quantity, reservice, photo, notes…) are their own modal <dialog>: they sit above an open form
+// without being squeezed or cut off by it, and nothing is focused, so the keyboard only opens when a box is tapped.
+const OV_BASE = "position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;border:0;border-radius:0;box-shadow:none;box-sizing:border-box;overflow:auto;background:transparent;color:inherit;";
+function mkOverlay(id){
+  const old = document.getElementById(id); if (old) old.remove();
+  const ov = document.createElement("dialog"); ov.id = id; ov.tabIndex = -1;
+  const rm = ov.remove.bind(ov); ov.remove = () => { try { if (ov.open) ov.close(); } catch(e){} rm(); };
+  ov.addEventListener("cancel", e => { e.preventDefault(); const c = ov.querySelector("button[type=button]"); if (c) c.click(); else ov.remove(); });
+  return ov;
+}
+function showOv(ov){
+  document.body.appendChild(ov);
+  try { ov.showModal(); } catch(e){ ov.setAttribute("open", ""); }
+  ov.focus({preventScroll: true});
+  const ae = document.activeElement; if (ae && ae !== ov && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) ae.blur();
+}
 function askQty(label, val, done, sub){
   const host = $("#dlg").open ? $("#dlg") : document.body;
   const old = document.getElementById("qtyAsk"); if (old) old.remove();
-  const ov = document.createElement("div"); ov.id = "qtyAsk";
-  ov.style.cssText = "position:fixed;inset:0;z-index:100001;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px";
+  const ov = mkOverlay("qtyAsk");
+  ov.style.cssText = OV_BASE + "display:flex;align-items:center;justify-content:center;padding:16px";
   ov.innerHTML = `<form style="background:#fff;border-radius:18px;padding:16px;width:min(420px,100%);box-shadow:0 8px 30px rgba(0,0,0,.3)">
       <b style="font-size:18px">${esc(label)}</b><div style="color:#6b7385;margin:4px 0 10px">${esc(sub || "Quantity")}</div>
-      <input type="text" inputmode="text" autocomplete="off" enterkeyhint="done" style="width:100%;box-sizing:border-box;font-size:20px;padding:12px;border:1.5px solid #c4c9d4;border-radius:12px">
+      <input type="text" inputmode="text" autocomplete="off" enterkeyhint="done" style="display:block;width:100%;height:auto;min-height:48px;box-sizing:border-box;margin:0;font:20px system-ui,sans-serif;color:#1f2430;background:#fff;padding:10px 12px;border:1.5px solid #c4c9d4;border-radius:12px;outline:none;-webkit-appearance:none;appearance:none">
       <div style="display:flex;gap:10px;margin-top:12px"><button type="button" class="btn" style="flex:1">Cancel</button><button type="submit" class="btn primary" style="flex:1">OK</button></div></form>`;
-  host.appendChild(ov);
-  const inp = ov.querySelector("input"); inp.value = val; setTimeout(() => inp.focus(), 50);
+  showOv(ov);
+  const inp = ov.querySelector("input"); inp.value = val;   // no auto-focus: the keyboard opens only when the driver taps the box
   const end = q => { ov.remove(); done(q); };
   ov.querySelector("form").onsubmit = e => { e.preventDefault(); end(inp.value.trim()); };
   ov.querySelector("button[type=button]").onclick = () => end(null);
@@ -2410,8 +2426,8 @@ function completeStop(l, p, i, cb){
 function takePhoto(l, p, num, onAdded, kind){
   const host = $("#dlg").open ? $("#dlg") : document.body;   // inside an open form, or the form would block it
   const old = document.getElementById("photoAsk"); if (old) old.remove();
-  const ov = document.createElement("div"); ov.id = "photoAsk";
-  ov.style.cssText = "position:fixed;inset:0;z-index:100001;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;justify-content:center;padding:16px;padding-bottom:calc(16px + env(safe-area-inset-bottom))";
+  const ov = mkOverlay("photoAsk");
+  ov.style.cssText = OV_BASE + "display:flex;align-items:flex-end;justify-content:center;padding:16px;padding-bottom:calc(16px + env(safe-area-inset-bottom))";
   const B = "display:block;width:100%;font:600 18px system-ui,sans-serif;padding:16px;border-radius:14px;border:0;margin-top:10px;cursor:pointer";
   ov.innerHTML = `<div style="background:#fff;border-radius:18px;padding:14px;width:min(420px,100%);box-shadow:0 8px 30px rgba(0,0,0,.3)">
     <div style="font:600 15px system-ui,sans-serif;color:#5f6368;text-align:center;padding:4px 0 2px">${kind === "ticket" ? "🧾 Dump ticket" : "Photo"} for stop ${esc(String(num))}</div>
@@ -2420,7 +2436,7 @@ function takePhoto(l, p, num, onAdded, kind){
     <button type="button" data-pa="x" style="${B};background:#f1f3f4;color:#3c4043">Cancel</button></div>`;
   ov.onclick = e => { const b = e.target.closest("[data-pa]"); if (!b && e.target !== ov) return; ov.remove();
     if (b && b.dataset.pa !== "x") pickPhotos(l, p, num, onAdded, b.dataset.pa === "cam", kind); };
-  host.appendChild(ov);
+  showOv(ov);
 }
 function pickPhotos(l, p, num, onAdded, camera, kind){
   const inp = document.createElement("input"); inp.type = "file"; inp.accept = "image/*";
@@ -2638,7 +2654,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-14 j";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-14 k";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
