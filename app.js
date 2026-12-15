@@ -1228,7 +1228,8 @@ async function signOutSite(toAdmin){
     while (Date.now() < until && (lsGet(LOGQ) || []).length){ await flushLog(); await new Promise(r => setTimeout(r, 400)); }
     try { localStorage.removeItem("routemaps:signinPos"); localStorage.removeItem("routemaps:timerPos"); } catch(e){}
   }
-  try { localStorage.removeItem("routemaps:access"); localStorage.removeItem("routemaps:admin"); localStorage.removeItem("routemaps:crew"); localStorage.removeItem("routemaps:adminWho"); } catch(e){}
+  try { localStorage.removeItem("routemaps:access"); localStorage.removeItem("routemaps:admin"); localStorage.removeItem("routemaps:crew"); localStorage.removeItem("routemaps:adminWho"); localStorage.removeItem("routemaps:bgOn"); } catch(e){}
+  if (typeof bgStop === "function") try { await bgStop(); } catch(e){}   // Android app: signing out is what turns background GPS off
   location.hash = toAdmin ? "admin" : ""; location.reload();
 }
 
@@ -2727,7 +2728,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-15 g";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-15 i";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3702,19 +3703,19 @@ if (ACCESS && ACCESS.role === "crew" && (ACCESS.kind || "driver") !== "guest"){
   document.addEventListener("visibilitychange", () => { if (!document.hidden){ LIVEME.lastT = 0; liveWatch(); livePing(); } else liveUnwatch(); });
   if (!lsGet("routemaps:liveNote")){ lsSet("routemaps:liveNote", 1); setTimeout(() => toast("📍 While this app is open, your location is shared with the office.", 6000), 4000); }
 }
-// ---------- Android app: background GPS while on shift or in Drive mode ----------
-// Keeps arrivals / "Left site" and the office's live map going with the screen off. Uses a foreground service
-// (Android shows a "On shift" notification), started only after the driver agrees, and stops at Shift end / Drive end.
+// ---------- Android app: background GPS from Shift start to Shift end ----------
+// Keeps arrivals / "Left site" and the office's live map going with the screen off, only while a shift is started.
+// Uses a foreground service (Android shows a notification while it runs), started only after the driver agrees.
 const BGEO = {id: null, on: false, busy: false, plugin: null};
 const bgPlugin = () => BGEO.plugin || (NATIVE && window.Capacitor.registerPlugin ? (BGEO.plugin = window.Capacitor.registerPlugin("BackgroundGeolocation")) : null);
-const bgWanted = () => NATIVE && ACCESS && ACCESS.role === "crew" && (ACCESS.kind || "driver") !== "guest" && !!(lsGet(SHIFT) || (typeof NAV !== "undefined" && NAV.on));
+const bgWanted = () => NATIVE && ACCESS && ACCESS.role === "crew" && (ACCESS.kind || "driver") !== "guest" && !!lsGet(SHIFT);
 function bgAsk(go){
   const ov = mkOverlay("bgAsk");
   ov.style.cssText = OV_BASE + "display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.45)";
   ov.innerHTML = `<div style="background:#fff;color:#1f2430;border-radius:18px;padding:18px;width:min(440px,100%);box-shadow:0 8px 30px rgba(0,0,0,.3)">
     <b style="font-size:19px">📍 Location while you work</b>
-    <p style="font-size:16px;line-height:1.45;margin:10px 0">The East-West app uses your location <b>only while your shift is started or Drive mode is on</b>, even when the screen is off or you're in another app.</p>
-    <p style="font-size:16px;line-height:1.45;margin:0 0 10px">It records when you arrive at and leave each property and shows the office where the truck is. It stops when you end your shift. A notification shows while it's on.</p>
+    <p style="font-size:16px;line-height:1.45;margin:10px 0">The East-West app uses your location <b>only from Shift start to Shift end</b>, even when the screen is off or you're in another app.</p>
+    <p style="font-size:16px;line-height:1.45;margin:0 0 10px">It records when you arrive at and leave each property and shows the office where the truck is. <b>It stops when you end your shift.</b> A notification shows while it's on.</p>
     <p style="font-size:14px;color:#6b7385;margin:0 0 14px">Next, Android asks for location: pick <b>While using the app</b> (precise).</p>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"><button type="button" class="btn" data-no>Not now</button><button type="button" class="btn primary" data-ok>Continue</button></div></div>`;
   ov.onclick = e => { if (e.target.closest("[data-ok]")){ lsSet("routemaps:bgOk", Date.now()); ov.remove(); go(); } else if (e.target.closest("[data-no]")){ lsSet("routemaps:bgNo", Date.now()); ov.remove(); } };
@@ -3736,7 +3737,7 @@ async function bgStart(){
   try {
     BGEO.id = await P.addWatcher({backgroundTitle: "East-West: on shift", backgroundMessage: "Recording arrivals at your stops. Stops when you end your shift.",
       requestPermissions: true, stale: false, distanceFilter: 10}, (loc, err) => {
-        if (err){ if (err.code === "NOT_AUTHORIZED"){ bgStop(); lsSet("routemaps:bgOk", null);
+        if (err){ if (err.code === "NOT_AUTHORIZED"){ bgStop(); lsSet("routemaps:bgOk", null); lsSet("routemaps:bgOn", null); lsSet("routemaps:bgNo", Date.now());
             toast("📍 Location is off for the East-West app. Open Settings → Apps → East-West → Location → Allow while using the app.", 9000); try { P.openSettings(); } catch(e){} }
           return; }
         if (loc) bgFix(loc); });
