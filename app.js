@@ -17,7 +17,7 @@ let SOURCE = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
   SOURCE = out;
 } catch(e){} })();
 
-const HOSTED = "https://cowtowski.github.io/salt-route-maps/";
+const HOSTED = "https://east-west-disposal-services-ltd.github.io/salt-route-maps/";
 const COLORS = ["#1a73e8","#d93025","#188038","#f29900","#9334e6","#e8710a","#12a4af","#c5221f","#5f6368","#b80672"];
 const uid = () => Math.random().toString(36).slice(2,10) + Date.now().toString(36).slice(-4);
 const $ = (s, el=document) => el.querySelector(s);
@@ -176,7 +176,7 @@ const satLabels = L.layerGroup([
   L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}", {maxZoom: 20, maxNativeZoom: 19}),
   L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}", {maxZoom: 20, maxNativeZoom: 19})
 ]);
-// Mapbox public token, locked in Mapbox to this site's address (it only works from cowtowski.github.io/salt-route-maps)
+// Mapbox public token, locked in Mapbox to this site's address (it only works from east-west-disposal-services-ltd.github.io/salt-route-maps)
 const MAPBOX_TOKEN = "pk.eyJ1IjoiZWFzdC13ZXN0LXNlcnZpY2UiLCJhIjoiY214ZHFiY2E1MDJhaTJ4b250azYwcWhhNyJ9.Kwkj45hngQLLJG9-mAi20A";
 let MB_OFF = false;   // set if Mapbox refuses the token (wrong site, bad token): the free servers carry on alone
 // ---------- Mapbox maps (the default): a Mapbox map is drawn under the regular map, which stays on top for pins, route lines
@@ -1317,7 +1317,7 @@ async function publishSite(){
     ${RESAVE_DRIVERS ? `<p style="background:#fef7e0;border:1px solid #f9e29c;border-radius:8px;padding:8px 10px"><b>After uploading</b>, tap <b>Update drivers</b> so every driver gets the new locks.</p>` : ""}
     <ol style="padding-left:20px;line-height:1.6"><li>Open the GitHub upload page.</li><li>Drag in the downloaded files.</li><li>Click <b>Commit changes</b>. Crews see the update within a few minutes.</li></ol>
     <p style="font-size:14px;color:#6b7385">If Chrome asks to allow multiple downloads, choose Allow.</p>
-    <footer><button class="btn" id="pbClose">Close</button>${RESAVE_DRIVERS ? `<button class="btn" id="pbDrivers">Update drivers</button>` : ""}<a class="btn primary" href="https://github.com/Cowtowski/salt-route-maps/upload/main" target="_blank" rel="noopener">Open GitHub upload ↗</a></footer>`;
+    <footer><button class="btn" id="pbClose">Close</button>${RESAVE_DRIVERS ? `<button class="btn" id="pbDrivers">Update drivers</button>` : ""}<a class="btn primary" href="https://github.com/East-West-Disposal-Services-Ltd/salt-route-maps/upload/main" target="_blank" rel="noopener">Open GitHub upload ↗</a></footer>`;
   const d = $("#dlg"); if (!d.open) d.showModal(); $("#pbClose").onclick = () => d.close();
   const pd = $("#pbDrivers"); if (pd) pd.onclick = async () => { pd.disabled = true; await resaveDrivers(); RESAVE_DRIVERS = false; d.close(); };
 }
@@ -2719,7 +2719,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-15 e";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-15 f";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -2779,7 +2779,7 @@ function registerSW(){
   navigator.serviceWorker.register("sw.js").catch(() => {});
 }
 async function saveOffline(l){
-  if (!window.__FROM_SITE || !navigator.serviceWorker || !navigator.serviceWorker.controller) return toast("Offline maps work on the website (cowtowski.github.io). Open it there and try again.", 4500);
+  if (!window.__FROM_SITE || !navigator.serviceWorker || !navigator.serviceWorker.controller) return toast("Offline maps work on the website (east-west-disposal-services-ltd.github.io). Open it there and try again.", 4500);
   const pts = l.places.filter(hasLoc); if (!pts.length) return toast("This list has no pins");
   let s = Math.min(...pts.map(p => p.lat)), n = Math.max(...pts.map(p => p.lat)), w = Math.min(...pts.map(p => p.lng)), e = Math.max(...pts.map(p => p.lng));
   const pad = .01; s -= pad; n += pad; w -= pad; e += pad;

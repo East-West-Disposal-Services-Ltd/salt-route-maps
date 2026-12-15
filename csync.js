@@ -4,7 +4,7 @@
 // Google Sheet. Tick "Keep checking" to repeat every 30 minutes while this tab stays open.
 (async function(){
   "use strict";
-  const SITE = "https://cowtowski.github.io/salt-route-maps/";
+  const SITE = "https://east-west-disposal-services-ltd.github.io/salt-route-maps/";
   if (!/east-westservices\.com$/i.test(location.hostname) || !/\/dba\/commercial\//i.test(location.pathname)){
     alert("Open the commercial database (east-westservices.com/dba/commercial/HomeBase.php) and log in, then click the bookmark again."); return; }
   if (window.__cSync){ window.__cSync.show(); return; }

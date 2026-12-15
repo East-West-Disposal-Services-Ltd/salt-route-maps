@@ -4,7 +4,7 @@
 // while this tab stays open. Drivers' phones pick up changes within about a minute.
 (async function(){
   "use strict";
-  const SITE = "https://cowtowski.github.io/salt-route-maps/";
+  const SITE = "https://east-west-disposal-services-ltd.github.io/salt-route-maps/";
   if (!/ewsblue\.com$/i.test(location.hostname)){ alert("Open the dispatch page (lan.ewsblue.com/dispatch/Dispatch.php) and log in, then click the bookmark again."); return; }
   if (window.__dSync){ window.__dSync.show(); return; }
   window.__dSync = {show(){}};

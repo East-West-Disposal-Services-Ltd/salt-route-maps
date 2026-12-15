@@ -6,9 +6,9 @@
 // Small vs big is set in sync-rules.json in the repo. The shared logic is in sync-core.js.
 (async function(){
   "use strict";
-  const SITE = "https://cowtowski.github.io/salt-route-maps/";
+  const SITE = "https://east-west-disposal-services-ltd.github.io/salt-route-maps/";
   const SEASON = "2026-27";
-  const OWNER = "Cowtowski", REPO = "salt-route-maps", BRANCH = "main";
+  const OWNER = "East-West-Disposal-Services-Ltd", REPO = "salt-route-maps", BRANCH = "main";
   if (!/east-westservices\.com$/i.test(location.hostname)){ alert("Open the snow database (east-westservices.com/dba/snow) and log in, then click Sync again."); return; }
   if (window.__rmSync){ window.__rmSync.show(); return; }
   window.__rmSync = {show(){}};   // block a double click while loading
