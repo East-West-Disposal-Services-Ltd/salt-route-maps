@@ -222,6 +222,17 @@
     const list = [...sel.querySelectorAll("select[name=routeNum] option")].filter(o => o.value !== "999999" && !/^_/.test(o.text.trim())).map(o => ({num: o.value, name: o.text.trim()}));
     if (!list.length) throw new Error("The snow database listed no SALT runs. Nothing was changed.");
     say(`Found ${list.length} runs.`);
+    // Salt Box Count = DEPLOYED boxes at that address on Manage Salt Boxes (EditSaltBoxes.php), not the Master List's SB column
+    const bnorm = s => String(s || "").toLowerCase().replace(/crescent/g, "cres").replace(/avenue/g, "ave").replace(/street/g, "st").replace(/road/g, "rd").replace(/[^a-z0-9]/g, "");
+    let boxes = null;
+    try {
+      const bj = await (await fetch("jsonGetSaltBoxes.php?_search=false&rows=5000&page=1&sidx=Address&sord=asc", {credentials: "include", cache: "no-store"})).json();
+      if (bj && Array.isArray(bj.rows) && bj.rows.length){ boxes = {};
+        bj.rows.forEach(x => { const c = x.cell || []; if (String(c[3]) === "1" && c[1] && c[1] !== "null"){ const k = bnorm(c[1]); boxes[k] = (boxes[k] || 0) + 1; } });
+        say(`Salt boxes: ${Object.values(boxes).reduce((a, b) => a + b, 0)} deployed at ${Object.keys(boxes).length} addresses.`); }
+    } catch(e){ boxes = null; }
+    if (!boxes) say("⚠ Couldn't read Manage Salt Boxes, so salt box counts come from the Master List this time.");
+    let boxHit = 0;
     const dbRuns = [];
     for (const r of list){
       const html = await (await fetch("RoutePrint.php", {method: "POST", credentials: "include", headers: {"Content-Type": "application/x-www-form-urlencoded"},
@@ -230,9 +241,12 @@
       const rows = [...doc.querySelectorAll("table")].filter(t => t.rows[0] && t.rows[0].cells[0] && t.rows[0].cells[0].textContent.trim() === "#")
         .flatMap(t => [...t.rows].slice(1).map(tr => [...tr.cells].map(c => c.textContent.replace(/\s+/g, " ").trim()))).filter(c => c.length >= 10 && c[0]);
       const xml = new DOMParser().parseFromString(await (await fetch(`GMapgenxml.php?routeNum=${encodeURIComponent(r.num)}&routeType=Salt`, {credentials: "include"})).text(), "text/xml");
+      if (boxes) rows.forEach(c => { const n = boxes[bnorm(c[2])] || 0;   // c[2] = Location, c[8] = SB
+        if (n){ c[8] = String(n); boxHit++; } else if (String(c[8] || "").trim()) c[8] = "0"; });   // listed with a box before, none deployed now → 0
       dbRuns.push({num: r.num, name: r.name, stops: rows.map(C.rowToStop),
         markers: [...xml.getElementsByTagName("marker")].map(m => ({address: m.getAttribute("address"), lat: m.getAttribute("lat"), lng: m.getAttribute("lng")}))});
     }
+    if (boxes) say(`Salt box counts set on ${boxHit} stops from deployed boxes.`);
     const res = await C.diff(site, dbRuns, {season: SEASON, log: say});
     res.big = C.classify(res, RULES);
     SITEDATA = site;

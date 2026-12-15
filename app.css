@@ -182,6 +182,7 @@
   .donebtn.playsub{display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.05;padding:3px 5px;font-size:10.5px}
   .donebtn.playsub i{font-style:normal;font-size:17px}
   .dfgrid{display:grid !important;grid-template-columns:1fr 1fr;gap:12px;justify-content:stretch} .dfgrid .btn{width:100%;justify-content:center;text-align:center;margin:0}
+  .spotb,.pa-spot{background:#d93025 !important;border-color:#b3261e !important;color:#fff !important}
   .resv{background:#fbbc04 !important;border-color:#e2a200 !important;color:#3c2a00 !important}
   body.dark .resv{background:#f2c14e !important;color:#2b1d00 !important}
   body.helperlook .pa-timer, body.helperlook .pa-photo, body.helperlook .pa-done, body.helperlook #nvTimer, body.helperlook #nvPhoto,

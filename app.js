@@ -316,7 +316,7 @@ function popupHtml(l, p, i){
       <div class="photo-body"><div class="msg">Loading Street View…</div></div>
     </div>` : "";
   const isD = getDone(l).has(stopNum(p, i));
-  const acts = `<div class="pop-acts">${driveBtn(p, "🚗 Drive here")}${timerBtnHtml(l, stopNum(p, i), `type="button" class="pa-timer" data-ptimer="${p.id}"`)}${isD && isDispLike() ? `<button type="button" class="pa-done on" data-pdone="${p.id}">✓ Recorded · undo</button>` : ""}${logUrl() ? `<button type="button" class="pa-photo" data-pphoto="${p.id}">📷 Photo</button>` : ""}</div>`;
+  const acts = `<div class="pop-acts">${driveBtn(p, "🚗 Drive here")}${timerBtnHtml(l, stopNum(p, i), `type="button" class="pa-timer" data-ptimer="${p.id}"`)}${!isDispLike() && isSpot() ? `<button type="button" class="pa-spot" data-spot="${p.id}">🔍 Spot Check</button>` : ""}${isD && isDispLike() ? `<button type="button" class="pa-done on" data-pdone="${p.id}">✓ Recorded · undo</button>` : ""}${logUrl() ? `<button type="button" class="pa-photo" data-pphoto="${p.id}">📷 Photo</button>` : ""}</div>`;
   return `<div class="pop">${acts}${photo}<b>${stopNum(p, i)}. ${esc(p.name || "Untitled")}</b>${p.address ? `<small>${esc(p.address)}</small>` : ""}
     <small>${esc(l.name)}</small>${isDispLike() ? scopeHtml(p) : ""}${sbHtml(p)}${wdHtml(l, stopNum(p, i), p)}${smChip(p)}
     <div class="links"><a href="#" data-edit="${p.id}">Edit</a>${dir ? `<a href="${dir}" target="_blank" rel="noopener">Directions</a><a href="${streetLink(p)}" target="_blank" rel="noopener">Street View ↗</a>` : ""}</div></div>`;
@@ -666,7 +666,7 @@ function placeCard(l,p,i,others){
           if (!isDispLike() && !t0 && stopAnyDone(l, num0)) return `<button class="donebtn playsub resv" data-resv="${esc(l.name)}" data-resvnum="${esc(num0)}" title="Reservice this property"><i>↻</i>Re-<br>Service</button>`;
           return isDone && !t0 && isDispLike() ? `<button class="donebtn on" data-done="${p.id}" title="Mark not done">✓ Done</button>`
             : t0 ? `<button class="donebtn run" data-done="${p.id}" title="Stop and record progress">■ <span data-tclock="${t0}">${fmtClock(Date.now() - t0)}</span></button>`
-            : `<button class="donebtn playsub" data-done="${p.id}" title="Start service"><i>▶</i>${isDispLike() ? "Submit<br>Work" : "See<br>Scope"}</button>`; })()}${!isDispLike() ? svcBtnHtml(l, stopNum(p, i), p.id) : ""}${logUrl() ? `<button class="photobtn" data-pphoto="${p.id}" title="Take or upload photos">📷</button>` : ""}${logUrl() && window.__SECTION === "disposal" ? wlBtnHtml(l, stopNum(p, i), `type="button" class="wlbtn" data-wl="${p.id}"`) : ""}</div>
+            : `<button class="donebtn playsub" data-done="${p.id}" title="Start service"><i>▶</i>${isDispLike() ? "Submit<br>Work" : "See<br>Scope"}</button>`; })()}${!isDispLike() && isSpot() ? `<button class="donebtn playsub spotb" data-spot="${p.id}" title="Spot check this property"><i>🔍</i>Spot<br>Check</button>` : ""}${!isDispLike() ? svcBtnHtml(l, stopNum(p, i), p.id) : ""}${logUrl() ? `<button class="photobtn" data-pphoto="${p.id}" title="Take or upload photos">📷</button>` : ""}${logUrl() && window.__SECTION === "disposal" ? wlBtnHtml(l, stopNum(p, i), `type="button" class="wlbtn" data-wl="${p.id}"`) : ""}</div>
       </div>
     </div>
     ${editing ? `<form class="edit" data-form="${p.id}">
@@ -1012,8 +1012,10 @@ async function openPushSend(){
 }
 // 👤 Which admin is this? Asked once after an admin signs in (kept on this device), so work an admin submits
 // shows on the dashboard as "Wayne (Admin)" instead of just "Admin".
-const ADMIN_NAMES = ["Wayne", "Larry", "Jessie", "Jay", "Kathy"];
-const adminWho = () => String(lsGet("routemaps:adminWho") || "").trim();
+const ADMIN_NAMES = ["Wayne", "Larry", "Jesse", "Jay", "Kathy"];
+const adminWho = () => { const v = String(lsGet("routemaps:adminWho") || "").trim(); return v === "Jessie" ? "Jesse" : v; };   // old spelling → Jesse
+// 🔍 Spot Checker: every admin, plus drivers / helpers the office ticks as Spot Checker
+const isSpot = () => isAdminNow() || !!(window.__ACCESS && window.__ACCESS.spot);
 const isAdminNow = () => !!((typeof ADMIN !== "undefined" && ADMIN) || (ACCESS && ACCESS.role === "admin"));
 function askAdminWho(force){
   if (!isAdminNow() || (!force && adminWho())) return;
@@ -1481,10 +1483,10 @@ async function openDrivers(tab){
     const v = shown(DRIVERS, x => x.pin, o => o.i);   // sheet order = order they were added
     $("#dvBody").innerHTML = !DRIVERS.length ? `<p>No drivers yet. Tap <b>＋ Add driver</b> to create one with their own PIN.</p>` : !v.length ? none("drivers")
       : `<div style="max-height:48vh;overflow:auto">${v.map(({x, i}) => card(`
-        <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b style="font-size:16px">${esc(x.name)}</b>
+        <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b style="font-size:16px">${esc(x.name)}${x.spot ? ` <small style="color:#c5221f;font-weight:700">🔍 Spot Checker</small>` : ""}</b>
           <span style="font:700 15px ui-monospace,Consolas,monospace;color:#174ea6">PIN ${esc(x.pin)}</span></div>
         ${x.phone ? `<small style="color:#6b7385;display:block">📱 ${esc(x.phone)}</small>` : ""}
-        ${(x.helpers || []).length ? `<small style="color:#137333;display:block">👷 ${x.helpers.map(h => esc(h.name) + (h.canSubmit ? "" : " (view only)")).join(", ")}</small>` : ""}
+        ${(x.helpers || []).length ? `<small style="color:#137333;display:block">👷 ${x.helpers.map(h => esc(h.name) + (h.canSubmit ? "" : " (view only)") + (h.spot ? " 🔍" : "")).join(", ")}</small>` : ""}
         <small style="color:#3c4352;display:block;margin:4px 0 8px">${x.runs.length ? accessText(x.runs, x.stops) : "<i>No runs assigned</i>"}</small>
         <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn" data-dvedit="${i}" style="min-height:36px">✏️ Edit</button>
           <button class="btn" data-dvsend="${i}" style="min-height:36px">📤 Send sign-in</button>
@@ -1592,9 +1594,11 @@ function editAccess(kind, x){
     ${!guest && x ? `<div style="display:flex;justify-content:space-between;align-items:center"><b>👷 Helpers</b><a href="#" id="dvAddH">＋ Add helper</a></div>
       <div id="dvHelpers" style="margin:4px 0 12px">${(x.helpers || []).length ? x.helpers.map(h => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:6px 10px;margin:4px 0">
         <span style="flex:1;min-width:0">👷 ${esc(h.name)} <small style="color:#6b7385">PIN ${esc(h.pin)}${h.phone ? " · 📱 " + esc(h.phone) : ""}</small>
-          <label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-top:4px;cursor:pointer"><input type="checkbox" data-hperm="${esc(h.id)}" ${h.canSubmit ? "checked" : ""} style="width:20px;height:20px">Can record work</label></span>
+          <label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-top:4px;cursor:pointer"><input type="checkbox" data-hperm="${esc(h.id)}" ${h.canSubmit ? "checked" : ""} style="width:20px;height:20px">Can record work</label>
+          <label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-top:4px;cursor:pointer;color:#c5221f"><input type="checkbox" data-hspot="${esc(h.id)}" ${h.spot ? "checked" : ""} style="width:20px;height:20px">🔍 Spot Checker</label></span>
         <span style="display:flex;flex-direction:column;gap:4px"><button class="btn" data-hsend="${esc(h.id)}" style="min-height:32px;padding:0 10px">📤 Send</button>
         <button class="btn danger" data-hdel="${esc(h.id)}" style="min-height:32px;padding:0 10px">Remove</button></span></div>`).join("") : `<small style="color:#6b7385">None. Helpers sign in on their own phone and see the same runs as ${esc(x.name)}.</small>`}</div>` : ""}
+    ${!guest ? `<label style="display:flex;gap:10px;align-items:center;border:1px solid #f6aea9;background:#fef6f5;border-radius:10px;padding:8px 10px;margin:0 0 12px;cursor:pointer;color:#c5221f;font-weight:600"><input type="checkbox" id="dvSpot" ${x && x.spot ? "checked" : ""} style="width:22px;height:22px;flex:none">🔍 Spot Checker <small style="font-weight:400;color:#6b7385">(red Spot Check button on every property)</small></label>` : ""}
     <div style="display:flex;justify-content:space-between;align-items:center"><b>What they can see</b><span><a href="#" id="dvAll">Select all</a> · <a href="#" id="dvNone">None</a></span></div>
     <small style="color:#6b7385">Tick a whole run, or tap <b>Pick properties</b> to give only some stops.</small>
     <div id="dvRuns" style="border:1px solid var(--line);border-radius:10px;padding:2px 10px;margin-top:6px"></div>
@@ -1648,6 +1652,14 @@ function editAccess(kind, x){
     const r = await adminApi("helpers.permission", {id: h.id, canSubmit: c.checked}); c.disabled = false;
     if (!r || !r.ok){ c.checked = !c.checked; return toast("Couldn't change: " + apiErr(r), 4000); }
     h.canSubmit = c.checked; toast(`${h.name}: ${c.checked ? "can record work" : "view only"}`, 3000); });
+  document.querySelectorAll("[data-hspot]").forEach(c => c.onchange = async () => { const h = (x.helpers || []).find(q => q.id === c.dataset.hspot); if (!h) return; c.disabled = true;
+    const r = await adminApi("spot.set", {kind: "h", id: h.id, on: c.checked}); c.disabled = false;
+    if (!r || !r.ok){ c.checked = !c.checked; return toast("Couldn't change: " + apiErr(r), 4000); }
+    h.spot = c.checked; toast(`${h.name}: ${c.checked ? "is a Spot Checker" : "not a Spot Checker"}. Their phone updates within 2 minutes.`, 3500); });
+  { const sc = $("#dvSpot"); if (sc && x) sc.onchange = async () => { sc.disabled = true;   // existing driver: saved right away
+      const r = await adminApi("spot.set", {kind: "d", id: x.id, on: sc.checked}); sc.disabled = false;
+      if (!r || !r.ok){ sc.checked = !sc.checked; return toast("Couldn't change: " + apiErr(r), 4000); }
+      x.spot = sc.checked; toast(`${x.name}: ${sc.checked ? "is a Spot Checker" : "not a Spot Checker"}`, 3000); }; }
   document.querySelectorAll("[data-hdel]").forEach(b => b.onclick = async () => { const h = (x.helpers || []).find(q => q.id === b.dataset.hdel); if (!h) return;
     b.disabled = true; const r = await adminApi("helpers.delete", {id: h.id}); if (!r || !r.ok){ b.disabled = false; return toast("Couldn't remove: " + apiErr(r), 4000); }
     x.helpers = x.helpers.filter(q => q.id !== h.id); toast(h.name + " removed. Their PIN stops working within 2 minutes."); editAccess(kind, x); });
@@ -1676,7 +1688,9 @@ function editAccess(kind, x){
       const expires = v === "keep" ? x.expires : v === "today" ? new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59).getTime()
         : v === "24h" ? now.getTime() + 864e5 : v === "3d" ? now.getTime() + 3 * 864e5 : v === "7d" ? now.getTime() + 7 * 864e5 : 0;
       j = await adminApi("guests.save", {guest: {code: x ? x.code : "", pin, name, runs, stops, runNames, keys, expires, phone}});
-    } else j = await adminApi("drivers.save", {section: "snow", driver: {id: x ? x.id : "", name, pin, runs, stops, runNames, keys, phone}});
+    } else { const spotOn = !!($("#dvSpot") && $("#dvSpot").checked);
+      j = await adminApi("drivers.save", {section: "snow", driver: {id: x ? x.id : "", name, pin, runs, stops, runNames, keys, phone}});
+      if (j && j.ok && !x && spotOn && j.id) await adminApi("spot.set", {kind: "d", id: j.id, on: true}); }   // new driver: Spot Checker once they have an id
     if (!j || !j.ok){ $("#dvSave").disabled = false; $("#dvSave").textContent = "Save"; $("#dvErr").textContent = j && j.error === "no free guest" ? "All 100 PINs for others are in use. End one first." : j && j.error === "pin taken" ? "Someone else already has that PIN. Tap 🎲 New." : j && j.error === "bad pin format" ? "PINs are 4 numbers, e.g. 4821." : apiErr(j); return; }
     if (guest && !x){ toast(`${name} is set up: PIN ${j.code}`, 5000);
       SHARE_CTX = {lists: sharedLists(runs, stops), link: HOSTED, pin: j.code, name, phone}; DV_TAB = "guests"; return openShareDialog(); }
@@ -1736,7 +1750,9 @@ async function refreshAccess(){
   if (!j || !j.ok) return;
   const nk = j.keys || {}, ok = ACCESS.keys || {};
   const same = Object.keys(nk).length === Object.keys(ok).length && Object.keys(nk).every(k => JSON.stringify(nk[k]) === JSON.stringify(ok[k]));
-  save({role: "crew", name: j.name, keys: nk, logKey: j.logKey || "", pin: ACCESS.pin, runs: j.runs || [], kind: j.kind || "driver", driverName: j.driverName || "", truck: j.truck || "", canSubmit: j.canSubmit !== false, signedAt: ACCESS.signedAt});
+  save({role: "crew", name: j.name, keys: nk, logKey: j.logKey || "", pin: ACCESS.pin, runs: j.runs || [], kind: j.kind || "driver", driverName: j.driverName || "", truck: j.truck || "", canSubmit: j.canSubmit !== false, spot: !!j.spot, signedAt: ACCESS.signedAt});
+  if (!!j.spot !== !!ACCESS.spot){ ACCESS.spot = !!j.spot; if (window.__ACCESS) window.__ACCESS.spot = !!j.spot;   // 🔍 Spot Checker switched on/off by the office
+    toast(j.spot ? "🔍 You're now a Spot Checker" : "Spot Checker turned off", 3000); try { renderSide(); } catch(e){} }
   if (IS_HELPER && (j.canSubmit !== false) !== (ACCESS.canSubmit !== false)){ toast(j.canSubmit === false ? "Your driver set you to view only" : "You can now record work", 3000); setTimeout(() => location.reload(), 1500); return; }
   if (!same){ if (NAV.on) RELOAD_AFTER_NAV = true; else { toast("The office updated your runs", 2500); setTimeout(() => location.reload(), 1500); } }
 }
@@ -1890,7 +1906,7 @@ async function logEvent(event, l, p, num, photo, extra = {}){
   if (event === "done" && !extra.start && l){ const ar = arrivalFor(l, num);
     if (ar){ const t1 = extra.t || Date.now(); extra = {...extra, start: ar.t, stop: t1, service: svcDur(t1 - ar.t), startPos: {lat: ar.lat, lng: ar.lng}}; arrivalClear(l, num); } }
   if (!logUrl()) return;
-  if (VIEW_ONLY && event !== "signout" && event !== "shiftend" && event !== "shiftstart" && event !== "signin") return;
+  if (VIEW_ONLY && event !== "signout" && event !== "shiftend" && event !== "shiftstart" && event !== "signin" && !(event === "spotcheck" && isSpot())) return;
   if (!CREW_PW){ if (!warnedCrew){ warnedCrew = true; toast("Saved on this phone. Sign in as crew to send it to the office log.", 3500); } return; }
   const dv = lsGet("routemaps:driver") || {};
   if (knownDriver()) dv.name = knownDriver();
@@ -2044,6 +2060,15 @@ function stopAllDone(l, num){
     const st = wdState(l, num, q.name); if (items.some(t => !st[wdNorm(t)])) return false; }
   return any ? true : getDone(l).has(num) || getDone(l).has(String(num));
 }
+// 🔍 Spot Check (red, under See Scope): same form as the scope of work, logged as its own "Spot Check" report for the office
+document.addEventListener("click", ev => {
+  const a = ev.target.closest && ev.target.closest("[data-spot]"); if (!a) return;
+  ev.preventDefault(); ev.stopPropagation();
+  if (isAdminNow() && !adminWho()) return askAdminWho(true);   // the office needs to know which admin checked it
+  const f = findPlace(a.dataset.spot); if (!f) return;
+  const l = f.list, num = stopNum(f.place, f.index), places = l.places.filter((q, k) => String(stopNum(q, k)) === String(num));
+  doneForm(l, places.length ? places : [f.place], num, det => { logEvent("spotcheck", l, f.place, num, "", det); toast("🔍 Spot check sent for stop " + num, 3000); }, {spot: true});
+}, true);
 // "↻ Re-Service" button (yellow): the only way to reopen finished snow work
 document.addEventListener("click", ev => {
   const a = ev.target.closest && ev.target.closest("[data-resv]"); if (!a) return;
@@ -2066,7 +2091,7 @@ document.addEventListener("click", ev => {
   reservicePrompt(l, num, one.length ? one : places, null);
 }, true);
 // Who's signed in on this phone (PIN, else driver name), so "my work" stays personal if phones are shared
-function wdMe(){ return String((ACCESS && ACCESS.pin) || (typeof knownDriver === "function" && knownDriver()) || (lsGet("routemaps:driver") || {}).name || ""); }
+function wdMe(){ if (isAdminNow()) return "admin:" + (adminWho() || "Admin"); return String((ACCESS && ACCESS.pin) || (typeof knownDriver === "function" && knownDriver()) || (lsGet("routemaps:driver") || {}).name || ""); }
 function wdLocalAdd(l, num, parts){
   if (!parts || !parts.length) return; const a = (lsGet("routemaps:wdLocal") || []).filter(r => Date.now() - r.t < 48 * 3600e3);
   parts.forEach(x => a.push({run: l.name, stop: String(num), name: x.n, work: x.w, t: Date.now(), by: wdMe()})); lsSet("routemaps:wdLocal", a); wdApply();
@@ -2348,8 +2373,10 @@ function doneForm(l, places, num, onSave, opts = {}){
   // which property each scope item belongs to (a stop can hold two addresses), and whether it's already done there
   const owner = items.map(t => places.find(q => scopeItems([q]).some(x => wdNorm(x) === wdNorm(t))) || p0);
   const doneBy = () => items.map((t, i) => wdState(l, num, owner[i].name)[wdNorm(t)] || null);
-  $("#dlgBody").innerHTML = `<h3>✓ Record Progress · Stop ${esc(num)}</h3><p style="margin-top:0"><b>${esc(p0.name)}</b></p>
-    ${t0 ? `<p style="background:#e6f4ea;border:1px solid #b7e1c1;border-radius:10px;padding:8px 10px;margin:0 0 8px">⏱ Service run: <b><span data-tclock="${t0}">${fmtClock(Date.now() - t0)}</span></b> (started ${fmtClockT(t0)}). Saving stops the timer.</p>` : ""}
+  const spot = !!opts.spot;
+  $("#dlgBody").innerHTML = `${spot ? `<h3 style="color:#c5221f">🔍 Spot Check · Stop ${esc(num)}</h3>` : `<h3>✓ Record Progress · Stop ${esc(num)}</h3>`}<p style="margin-top:0"><b>${esc(p0.name)}</b></p>
+    ${spot ? `<p style="background:#fce8e6;border:1px solid #f6aea9;border-radius:10px;padding:8px 10px;margin:0 0 8px;font-size:14px">Tick what was done properly. Anything left unticked goes to the office as <b>Not done</b>. This doesn't change the drivers' checklist.</p>` : ""}
+    ${t0 && !spot ? `<p style="background:#e6f4ea;border:1px solid #b7e1c1;border-radius:10px;padding:8px 10px;margin:0 0 8px">⏱ Service run: <b><span data-tclock="${t0}">${fmtClock(Date.now() - t0)}</span></b> (started ${fmtClockT(t0)}). Saving stops the timer.</p>` : ""}
     <form id="dfForm">
     ${items.length ? `<div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px"><b>Work completed</b><a href="#" id="dfAll">Select all</a></div>
       <div style="border:1px solid var(--line);border-radius:10px;padding:0 10px;margin:6px 0 10px;max-height:32vh;overflow:auto">${items.map((t, i) => cb("work", t, i)).join("")}</div>` : ""}
@@ -2360,7 +2387,7 @@ function doneForm(l, places, num, onSave, opts = {}){
     <div class="dfgrid" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px"><button class="btn" type="button" id="dfPhoto">📷 Add photo</button><button class="btn" type="button" id="dfNotes" ${notes ? "" : "disabled"}>${notes ? "📝 Notes" : "📝 No notes"}</button></div>
     <small id="dfPhotoN" style="color:#6b7385;display:block;margin-top:4px"></small>
     <p id="dfNeed" style="color:var(--danger);font-weight:600;min-height:0;margin:6px 0 0"></p>
-    <footer class="dfgrid" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px"><button class="btn" type="button" id="dfCancel">Cancel</button><button class="btn primary" type="submit">✓ Submit</button></footer></form>`;
+    <footer class="dfgrid" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px"><button class="btn" type="button" id="dfCancel">Cancel</button><button class="btn primary" type="submit" ${spot ? 'style="background:#d93025;border-color:#b3261e"' : ""}>${spot ? "🔍 Submit Spot Check" : "✓ Submit"}</button></footer></form>`;
   const d = $("#dlg"); if (!d.open) d.showModal();
   // Bulk salt / salt bags / ice melt: ticking one asks how much (full keyboard); OK keeps it ticked even if blank, Cancel un-ticks it
   const QTY = {};
@@ -2383,7 +2410,7 @@ function doneForm(l, places, num, onSave, opts = {}){
       b.checked = true; b.disabled = true; lab.classList.add("dfdone"); lab.style.cursor = "pointer";
       if (!sp.querySelector("small")) sp.insertAdjacentHTML("beforeend", ` <small>· already done · tap to reservice</small>`);
       lab.onclick = e => { e.preventDefault(); reservicePrompt(l, num, places, items[+b.value], null, null, 0, picked => { picked.forEach(t => allow.add(wdNorm(t))); lockDone(); }); }; }); };
-  lockDone(); WD.onChange = () => { if ($("#dfForm")) lockDone(); else WD.onChange = null; }; wdPoll();
+  if (!spot){ lockDone(); WD.onChange = () => { if ($("#dfForm")) lockDone(); else WD.onChange = null; }; wdPoll(); }
   const all = $("#dfAll"); if (all) all.onclick = e => { e.preventDefault(); const bs = [...$("#dfForm").querySelectorAll("input[name=work]:not(:disabled)")]; const on = bs.some(b => !b.checked); bs.forEach(b => b.checked = on); all.textContent = on ? "Clear all" : "Select all"; };
   $("#dfCancel").onclick = () => d.close();
   { const nb = $("#dfNotes"); if (nb && notes) nb.onclick = () => {   // the property's notes, big and easy to read
@@ -2405,6 +2432,7 @@ function doneForm(l, places, num, onSave, opts = {}){
     { const c = lsGet("routemaps:dphotos") || {}; delete c[phKey]; lsSet("routemaps:dphotos", c); }   // the next visit needs its own photo
     d.close();
     const det = {work: work.join("; "), missed: missed.join("; "), materials: mats.join("; "), comment: $("#dfCom").value.trim()};
+    if (spot) return onSave(det);   // a spot check is its own report: no shared checklist, no timer
     const parts = places.map(q => ({n: q.name || "", w: work.filter(t => owner[items.indexOf(t)] === q).join("; ")})).filter(x => x.w);
     det.wparts = parts; det.wid = uid() + uid(); wdLocalAdd(l, num, parts);
     wdSend(l, num, parts, det.wid);   // tell the other phones right away, before the photo uploads
@@ -2579,6 +2607,12 @@ function clearProgress(){
   };
 }
 
+// Work split between people: an item someone else finished at the same property no longer counts as "Not done"
+function missLeft(e, all){
+  if (!e.missed) return "";
+  const did = new Set(all.filter(x => String(x.stop) === String(e.stop) && wdNorm(x.name) === wdNorm(e.name)).flatMap(x => String(x.work || "").split(";").map(wdNorm)).filter(Boolean));
+  return String(e.missed).split(";").map(t => t.trim()).filter(t => t && !did.has(wdNorm(t))).join("; ");
+}
 async function loadProgress(){
   const box = $("#pgBody"); if (!box) return;
   const since = Date.now() - (+$("#pgH").value) * 3600e3;
@@ -2599,7 +2633,7 @@ async function loadProgress(){
     const rowsHtml = entries.map(e => `<div style="display:flex;gap:10px;padding:6px 0;border-top:1px solid #f0f2f5;font-size:14px">
         <span style="font-weight:700;min-width:34px">#${esc(e.stop)}</span><span style="flex:1;min-width:0">${esc(e.name || "")}<br>
         <small style="color:#6b7385">${e.t ? fmtT(e.t) : ""}${e.driver ? " · " + esc(e.driver) + (e.truck ? " (" + esc(e.truck) + ")" : "") : ""}</small>
-        ${e.missed ? `<small style="color:#c5221f;display:block">Not done: ${esc(e.missed)}</small>` : ""}${e.materials ? `<small style="display:block"><span class="saltico"></span>${esc(e.materials)}</small>` : ""}${e.comment ? `<small style="display:block">💬 ${esc(e.comment)}</small>` : ""}</span></div>`).join("");
+        ${missLeft(e, entries) ? `<small style="color:#c5221f;display:block">Not done: ${esc(missLeft(e, entries))}</small>` : `<small style="color:#137333;display:block">✓ All work done</small>`}${e.materials ? `<small style="display:block"><span class="saltico"></span>${esc(e.materials)}</small>` : ""}${e.comment ? `<small style="display:block">💬 ${esc(e.comment)}</small>` : ""}</span></div>`).join("");
     return `<details style="padding:8px 4px;border-bottom:1px solid var(--line)" ${entries.length ? "open" : ""}>
       <summary style="cursor:pointer;list-style:none">
         <div style="display:flex;justify-content:space-between;gap:8px"><b style="font-size:15px">${esc(l.name)}</b><span style="white-space:nowrap;font-weight:700">${n}/${st.length}</span></div>
@@ -2684,7 +2718,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-15 a";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-15 b";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
