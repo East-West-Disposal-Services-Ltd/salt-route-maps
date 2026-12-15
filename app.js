@@ -1815,11 +1815,11 @@ function askDriver(then){
     <button type="button" class="btn" id="drAddH">＋ Add another Helper</button>
     <p id="drErr" style="color:var(--danger);min-height:20px;margin:6px 0 0"></p>
     <footer>${then && then.skippable ? `<button class="btn" type="button" id="drSkip">Skip</button>` : ""}<button class="btn primary" type="submit">Save</button></footer></form>`;
-  const d = $("#dlg"); if (!d.open) d.showModal(); (known ? $("#drTruck") : $("#drName")).focus();
+  const d = $("#dlg"); if (!d.open) d.showModal(); setTimeout(() => { const a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) a.blur(); }, 0);   // no keyboard until they tap a box
   const sk = $("#drSkip"); if (sk) sk.onclick = () => { d.close(); then(); };
   const wire = () => $("#drHelpers").querySelectorAll(".drHdel").forEach(b => b.onclick = () => b.closest(".hrow").remove());
   wire();
-  $("#drAddH").onclick = () => { $("#drHelpers").insertAdjacentHTML("beforeend", hRow("", 1)); wire(); const all = $("#drHelpers").querySelectorAll(".drHelper"); all[all.length - 1].focus(); };
+  $("#drAddH").onclick = () => { $("#drHelpers").insertAdjacentHTML("beforeend", hRow("", 1)); wire(); };
   $("#drForm").onsubmit = e => { e.preventDefault();
     const name = known || ($("#drName") ? $("#drName").value.trim() : ""), truck = $("#drTruck").value.trim();
     const helpers = [...$("#drHelpers").querySelectorAll(".drHelper")].map(x => x.value.trim().replace(/\s+/g, " ")).filter(Boolean);
@@ -1839,7 +1839,7 @@ function askTruckOnly(then, d0, known){
     <input id="drTruck" value="${esc(d0.truck || (ACCESS && ACCESS.truck) || "")}" placeholder="Truck # (e.g. 208)" inputmode="text" style="${field};margin-bottom:6px">
     <p id="drErr" style="color:var(--danger);min-height:20px;margin:6px 0 0"></p>
     <footer>${then && then.skippable ? `<button class="btn" type="button" id="drSkip">Skip</button>` : `<button class="btn" type="button" id="drCancel">Cancel</button>`}<button class="btn primary" type="submit">Save</button></footer></form>`;
-  const d = $("#dlg"); if (!d.open) d.showModal(); (known ? $("#drTruck") : $("#drName")).focus();
+  const d = $("#dlg"); if (!d.open) d.showModal(); setTimeout(() => { const a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) a.blur(); }, 0);   // no keyboard until they tap a box
   const sk = $("#drSkip"); if (sk) sk.onclick = () => { d.close(); then(); };
   const cc = $("#drCancel"); if (cc) cc.onclick = () => d.close();
   $("#drForm").onsubmit = e => { e.preventDefault();
@@ -1864,7 +1864,7 @@ async function askDriverCrew(then, d0, known){
     <button type="button" class="btn" id="drAddH">＋ Add helper</button>
     <p id="drErr" style="color:var(--danger);min-height:20px;margin:6px 0 0"></p>
     <footer>${then && then.skippable ? `<button class="btn" type="button" id="drSkip">Skip</button>` : `<button class="btn" type="button" id="drCancel">Cancel</button>`}<button class="btn primary" type="submit">Save</button></footer></form>`;
-  const d = $("#dlg"); if (!d.open) d.showModal(); if (!dr.truck) $("#drTruck").focus();
+  const d = $("#dlg"); if (!d.open) d.showModal(); setTimeout(() => { const a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) a.blur(); }, 0);   // no keyboard until they tap a box
   const sk = $("#drSkip"); if (sk) sk.onclick = () => { d.close(); then(); };
   const cc = $("#drCancel"); if (cc) cc.onclick = () => d.close();
   const ticked = () => [...$("#dlgBody").querySelectorAll(".drToday:checked")].map(x => x.dataset.name);
@@ -2077,7 +2077,7 @@ document.addEventListener("click", ev => {
   const num = a.dataset.resvnum, places = l.places.filter((q, k) => String(stopNum(q, k)) === String(num));
   const i = l.places.findIndex((q, k) => String(stopNum(q, k)) === String(num)), p = l.places[i];
   const save = det => { markDone(l, p, i, true, det); renderSide(); };
-  if (!places.some(q => scopeItems([q]).length)) return doneForm(l, places, num, save);   // nothing listed to pick: just submit again
+  if (!places.some(q => scopeItems([q]).length)) return doneForm(l, places, num, save, {resv: true});   // nothing listed to pick: just submit again
   const left = places.reduce((n, q) => { const st = wdState(l, num, q.name); return n + scopeItems([q]).filter(t => !st[wdNorm(t)]).length; }, 0);
   const finish = left ? () => doneForm(l, places, num, save) : null;
   reservicePrompt(l, num, places, null, null, finish, left, items => doneForm(l, places, num, save, {allow: items}));
@@ -2432,7 +2432,8 @@ function doneForm(l, places, num, onSave, opts = {}){
     { const c = lsGet("routemaps:dphotos") || {}; delete c[phKey]; lsSet("routemaps:dphotos", c); }   // the next visit needs its own photo
     d.close();
     const det = {work: work.join("; "), missed: missed.join("; "), materials: mats.join("; "), comment: $("#dfCom").value.trim()};
-    if (spot) return onSave(det);   // a spot check is its own report: no shared checklist, no timer
+    if (spot) return onSave(det);
+    if (opts.resv || work.some(t => allow.has(wdNorm(t)))) det.work = (det.work ? det.work + "; " : "") + "↻ Re-Service";   // the dashboard shows "(Re-Service)" by the property   // a spot check is its own report: no shared checklist, no timer
     const parts = places.map(q => ({n: q.name || "", w: work.filter(t => owner[items.indexOf(t)] === q).join("; ")})).filter(x => x.w);
     det.wparts = parts; det.wid = uid() + uid(); wdLocalAdd(l, num, parts);
     wdSend(l, num, parts, det.wid);   // tell the other phones right away, before the photo uploads
@@ -2718,7 +2719,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-15 c";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-15 e";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
