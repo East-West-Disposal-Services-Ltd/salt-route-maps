@@ -2825,7 +2825,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-17 v";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-17 w";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3272,9 +3272,12 @@ async function openDash(){
       let ok = false;
       try { const doc = $("#dashFrame").contentDocument, rb = doc && [...doc.querySelectorAll("button")].find(b => b.textContent.trim() === "Refresh");
         if (rb && !doc.getElementById("ewClose")){ const c = rb.cloneNode(false); c.id = "ewClose"; c.type = "button"; c.textContent = "✕ Close"; c.title = "Close the dashboard";
-          c.style.marginLeft = "6px"; c.onclick = () => { pane.style.display = "none"; }; rb.after(c); }
+          c.style.marginLeft = "6px"; c.onclick = () => { pane.style.display = "none"; }; rb.after(c);
+          // ⚡ Live Dashboard sits in the dashboard's own header (scrolls away with it), next to Close
+          const lv = rb.cloneNode(false); lv.id = "ewLive"; lv.type = "button"; lv.textContent = "⚡ Live Dashboard"; lv.title = "Today, updating the moment work comes in";
+          lv.style.marginLeft = "6px"; lv.onclick = () => { pane.style.display = "none"; PG.armed = Date.now(); openLiveDash(0); }; c.after(lv); }
         ok = !!(doc && doc.getElementById("ewClose")); } catch(e){}
-      $("#dashClose").style.display = ok ? "none" : "";
+      $("#dashClose").style.display = ok ? "none" : ""; $("#dashLive").style.display = ok ? "none" : "";
     });
   }
   pane.style.display = "flex";
@@ -3512,7 +3515,8 @@ const ldCsv = rows => rows.map(r => r.map(v => { v = String(v == null ? "" : v);
 function openLiveDash(off, tab){
   const d = $("#dlg"); LD.off = off || 0; LD.tab = tab || LD.tab || "ov"; d.classList.add("wide");
   if (!d.dataset.wideHook){ d.dataset.wideHook = "1"; d.addEventListener("close", () => { d.classList.remove("wide"); clearInterval(TCA.timer); }); }
-  if (!d.dataset.ldHook){ d.dataset.ldHook = "1"; d.addEventListener("close", () => { $("#dlgBody").classList.remove("ldp"); if (LDG.map){ try { LDG.map.remove(); } catch(e){} LDG.map = null; } }); }
+  d.classList.add("ldpage");
+  if (!d.dataset.ldHook){ d.dataset.ldHook = "1"; d.addEventListener("close", () => { d.classList.remove("ldpage"); $("#dlgBody").classList.remove("ldp"); if (LDG.map){ try { LDG.map.remove(); } catch(e){} LDG.map = null; } }); }
   if (LDG.map){ try { LDG.map.remove(); } catch(e){} LDG.map = null; }
   LDG.fitted = false;
   const day = ldDay(-LD.off), dayDate = new Date(Date.now() - LD.off * 864e5);
