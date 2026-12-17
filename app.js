@@ -2802,7 +2802,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-17 a";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-17 c";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -2947,7 +2947,44 @@ document.addEventListener("keydown", e => {
 // 🔔 Notifications (OneSignal): a phone follows its driver (a helper: the drivers they ride with) and gets a notification when the
 // office changes their runs or orders, even with the app closed. iPhone: only once the app is on the home screen.
 const PUSH = {app: "d4b0fe3d-48c1-47c8-8c92-11ee4db5593b", os: null, loading: null};
-const pushOk = () => !!(window.__FROM_SITE && ((ACCESS && ACCESS.role === "crew" && (IS_DRIVER || IS_HELPER)) || ADMIN) && "serviceWorker" in navigator && "Notification" in window);
+const pushOk = () => NATIVE ? !!((ACCESS && ACCESS.role === "crew" && (IS_DRIVER || IS_HELPER)) || ADMIN)
+  : !!(window.__FROM_SITE && ((ACCESS && ACCESS.role === "crew" && (IS_DRIVER || IS_HELPER)) || ADMIN) && "serviceWorker" in navigator && "Notification" in window);
+// ---------- Android app: notifications through Firebase Cloud Messaging (the website keeps using OneSignal) ----------
+// The phone gets a token from Firebase, the Apps Script files it with the same people tags as the website, and sends to it.
+const NPUSH = {p: null, perm: "default", token: null, ready: false};
+const npPlugin = () => NPUSH.p || (NATIVE && window.Capacitor.registerPlugin ? (NPUSH.p = window.Capacitor.registerPlugin("PushNotifications")) : null);
+const npMsg = n => ({title: (n && (n.title || (n.data || {}).title)) || "East-West", body: (n && (n.body || (n.data || {}).body)) || ""});
+async function npInit(){
+  const P = npPlugin(); if (!P) return null;
+  if (!NPUSH.ready){ NPUSH.ready = true;
+    try { await P.createChannel({id: "alerts", name: "Office alerts", description: "Run and order changes from the office", importance: 5, visibility: 1, vibration: true}); } catch(e){}
+    try {
+      P.addListener("registration", t => { NPUSH.token = t && t.value; npSend(false); });
+      P.addListener("registrationError", e => console.warn("[push]", e && e.error));
+      P.addListener("pushNotificationReceived", n => pushBig(npMsg(n)));                     // app open: full-screen message
+      P.addListener("pushNotificationActionPerformed", a => pushBig(npMsg(a && a.notification)));   // tapped from the phone's notifications
+    } catch(e){}
+  }
+  try { const st = await P.checkPermissions(); NPUSH.perm = st.receive === "granted" ? "granted" : st.receive === "denied" ? "denied" : "default"; } catch(e){}
+  return P;
+}
+async function npSend(test){
+  if (!NPUSH.token) return null;
+  let j = null; try { j = await apiCall({action: "fcm.reg", token: NPUSH.token, pin: ACCESS && ACCESS.pin || undefined, key: CREW_PW || undefined,
+    admin: isAdminNow() && !(ACCESS && ACCESS.role === "crew") ? window.__ADMIN_PW || undefined : undefined, lang: lsGet("routemaps:lang") === "es" ? "es" : "en", test: test ? 1 : 0}, 20000); } catch(e){}
+  if (j && j.ok) lsSet("routemaps:pushOn", Date.now());
+  return j;
+}
+async function npTurnOn(){
+  const P = await npInit(); if (!P) return false;
+  const st = await P.requestPermissions().catch(() => ({receive: "denied"}));
+  NPUSH.perm = st.receive === "granted" ? "granted" : "denied";
+  if (NPUSH.perm !== "granted") return false;
+  try { await P.register(); } catch(e){ return false; }
+  for (let i = 0; i < 30 && !NPUSH.token; i++) await new Promise(r => setTimeout(r, 300));
+  const j = NPUSH.token && await npSend(false); return !!(j && j.ok);
+}
+const pushPerm = () => NATIVE ? NPUSH.perm : (window.Notification ? Notification.permission : "denied");
 const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const isHomeApp = () => (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
 function pushSdk(){
@@ -2988,6 +3025,7 @@ function pushBig(n){
 }
 // Tag this phone with the driver ids it should hear about (and drop old ones)
 async function pushTag(test){
+  if (NATIVE){ if (!NPUSH.token){ await npInit(); try { await npPlugin().register(); } catch(e){} for (let i = 0; i < 20 && !NPUSH.token; i++) await new Promise(r => setTimeout(r, 300)); } return npSend(test); }
   const OS = await pushSdk();
   if (ADMIN && !(ACCESS && ACCESS.role === "crew")){   // office phones: missed time-priority stop alerts
     try { await OS.User.addTags({office: "1"}); } catch(e){}
@@ -3003,6 +3041,7 @@ async function pushTag(test){
   return j;
 }
 async function pushTurnOn(){
+  if (NATIVE) return npTurnOn();
   const OS = await pushSdk();
   const ok = await OS.Notifications.requestPermission().then(() => OS.Notifications.permission).catch(() => false);
   if (!ok) return false;
@@ -3010,13 +3049,14 @@ async function pushTurnOn(){
   return true;
 }
 async function pushUntag(){
+  if (NATIVE){ if (NPUSH.token) try { await apiCall({action: "fcm.unreg", token: NPUSH.token}, 8000); } catch(e){} localStorage.removeItem("routemaps:pushOn"); return; }
   if (!PUSH.os) return;
   try { const have = (await PUSH.os.User.getTags()) || {}, d = Object.keys(have).filter(k => /^(d_|p_|office$)/.test(k)); if (d.length) await PUSH.os.User.removeTags(d); } catch(e){}
   localStorage.removeItem("routemaps:pushOn");
 }
 function openNotify(auto){
   if (!pushOk()) return toast("Notifications work on the website, for drivers and helpers.", 4000);
-  const d = $("#dlg"), perm = Notification.permission;
+  const d = $("#dlg"), perm = pushPerm();
   const done = () => { lsSet("routemaps:pushAsked", Date.now()); d.close(); };
   if (isIOS() && !isHomeApp()){
     $("#dlgBody").innerHTML = `<h3>🔔 Notifications</h3><p>On iPhone, notifications only work from the app on your home screen.</p>
@@ -3025,7 +3065,7 @@ function openNotify(auto){
     if (!d.open) d.showModal(); $("#nfOk").onclick = done; return;
   }
   if (perm === "denied"){
-    $("#dlgBody").innerHTML = `<h3>🔔 Notifications are blocked</h3><p>This phone blocked notifications for the app. Turn them on in the phone's settings (Settings → Notifications, or the site settings in Chrome), then come back here.</p>
+    $("#dlgBody").innerHTML = `<h3>🔔 Notifications are blocked</h3><p>This phone blocked notifications for the app. Turn them on in the phone's settings (${NATIVE ? "Settings → Apps → East-West → Notifications" : "Settings → Notifications, or the site settings in Chrome"}), then come back here.</p>
       <footer><button class="btn primary" id="nfOk">OK</button></footer>`;
     if (!d.open) d.showModal(); $("#nfOk").onclick = done; return;
   }
@@ -3047,7 +3087,7 @@ function openNotify(auto){
     let ok = false; try { ok = await pushTurnOn(); } catch(e){}
     if (!d.open) return;
     if (ok){ lsSet("routemaps:pushAsked", Date.now()); toast("🔔 Notifications are on", 3000); openNotify(); }
-    else { $("#nfOn").disabled = false; msg(Notification.permission === "denied" ? "Notifications were blocked. Turn them on in the phone's settings." : "Couldn't turn them on. Check your signal and try again."); }
+    else { $("#nfOn").disabled = false; msg(pushPerm() === "denied" ? "Notifications were blocked. Turn them on in the phone's settings." : "Couldn't turn them on. Check your signal and try again."); }
   };
   if ($("#nfTest")) $("#nfTest").onclick = async () => {
     $("#nfTest").disabled = true; msg("Sending…");
@@ -3057,11 +3097,12 @@ function openNotify(auto){
   };
 }
 // On start: keep the tags fresh where notifications are on; otherwise offer them once (after sign-in has settled)
-function initPush(){
+async function initPush(){
   if (!pushOk()) return;
   const na = $("#notifyAct"); if (na) na.style.display = "";
-  if (Notification.permission === "granted" && lsGet("routemaps:pushOn")){ setTimeout(() => pushTag(false).catch(() => {}), 8000); return; }
-  if (Notification.permission === "default" && !ADMIN && !lsGet("routemaps:pushAsked") && (!isIOS() || isHomeApp()))
+  if (NATIVE) await npInit();
+  if (pushPerm() === "granted" && (lsGet("routemaps:pushOn") || NATIVE)){ setTimeout(() => pushTag(false).catch(() => {}), 8000); return; }
+  if (pushPerm() === "default" && !ADMIN && !lsGet("routemaps:pushAsked") && (!isIOS() || isHomeApp()))
     setTimeout(() => { if (!$("#dlg").open && !(typeof NAV !== "undefined" && NAV.on)) openNotify(true); }, 15000);
 }
 // ---------- 🏭 Dump Locations (Disposal): from the dispatch Dump Sites list; hours looked up online Dec 11, 2026 (not the dispatch notes) ----------
@@ -3277,6 +3318,18 @@ window.addEventListener("message", e => {
   if ($("#dashPane") && $("#dashPane").style.display !== "none") loadDash(u);
 });
 { const sw = $("#shiftWrap"); if (sw){ sw.innerHTML = shiftBtnHtml(); wireShift(); } }
+// ☰ (top left) opens / closes the header buttons; they tuck away again after one of them opens something
+{ const hb = $("#hdrBurger"), hdr = $("header"), tools = $("#hdrTools");
+  const setOpen = on => { hdr.classList.toggle("tools-open", on); hb.setAttribute("aria-expanded", on ? "true" : "false"); hb.textContent = on ? "✕" : "☰"; hb.setAttribute("aria-label", on ? "Hide the buttons" : "Show the buttons"); };
+  hb.onclick = e => { e.stopPropagation(); setOpen(!hdr.classList.contains("tools-open")); };
+  tools.addEventListener("click", e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.id === "fileBtn" || b.id === "undoBtn" || b.closest(".vseg") || b.closest("label")) return;   // these keep the buttons open
+    if (b.closest(".menu-pop") && /^(lay-|ui-)/.test(b.dataset.act || "")) return;                       // display ticks: stay open to tick more
+    setTimeout(() => setOpen(false), 0);
+  });
+  document.addEventListener("click", e => { if (hdr.classList.contains("tools-open") && !hdr.contains(e.target) && !e.target.closest("dialog")) setOpen(false); });
+}
 { const rb = $("#refillBtn"); if (rb){ rb.onclick = openRefills; $("#refillN").textContent = refillCount(); } }
 { const lb = $("#langBtn"); if (lb) lb.innerHTML = window.__LANG === "es" ? "English" : "Español " + window.__flagMX; }
 const fm = $("#fileMenu");

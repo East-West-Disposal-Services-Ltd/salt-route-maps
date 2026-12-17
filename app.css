@@ -9,6 +9,12 @@
   button{cursor:pointer}
   #app{display:grid;grid-template-rows:auto 1fr;height:100%;height:100dvh}
   header{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+  /* ☰ top left: the header buttons stay tucked away until it's tapped (everyone, phone and computer) */
+  #hdrBurger{font-size:22px;line-height:1;min-width:44px;min-height:44px;justify-content:center;padding:6px 10px;flex:none}
+  #hdrBurger[aria-expanded="true"]{background:var(--accent,#1a73e8);color:#fff;border-color:transparent}
+  #hdrTools{display:none;flex-basis:100%;flex-wrap:wrap;align-items:center;gap:8px;padding-top:6px}
+  header.tools-open #hdrTools{display:flex}
+  header #mapTitle{flex:0 1 380px;min-width:0}
   #mapTitle{font-weight:650;font-size:16px;border:1px solid transparent;border-radius:6px;padding:4px 6px;min-width:120px;background:transparent}
   #mapTitle:hover,#mapTitle:focus{border-color:var(--line);outline:none}
   .spacer{flex:1}
@@ -293,6 +299,9 @@
     body:not(.lay-desktop) header .menu-pop{left:50%;right:auto;transform:translateX(-50%);top:calc(100% + 4px);width:min(340px,calc(100vw - 16px));min-width:0;max-height:70vh;overflow:auto}
   }
   body.lay-mobile #mapTitle{width:100%}
+  /* ☰ and the title share the top row on phones too */
+  body.lay-mobile header #mapTitle{flex:1 1 0;width:auto}
+  @media (max-width:760px){ body:not(.lay-desktop) header #mapTitle{flex:1 1 0;width:auto} }
   body.lay-mobile .toolbar{justify-content:center}
   @media (max-width:760px){ body:not(.lay-desktop) .toolbar{justify-content:center} }
   body.lay-mobile header,body.lay-mobile main,body.lay-mobile aside,body.lay-mobile #side{min-width:0;max-width:100%}
