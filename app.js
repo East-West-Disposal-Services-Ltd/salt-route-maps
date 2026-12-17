@@ -1127,7 +1127,7 @@ function wireShift(){
       b.disabled = true; b.textContent = "Starting…";
       const g = await gpsNow();
       const ns = {t: Date.now(), lat: g ? +g.lat.toFixed(6) : "", lng: g ? +g.lng.toFixed(6) : ""};
-      lsSet(SHIFT, ns); shiftAwake();
+      lsSet(SHIFT, ns); shiftAwake(); try { tmPush(); } catch(e){}
       logEvent("shiftstart", null, null, "", "", {shift: ns, t: ns.t, pos: g || undefined, noGps: !g});
       toast("▶ Shift started" + (g ? "" : " (no GPS fix, location not recorded)"), 3000); return redraw();
     }
@@ -1138,7 +1138,8 @@ function wireShift(){
     const d = $("#dlg"); if (!d.open) d.showModal(); $("#seNo").onclick = () => d.close();
     $("#seYes").onclick = async () => { $("#seYes").disabled = true; $("#seYes").textContent = "Ending…";
       await logEvent("shiftend", null, null, "", "", {shift: sh});
-      try { timecardAdd(sh.t, Date.now()); } catch(e){}
+      try { const br = brkGet(sh); timecardAdd(sh.t, Date.now(), brkMs(sh)); if (br.cur || br.tot) localStorage.removeItem(BRK); } catch(e){}
+      setTimeout(() => { try { tmPush(); } catch(e){} }, 50);
       localStorage.removeItem(SHIFT); shiftAwake(); d.close(); toast("■ Shift ended", 3000); redraw(); };
   };
 }
@@ -2166,7 +2167,7 @@ function fbListen(){
   FB.cut = wdCut(); FB.ev = {};
   FB.unsub = FB.db.collection("wk").where("t", ">=", FB.cut).onSnapshot(snap => {
     snap.docChanges().forEach(c => { if (c.type === "removed") delete FB.ev[c.doc.id]; else FB.ev[c.doc.id] = c.doc.data(); });
-    FB.on = true; wdMerge();
+    FB.on = true; wdMerge(); if (!TM.beat) tmPush();
   }, err => {
     console.warn("[firebase]", err && err.code);
     FB.on = false; FB.unsub = null;
@@ -2803,7 +2804,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-17 g";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-17 j";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3330,50 +3331,182 @@ let syncPx = () => {};
 // ---------- Time card: this phone's own shifts (start/end), kept for 60 days ----------
 const TIMECARD = "routemaps:timecard";
 function timecardList(){ const a = lsGet(TIMECARD) || []; return Array.isArray(a) ? a.filter(x => x && x.s > Date.now() - 60 * 864e5) : []; }
-function timecardAdd(s, e){ const a = timecardList(); a.push({s: s, e: e}); lsSet(TIMECARD, a.slice(-200)); }
+function timecardAdd(s, e, b){ const a = timecardList(); a.push({s: s, e: e, b: b || 0}); lsSet(TIMECARD, a.slice(-200)); }
 const payWeekStart = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() - 4 + 7) % 7)); return +d; };   // pay week runs Thursday → Wednesday
 const hm = ms => { const m = Math.max(0, Math.round(ms / 60000)); return Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0"); };
 let tcWeek = 0;
-function openTimecard(off){
-  if (off === undefined) tcWeek = 0; else tcWeek = off;
-  const sh = shiftNow(), now = Date.now(), ws = payWeekStart(now) + tcWeek * 7 * 864e5, we = ws + 7 * 864e5;
-  const list = timecardList().map(x => ({s: x.s, e: x.e})); if (sh) list.push({s: sh.t, e: null});
+let tcWho = null;   // null = this phone; otherwise a crew member's live time doc (admins)
+function openTimecard(off, who){
+  if (off === undefined){ tcWeek = 0; tcWho = who || null; } else tcWeek = off;
+  const now = Date.now(), ws = payWeekStart(now) + tcWeek * 7 * 864e5, we = ws + 7 * 864e5;
+  let list;
+  if (tcWho){ const w = TM.docs[tcWho] || {}; list = (w.tc || []).map(x => ({s: x.s, e: x.e, b: x.b || 0})); if (w.s) list.push({s: w.s, e: null, b: (w.bt || 0) + (w.bc ? now - w.bc : 0)}); }
+  else { const sh = shiftNow(); list = timecardList().map(x => ({s: x.s, e: x.e, b: x.b || 0})); if (sh) list.push({s: sh.t, e: null, b: brkMs(sh, now)}); }
   const inWk = list.filter(x => x.s >= ws && x.s < we).sort((a, b) => b.s - a.s);
-  const len = x => (x.e || now) - x.s, total = inWk.reduce((t, x) => t + len(x), 0);
+  const len = x => Math.max(0, (x.e || now) - x.s - (x.b || 0)), total = inWk.reduce((t, x) => t + len(x), 0);
   const fd = t => new Date(t).toLocaleDateString([], {weekday: "short", month: "short", day: "numeric"});
   let rows = "", day = "";
   const byDay = {}; inWk.forEach(x => { const k = new Date(x.s).toDateString(); byDay[k] = (byDay[k] || 0) + len(x); });
   inWk.forEach(x => { const k = new Date(x.s).toDateString();
     if (k !== day){ day = k; rows += `<div class="tc-day"><span>${esc(fd(x.s))}</span><span>${hm(byDay[k])}</span></div>`; }
-    rows += `<div class="tc-row"><span>${fmtClockT(x.s)} – ${x.e ? fmtClockT(x.e) : "?"}</span><b>${x.e ? hm(len(x)) : "In progress"}</b></div>`; });
-  $("#dlgBody").innerHTML = `<h3>🗂 Time card</h3>
+    rows += `<div class="tc-row"><span>${fmtClockT(x.s)} – ${x.e ? fmtClockT(x.e) : "?"}</span><b>${x.e ? hm(len(x)) : "In progress"}</b></div>${x.b >= 60000 ? `<div style="font-size:12.5px;color:#6b7385;text-align:right;margin-top:-4px">☕ break ${hm(x.b)} (not counted)</div>` : ""}`; });
+  const whoName = tcWho ? (TM.docs[tcWho] || {}).n || "Crew" : "";
+  $("#dlgBody").innerHTML = `<h3>🗂 Time card${tcWho ? " · " + esc(whoName) : ""}</h3>
     <div class="tc-nav"><button id="tcPrev" aria-label="Previous week">‹</button><div style="text-align:center"><div style="font-size:12.5px;color:#6b7385">Pay week</div><b>${esc(fd(ws))} – ${esc(fd(we - 864e5))}</b></div><button id="tcNext" aria-label="Next week" ${tcWeek >= 0 ? "disabled style=opacity:.35" : ""}>›</button></div>
     <div class="tc-tot"><div>Today<b>${hm(list.filter(x => x.s >= new Date().setHours(0,0,0,0)).reduce((t, x) => t + len(x), 0))}</b></div><div>This week<b>${hm(total)}</b></div></div>
     ${rows || `<p style="color:#6b7385">No shifts this week.</p>`}
-    <p style="font-size:12.5px;color:#6b7385;margin-top:10px">Shifts started and ended on this phone. The office keeps the official log.</p>
-    <footer><button class="btn" id="tcClock">⏱️ Clock</button><button class="btn primary" id="tcOk">Close</button></footer>`;
+    <p style="font-size:12.5px;color:#6b7385;margin-top:10px">${tcWho ? "From their phone, live. The office log stays the official record." : "Shifts started and ended on this phone. The office keeps the official log."}</p>
+    <footer>${tcWho ? `<button class="btn" id="tcBack">‹ ${tcBackTo === "cards" ? "Time Cards" : "Crew time"}</button>` : `<button class="btn" id="tcClock">⏱️ Clock</button>`}<button class="btn primary" id="tcOk">Close</button></footer>`;
   const d = $("#dlg"); if (!d.open) d.showModal(); $("#tcOk").onclick = () => d.close();
   $("#tcPrev").onclick = () => openTimecard(tcWeek - 1); $("#tcNext").onclick = () => { if (tcWeek < 0) openTimecard(tcWeek + 1); };
-  $("#tcClock").onclick = () => openClock();
+  if ($("#tcClock")) $("#tcClock").onclick = () => openClock();
+  if ($("#tcBack")) $("#tcBack").onclick = () => tcBackTo === "cards" ? openTimeCards() : openCrewTime();
+}
+// ---------- Live crew time: each phone keeps tm/{its uid} current; admins watch them all ----------
+const TM = window.__TM = {docs: {}, unsub: null, beat: 0};
+function tmPush(){
+  try {
+    if (!FB.db || !ACCESS || ACCESS.role !== "crew" || isAdminNow()) return;
+    const u = window.firebase && window.firebase.auth().currentUser; if (!u) return;
+    const sh = shiftNow(), b = brkGet(sh), cut = Date.now() - 35 * 864e5;
+    const d = {n: String(knownDriver() || ACCESS.name || "Crew").slice(0, 80), s: sh ? sh.t : 0, bt: Math.round(b.tot || 0), bc: b.cur || 0,
+      tc: timecardList().filter(x => x.s > cut).slice(-60).map(x => ({s: x.s, e: x.e, b: Math.round(x.b || 0)})), t: Date.now(), v: APP_VER};
+    FB.db.collection("tm").doc(u.uid).set(d).catch(e => console.warn("[firebase tm]", e && e.code));
+    TM.beat = Date.now();
+  } catch(e){}
+}
+setInterval(() => { if (FB.on && FB.db && (!TM.beat || Date.now() - TM.beat > (shiftNow() ? 300e3 : 3600e3))) tmPush(); }, 15000);
+function tmListen(){ if (TM.unsub || !FB.db) return;
+  TM.unsub = FB.db.collection("tm").onSnapshot(sn => { sn.docChanges().forEach(c => { if (c.type === "removed") delete TM.docs[c.doc.id]; else TM.docs[c.doc.id] = c.doc.data(); }); try { TM.onChange && TM.onChange(); } catch(e){} },
+    e => { console.warn("[firebase tm]", e && e.code); TM.unsub = null; }); }
+// one line per person (newest phone wins when someone has used two)
+function tmPeople(){ const by = {}; Object.entries(TM.docs).forEach(([id, x]) => { const k = String(x.n || "").trim().toLowerCase(); if (!by[k] || (x.t || 0) > (by[k].x.t || 0)) by[k] = {id, x}; }); return Object.values(by); }
+// every shift (finished + running) of one person, with worked time (breaks taken off)
+function tmShifts(x, now){ const out = (x.tc || []).map(e => ({s: e.s, e: e.e, b: e.b || 0})); if (x.s) out.push({s: x.s, e: null, b: (x.bt || 0) + (x.bc ? now - x.bc : 0), brk: !!x.bc});
+  out.forEach(e => e.w = Math.max(0, (e.e || now) - e.s - e.b)); return out; }
+// ---------- Admin Time Cards: Summary (everyone, per pay week) + Entries ----------
+let TCA = {tab: "sum", wk: 0, timer: 0};
+function openTimeCards(tab, wk){
+  if (tab) TCA.tab = tab; if (wk !== undefined) TCA.wk = wk;
+  const d = $("#dlg"); d.classList.add("wide");
+  if (!d.dataset.wideHook){ d.dataset.wideHook = "1"; d.addEventListener("close", () => { d.classList.remove("wide"); clearInterval(TCA.timer); }); }
+  const draw = () => {
+    const now = Date.now(), ws = payWeekStart(now) + TCA.wk * 7 * 864e5, we = ws + 7 * 864e5;
+    const fd = t => new Date(t).toLocaleDateString([], {weekday: "short", month: "short", day: "numeric"});
+    const people = tmPeople().map(({id, x}) => { const sh = tmShifts(x, now).filter(e => e.s >= ws && e.s < we);
+      const days = [0,0,0,0,0,0,0]; sh.forEach(e => { days[Math.min(6, Math.floor((e.s - ws) / 864e5))] += e.w; });
+      const tot = sh.reduce((t, e) => t + e.w, 0), brk = sh.reduce((t, e) => t + e.b, 0), ot = Math.max(0, tot - 44 * 3600e3);
+      return {id, x, sh, days, tot, brk, ot, reg: tot - ot, live: !!x.s && x.s < we && x.s >= ws, onBrk: !!x.bc};
+    }).sort((a, b) => String(a.x.n).localeCompare(String(b.x.n)));
+    const days = [0,0,0,0,0,0,0]; people.forEach(p => p.days.forEach((v, i) => days[i] += v));
+    const total = days.reduce((a, b) => a + b, 0);
+    const dn = ["Thu","Fri","Sat","Sun","Mon","Tue","Wed"];
+    // smooth line of hours per day
+    const W = 700, H = 70, mx = Math.max(1, ...days), pts = days.map((v, i) => [20 + i * (W - 40) / 6, 8 + (H - 16) * (1 - v / mx)]);
+    let path = `M${pts[0][0]},${pts[0][1]}`; for (let i = 1; i < 7; i++){ const [x0, y0] = pts[i-1], [x1, y1] = pts[i], cx = (x0 + x1) / 2; path += ` C${cx},${y0} ${cx},${y1} ${x1},${y1}`; }
+    const chart = `<svg viewBox="0 0 ${W} ${H + 22}" preserveAspectRatio="none" class="tca-chart"><line x1="20" y1="${H - 8}" x2="${W - 20}" y2="${H - 8}" stroke="#ffffff80"/><path d="${path}" fill="none" stroke="#fff" stroke-width="2.5"/>
+      ${pts.map((p, i) => `<text x="${p[0]}" y="${H + 16}" text-anchor="middle">${dn[i]}</text>`).join("")}</svg>`;
+    const head = `<div class="tca-top"><button class="tca-nav" id="tcaPrev" aria-label="Previous week">‹</button><button class="tca-nav" id="tcaNext" aria-label="Next week" ${TCA.wk >= 0 ? "disabled" : ""}>›</button>
+      <b class="tca-wk">${esc(fd(ws))} – ${esc(fd(we - 864e5))}</b><span class="tca-tabs"><button data-tab="sum" class="${TCA.tab === "sum" ? "on" : ""}">Summary</button><button data-tab="ent" class="${TCA.tab === "ent" ? "on" : ""}">Entries</button></span>
+      <button class="tca-x" id="tcaX" aria-label="Close">✕</button></div>`;
+    let body;
+    if (TCA.tab === "sum"){
+      body = `<div class="tca-band"><div><small>TOTAL HRS</small><div class="tca-big">${hm(total)}</div><small>${people.filter(p => p.tot > 0).length} people · pay week Thu–Wed</small></div>${chart}</div>
+      <div class="tca-tw"><table class="tca-t"><thead><tr><th>Employee</th><th>Status</th>${dn.map(x => `<th class="n">${x}</th>`).join("")}<th class="n">Breaks</th><th class="n">Reg</th><th class="n">OT</th><th class="n">Total</th></tr></thead><tbody>
+      ${people.map(p => `<tr data-tm="${esc(p.id)}"><td><b>${esc(p.x.n || "Crew")}</b></td>
+        <td>${p.live ? (p.onBrk ? `<span class="pill br">☕ Break</span>` : `<span class="pill on">On shift</span>`) : `<span class="pill off">Off</span>`}</td>
+        ${p.days.map(v => `<td class="n">${v ? hm(v) : "---"}</td>`).join("")}<td class="n">${p.brk >= 60000 ? hm(p.brk) : "---"}</td>
+        <td class="n">${hm(p.reg)}</td><td class="n">${p.ot >= 60000 ? hm(p.ot) : "---"}</td><td class="n"><b>${hm(p.tot)}</b></td></tr>`).join("") ||
+        `<tr><td colspan="13" style="color:#6b7385;padding:16px">${FB.on ? "No time yet. People show up once they open the updated app." : "Connecting to live data…"}</td></tr>`}</tbody></table></div>
+      <p class="tca-note">OT = hours over 44 in the pay week (Ontario standard). Breaks are not counted. Tap a person for their time card.</p>`;
+    } else {
+      const all = []; people.forEach(p => p.sh.forEach(e => all.push({p, e}))); all.sort((a, b) => b.e.s - a.e.s);
+      let rows = "", day = "";
+      const dayTot = {}; all.forEach(({e}) => { const k = new Date(e.s).toDateString(); dayTot[k] = (dayTot[k] || 0) + e.w; });
+      all.forEach(({p, e}) => { const k = new Date(e.s).toDateString();
+        if (k !== day){ day = k; rows += `<div class="tca-day"><span>${esc(fd(e.s))}</span><span>${hm(dayTot[k])}</span></div>`; }
+        rows += `<button type="button" class="tca-ent" data-tm="${esc(p.id)}"><div><b>${esc(p.x.n || "Crew")}</b><small>${fmtClockT(e.s)} – ${e.e ? fmtClockT(e.e) : "?"}${e.b >= 60000 || e.brk ? " · ☕ " + hm(e.b) + (e.brk ? " (on break now)" : "") : ""}</small></div>
+          <span class="${e.e ? "tca-h" : "pill " + (e.brk ? "br" : "on")}">${e.e ? hm(e.w) : fmtHMS(e.w)}</span></button>`; });
+      body = `<div class="tca-ents">${rows || `<p style="color:#6b7385">${FB.on ? "No entries this week." : "Connecting to live data…"}</p>`}</div>`;
+    }
+    $("#dlgBody").innerHTML = head + body;
+    $("#tcaX").onclick = () => d.close();
+    $("#tcaPrev").onclick = () => openTimeCards(null, TCA.wk - 1); $("#tcaNext").onclick = () => { if (TCA.wk < 0) openTimeCards(null, TCA.wk + 1); };
+    $("#dlgBody").querySelectorAll("[data-tab]").forEach(b => b.onclick = () => openTimeCards(b.dataset.tab));
+    $("#dlgBody").querySelectorAll("[data-tm]").forEach(b => b.onclick = () => { clearInterval(TCA.timer); d.classList.remove("wide"); tcBackTo = "cards"; openTimecard(undefined, b.dataset.tm); });
+  };
+  if (!FB.db) fbStart();
+  tmListen(); TM.onChange = () => { if (d.open && $("#tcaX")) draw(); };
+  clearInterval(TCA.timer); draw(); if (!d.open) d.showModal();
+  TCA.timer = setInterval(() => { if (!d.open || !$("#tcaX")){ clearInterval(TCA.timer); return; } tmListen(); draw(); }, 1000);
+}
+let tcBackTo = "live";
+let ctTimer = 0;
+function openCrewTime(){
+  const d = $("#dlg");
+  const draw = () => {
+    const now = Date.now(), ws = payWeekStart(now), day0 = new Date().setHours(0, 0, 0, 0);
+    const byName = {}; Object.entries(TM.docs).forEach(([id, x]) => { const k = String(x.n || "").toLowerCase(); if (!byName[k] || (x.t || 0) > (byName[k].x.t || 0)) byName[k] = {id, x}; });
+    const rows = Object.values(byName).map(({id, x}) => {
+      const brk = (x.bt || 0) + (x.bc ? now - x.bc : 0), worked = x.s ? Math.max(0, now - x.s - brk) : 0;
+      const all = (x.tc || []).map(e => ({s: e.s, l: Math.max(0, e.e - e.s - (e.b || 0))})); if (x.s) all.push({s: x.s, l: worked});
+      const wk = all.filter(e => e.s >= ws).reduce((t, e) => t + e.l, 0), td = all.filter(e => e.s >= day0).reduce((t, e) => t + e.l, 0);
+      return {id, x, brk, worked, wk, td, st: x.s ? (x.bc ? 0 : 1) : 2};
+    }).sort((a, b) => a.st - b.st || String(a.x.n).localeCompare(String(b.x.n)));
+    const nOn = rows.filter(r => r.st === 1).length, nBr = rows.filter(r => r.st === 0).length, nOff = rows.filter(r => r.st === 2).length;
+    const ago = t => { const m = Math.round((now - t) / 60000); return m < 1 ? "just now" : m < 60 ? m + " min ago" : Math.round(m / 60) + " h ago"; };
+    $("#dlgBody").innerHTML = `<h3>⏱️ Crew time <span style="font-size:12px;color:#188038;font-weight:600">● live</span></h3>
+      <div class="ct-sum"><span class="ct-on">On shift <b>${nOn}</b></span><span class="ct-br">☕ On break <b>${nBr}</b></span><span class="ct-off">Off <b>${nOff}</b></span></div>
+      <div class="ct-list">${rows.map(r => `<button type="button" class="ct-row" data-tm="${esc(r.id)}">
+        <div class="ct-l"><b>${esc(r.x.n || "Crew")}</b>
+          <small>${r.st === 2 ? "Off · seen " + ago(r.x.t || 0) : "In " + esc(fmtClockT(r.x.s)) + (r.brk >= 60000 || r.x.bc ? " · breaks " + hm(r.brk) : "")}</small></div>
+        <div class="ct-r">${r.st === 0 ? `<span class="pill br">☕ ${fmtHMS(now - r.x.bc)}</span>` : r.st === 1 ? `<span class="pill on">${fmtHMS(r.worked)}</span>` : `<span class="pill off">Off</span>`}
+          <small>Today ${hm(r.td)} · Week ${hm(r.wk)}</small></div></button>`).join("") ||
+        `<p style="color:#6b7385">${FB.on ? "No crew time yet. It shows up once drivers open the updated app." : "Connecting to live data…"}</p>`}</div>
+      <p style="font-size:12px;color:#6b7385">Pay week Thu–Wed. Tap someone for their time card.</p>
+      <footer><button class="btn primary" id="ctOk">Close</button></footer>`;
+    $("#ctOk").onclick = () => d.close();
+    $("#dlgBody").querySelectorAll("[data-tm]").forEach(b => b.onclick = () => { clearInterval(ctTimer); tcBackTo = "live"; openTimecard(undefined, b.dataset.tm); });
+  };
+  const listen = tmListen; TM.onChange = () => { if (d.open && $("#ctOk")) draw(); };
+  if (!FB.db) fbStart();
+  listen(); clearInterval(ctTimer); draw(); if (!d.open) d.showModal();
+  ctTimer = setInterval(() => { if (!d.open || !$("#ctOk")){ clearInterval(ctTimer); return; } listen(); draw(); }, 1000);
 }
 let clkTimer = 0;
+// ---------- Breaks: pause the shift clock while on break (kept per shift on this phone) ----------
+const BRK = "routemaps:break";
+function brkGet(sh){ const b = lsGet(BRK); return sh && b && b.s === sh.t ? b : {s: sh ? sh.t : 0, tot: 0, cur: null, n: 0}; }
+const brkMs = (sh, now) => { const b = brkGet(sh); return (b.tot || 0) + (b.cur ? (now || Date.now()) - b.cur : 0); };
+const workedMs = (sh, now) => sh ? Math.max(0, (now || Date.now()) - sh.t - brkMs(sh, now)) : 0;
+function brkToggle(){ const sh = shiftNow(); if (!sh) return; const b = brkGet(sh), now = Date.now();
+  if (b.cur){ b.tot = (b.tot || 0) + (now - b.cur); b.cur = null; toast("▶ Break over: shift clock running again", 2500); }
+  else { b.cur = now; b.n = (b.n || 0) + 1; toast("☕ On break: shift clock paused", 2500); }
+  lsSet(BRK, b); tmPush();
+}
 function openClock(){
-  const d = $("#dlg"), draw = () => {
-    const sh = shiftNow(), b = $("#shiftBtn");
+  const d = $("#dlg"), opened = Date.now(), draw = () => {
+    const sh = shiftNow(), b = $("#shiftBtn"), br = brkGet(sh), onBrk = !!(sh && br.cur);
     $("#dlgBody").innerHTML = `<div class="clk"><h3 style="margin:0">⏱️ Clock</h3>
-      <div class="big" id="clkBig">${sh ? fmtHMS(Date.now() - sh.t) : "00:00:00"}</div>
-      <div class="sub">${sh ? "Started " + esc(fmtClockT(sh.t)) : "Not clocked in"}</div>
+      <div class="big${onBrk ? " paused" : ""}" id="clkBig">${fmtHMS(workedMs(sh))}</div>
+      <div class="sub" id="clkSub">${sh ? "Started " + esc(fmtClockT(sh.t)) + (br.tot || br.cur ? " · breaks " + hm(brkMs(sh)) : "") : "Not clocked in"}</div>
       ${b ? `<button class="go ${sh ? "out" : "in"}" id="clkGo">${sh ? "CLOCK OUT" : "CLOCK IN"}</button>` : ""}
-      <div class="sub" style="margin-top:6px">${b && b.disabled ? "…" : ""}</div></div>
+      ${sh ? `<button class="go brk${onBrk ? " on" : ""}" id="clkBrk">${onBrk ? "END BREAK" : "GO ON BREAK"}${onBrk ? `<span id="clkBrkT">${fmtHMS(Date.now() - br.cur)}</span>` : ""}</button>` : ""}
+      </div>
       <footer><button class="btn" id="clkTc">🗂 Time card</button><button class="btn primary" id="clkOk">Close</button></footer>`;
     $("#clkOk").onclick = () => d.close(); $("#clkTc").onclick = () => { clearInterval(clkTimer); openTimecard(); };
-    const g = $("#clkGo"); if (g) g.onclick = () => { clearInterval(clkTimer); const on = !!shiftNow(); g.disabled = true; g.textContent = on ? "…" : "Starting…";
+    const tooSoon = () => Date.now() - opened < 700;   // ignore the tap that opened this screen
+    const g = $("#clkGo"); if (g) g.onclick = () => { if (tooSoon()) return; const on = !!shiftNow();
+      if (on && brkGet(shiftNow()).cur) brkToggle();   // clocking out ends the break first
+      clearInterval(clkTimer); g.disabled = true; g.textContent = on ? "…" : "Starting…";
       b.click(); if (!on) setTimeout(function wait(){ if (shiftNow()) { if (d.open) openClock(); } else if (d.open) setTimeout(wait, 400); }, 400); };
+    const k = $("#clkBrk"); if (k) k.onclick = () => { if (tooSoon()) return; brkToggle(); draw(); };
     d.dataset.shiftWas = sh ? "1" : "";
   };
   clearInterval(clkTimer); draw(); if (!d.open) d.showModal();
   clkTimer = setInterval(() => { if (!d.open || !$("#clkBig")){ clearInterval(clkTimer); return; } const sh = shiftNow();
-    if (!!sh !== !!d.dataset.shiftWas) return draw(); if (sh) $("#clkBig").textContent = fmtHMS(Date.now() - sh.t); }, 1000);
+    if (!!sh !== !!d.dataset.shiftWas) return draw(); if (!sh) return;
+    $("#clkBig").textContent = fmtHMS(workedMs(sh)); const br = brkGet(sh), t = $("#clkBrkT"); if (t && br.cur) t.textContent = fmtHMS(Date.now() - br.cur); }, 1000);
 }
 const fmtHMS = ms => { const t = Math.max(0, Math.floor(ms / 1000)); return [Math.floor(t / 3600), Math.floor(t / 60) % 60, t % 60].map(n => String(n).padStart(2, "0")).join(":"); };
 { const hb = $("#hdrBurger"), hdr = $("header"), tools = $("#hdrTools");
@@ -3390,7 +3523,7 @@ const fmtHMS = ms => { const t = Math.max(0, Math.floor(ms / 1000)); return [Mat
   syncPx = () => { tools.querySelectorAll(".px").forEach(px => { const t = document.querySelector(px.dataset.px);
       px.classList.toggle("on", shown(t)); if (px.dataset.copy && t) px.innerHTML = t.innerHTML; });
     const sb = $("#shiftBtn"), sh = typeof shiftNow === "function" ? shiftNow() : null, cl = $("#pxClock");
-    if (cl){ cl.classList.toggle("live", !!sh); $("#pxClockL").textContent = "⏱️ Clock"; $("#pxClockT").textContent = sh ? fmtClock(Date.now() - sh.t) : ""; }
+    if (cl){ cl.classList.toggle("live", !!sh); $("#pxClockL").textContent = "⏱️ Clock"; $("#pxClockT").textContent = sh ? (brkGet(sh).cur ? "☕ " : "") + fmtClock(workedMs(sh)) : ""; }
     const pn = $("#pxNotify"); if (pn) pn.textContent = isAdminNow() ? "🔔 Notifications" : "📣 Bulletin";
     const tc = $("#pxTimecard"); if (tc) tc.classList.toggle("on", !!sb || timecardList().length > 0);
     // line every row's icon up in one column
@@ -3405,6 +3538,8 @@ const fmtHMS = ms => { const t = Math.max(0, Math.floor(ms / 1000)); return [Mat
   tools.querySelectorAll(".px").forEach(px => px.addEventListener("click", e => {
     if (px.dataset.actLocal === "dash"){ tools.classList.toggle("dash-open"); return; }
     if (px.dataset.actLocal === "clock"){ openClock(); return; }
+    if (px.dataset.actLocal === "crewtime"){ openCrewTime(); return; }
+    if (px.dataset.actLocal === "timecards"){ openTimeCards("sum", 0); return; }
     if (px.dataset.actLocal === "timecard"){ openTimecard(); return; }
     const t = document.querySelector(px.dataset.px); if (t) t.click();
   }));
