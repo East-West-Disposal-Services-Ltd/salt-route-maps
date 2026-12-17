@@ -102,7 +102,7 @@
   /* opened from ☰: a full page with Home at the bottom instead of a pop-up */
   #dlgHome,#dlgBurger,#dlgTop{display:none}
   dialog#dlg.page #dlgTop{display:block;order:-1;flex:none;height:calc(64px + env(safe-area-inset-top));background:#fff;border-bottom:1px solid var(--line)}
-  dialog#dlg.page #dlgBurger{display:flex;align-items:center;justify-content:center;position:fixed;top:max(10px,env(safe-area-inset-top));left:10px;z-index:5;width:44px;height:44px;
+  dialog#dlg.page #dlgBurger{display:flex;align-items:center;justify-content:center;position:fixed;top:max(10px,env(safe-area-inset-top));left:10px;z-index:1200;width:44px;height:44px;
     background:#fff;color:#1f2430;border:2px solid rgba(0,0,0,.2);border-radius:6px;font-size:22px;cursor:pointer;box-shadow:0 1px 5px rgba(0,0,0,.18)}
   dialog#dlg.page > .dlg{padding-top:18px!important}
   dialog#dlg.page .dlg footer{justify-content:center;flex-wrap:wrap}
@@ -146,7 +146,7 @@
   /* ⚡ Live dashboard: same look as the full dashboard */
   dialog#dlg.page > .dlg.ldp{padding:0!important;max-width:none!important;background:#f4f6fa}
   dialog#dlg.page.ldpage #dlgTop{display:none!important}
-  dialog#dlg.page .ldp-head{position:sticky;top:0;z-index:4;padding-left:66px;padding-top:max(10px,env(safe-area-inset-top))}
+  dialog#dlg.page .ldp-head{position:sticky;top:0;z-index:1100;padding-left:66px;padding-top:max(10px,env(safe-area-inset-top))}
   .ldp-tabs{display:inline-flex;flex-wrap:wrap;gap:4px;background:#ffffff1a;border-radius:18px;padding:3px;margin-right:auto;max-width:100%}
   /* no sideways scrolling: wide tables turn into stacked cards on narrow screens */
   .ldp.dlg,.ldp-main{overflow-x:hidden;max-width:100%}
@@ -167,7 +167,7 @@
   .ldp-filter select{border:1px solid #d5d9e0;border-radius:8px;padding:9px 10px;font-size:14px;font-weight:400;background:#fff}
   .ldp-fbtns{display:flex;gap:8px;flex-wrap:wrap}
   .ldp-btn{border:1px solid #d5d9e0;background:#fff;color:#1a56b8;border-radius:8px;padding:8px 12px;font-weight:600;font-size:13.5px;cursor:pointer;text-decoration:none;display:inline-block}
-  #ldMapWrap{position:relative;margin:0 0 6px;border:1px solid #e3e6ec;border-radius:14px;overflow:hidden;background:#fff}
+  #ldMapWrap{isolation:isolate;z-index:0;position:relative;margin:0 0 6px;border:1px solid #e3e6ec;border-radius:14px;overflow:hidden;background:#fff}
   #ldMap{height:340px} #ldMapWrap.big #ldMap{height:calc(100dvh - 330px);min-height:380px}
   .ldp-maptog{position:absolute;right:10px;bottom:22px;z-index:500;background:#fff;border-radius:8px;padding:6px 10px;box-shadow:0 1px 5px #0003;display:flex;gap:12px;font-size:13px}
   .ldp-recent{margin-top:10px;border-top:1px solid #eef0f4;padding-top:8px;display:flex;flex-direction:column;gap:5px;font-size:13px}
