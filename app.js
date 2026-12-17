@@ -2819,7 +2819,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-17 q";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-17 r";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3473,7 +3473,7 @@ function openTimeCards(tab, wk){
 }
 let tcBackTo = "live";
 // ---------- ⚡ Live dashboard (admins): today's log straight from Firebase, updates the moment work is sent ----------
-const LD = window.__LD = {unsub: null, date: "", docs: {}, seen: {}, first: true, timer: 0, q: "", flash: {}};
+const LD = window.__LD = {hideAttn: (() => { try { return !!localStorage.getItem("routemaps:ldHideAttn"); } catch(e){ return false; } })(), unsub: null, date: "", docs: {}, seen: {}, first: true, timer: 0, q: "", flash: {}};
 const ldDay = off => { const d = new Date(Date.now() + (off || 0) * 864e5); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
 const LD_PILL = {"Completed": "on", "Partially Done": "br", "Not Attempted": "bad", "Spot Check": "bad", "Salt refill": "info", "Photo": "info", "In progress": "info", "Shift started": "off", "Shift ended": "off", "Signed in": "off", "Signed out": "off"};
 function ldListen(day){
@@ -3515,7 +3515,7 @@ function openLiveDash(off, tab){
   const tm = t => t ? new Date(t).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) : "";
   LD.draw = () => {
     if (!d.open || !$("#ldMark")) return;
-    const now = Date.now(), raw = ldMerge(Object.entries(LD.docs).map(([id, x]) => Object.assign({id}, x)).filter(x => !x.sec));
+    const now = Date.now(), raw = ldFold(ldMerge(Object.entries(LD.docs).map(([id, x]) => Object.assign({id}, x)).filter(x => !x.sec)));
     const runs = [...new Set(raw.map(x => x.run).filter(Boolean))].sort(), drivers = [...new Set(raw.map(x => x.driver).filter(Boolean))].sort();
     const rs = $("#ldRun"), ds = $("#ldDrv");
     const fill = (sel, vals, all, cur) => { const h = `<option value="">${all}</option>` + vals.map(v => `<option${v === cur ? " selected" : ""}>${esc(v)}</option>`).join(""); if (sel.dataset.h !== h){ sel.innerHTML = h; sel.dataset.h = h; } };
@@ -3553,22 +3553,23 @@ function openLiveDash(off, tab){
       <div class="ldp-tiles">
         ${tile("#188038", "Completed", cnt("Completed"), "stops finished")}${tile("#f9ab00", "Partially done", cnt("Partially Done"), "follow up")}
         ${tile("#d93025", "Not attempted", cnt("Not Attempted"), "check the reasons")}${tile("#d93025", "Spot checks", cnt("Spot Check"), "to look at")}
-        ${tile("#8e44ad", '<span class="saltico" style="margin:0"></span>Salt refills', cnt("Salt refill"), "loads")}${tile("#1a73e8", "Photos", all.filter(x => x.photo).length, "sent in")}
+        ${tile("#8e44ad", '<span class="saltico" style="margin:0"></span>Salt refills', cnt("Salt refill"), "loads")}${tile("#1a73e8", "Photos", all.reduce((n, x) => n + x.photos.filter(Boolean).length, 0), "sent in")}
         ${tile("#1a73e8", "Properties visited", visited, "see each property")}${tile("#1D3F8C", "Out now", live.length, "GPS on")}</div>
-      ${attn.length ? `<div class="ldp-sec"><h2>Needs attention <span class="ldp-n">${attn.length}</span></h2><span class="ldp-note">Not attempted · partially done · spot checks</span></div><div class="ldp-feed">${attn.map(x => ldRow(x, now, ago, pill, stopTxt)).join("")}</div>` : ""}
+      ${attn.length ? `<div class="ldp-sec"><h2>Needs attention <span class="ldp-n">${attn.length}</span> <button class="ldp-btn ldp-hide" id="ldAttnTog">${LD.hideAttn ? "Show" : "Hide"}</button></h2><span class="ldp-note">Not attempted · partially done · spot checks</span></div>${LD.hideAttn ? "" : `<div class="ldp-feed">${attn.map(x => ldRow(x, now, ago, pill, stopTxt)).join("")}</div>`}` : ""}
+      <div id="ldAct"></div>
       <div class="ldp-sec"><h2>Activity <span class="ldp-n">${list.length}</span></h2><span class="ldp-note">Newest first · new entries flash blue</span></div>
       <div class="ldp-feed">${list.map(x => ldRow(x, now, ago, pill, stopTxt)).join("") || `<p class="ldp-empty">${LD.err ? "Couldn't reach live data (" + esc(LD.err) + ")." : FB.db ? "Nothing logged yet." : "Connecting…"}</p>`}</div>`;
     } else if (LD.tab === "map"){
       html = `<p class="ldp-note" style="margin-top:8px">● crew (GPS in the last 2½ min) · small dots = work logged today, coloured by result. Tap anything for details.</p>`;
     } else if (LD.tab === "ph"){
-      const ph = list.filter(x => x.photo);
+      const ph = []; list.forEach(x => x.photos.filter(Boolean).forEach(u => ph.push(Object.assign({}, x, {photo: u}))));
       html = `<div class="ldp-sec"><h2>Photos <span class="ldp-n">${ph.length}</span></h2><span class="ldp-note">Tap a photo to open it full size</span></div>
         <div class="ldp-photos">${ph.map(x => { const th = ldThumb(x.photo); return `<a class="ldp-photo" href="${esc(x.photo)}" target="_blank" rel="noopener">
           ${th ? `<img src="${th}" loading="lazy" alt="" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'ldp-noimg',textContent:'📷'}))">` : `<span class="ldp-noimg">📷</span>`}
           <div><b>${esc(x.driver || "")}</b> · ${tm(x.at)}<br><span class="ldp-mut">${stopTxt(x)}</span></div></a>`; }).join("") || `<p class="ldp-empty">No photos yet. They appear a few seconds after the driver sends them.</p>`}</div>`;
     } else if (LD.tab === "pe"){
       const ppl = {}; all.forEach(x => { const k = x.driver || "?"; const r = ppl[k] || (ppl[k] = {n: k, e: 0, c: 0, p: 0, na: 0, sc: 0, rf: 0, ph: 0, f: Infinity, l: 0});
-        r.e++; if (x.status === "Completed") r.c++; if (x.status === "Partially Done") r.p++; if (x.status === "Not Attempted") r.na++; if (x.status === "Spot Check") r.sc++; if (x.status === "Salt refill") r.rf++; if (x.photo) r.ph++;
+        r.e++; if (x.status === "Completed") r.c++; if (x.status === "Partially Done") r.p++; if (x.status === "Not Attempted") r.na++; if (x.status === "Spot Check") r.sc++; if (x.status === "Salt refill") r.rf++; r.ph += x.photos.filter(Boolean).length;
         r.f = Math.min(r.f, x.at || Infinity); r.l = Math.max(r.l, x.at || 0); });
       html = `<div class="ldp-sec"><h2>People <span class="ldp-n">${Object.keys(ppl).length}</span></h2><span class="ldp-note">Tap a name to see only their work</span></div>
         <div class="tca-tw"><table class="tca-t"><thead><tr><th>Name</th><th>Now</th><th class="n">Entries</th><th class="n">Completed</th><th class="n">Partial</th><th class="n">Not att.</th><th class="n">Spot</th><th class="n">Refills</th><th class="n">Photos</th><th class="n">First</th><th class="n">Last</th></tr></thead><tbody>
@@ -3578,7 +3579,7 @@ function openLiveDash(off, tab){
           <td class="n">${r.e}</td><td class="n">${r.c}</td><td class="n">${r.p}</td><td class="n">${r.na}</td><td class="n">${r.sc}</td><td class="n">${r.rf}</td><td class="n">${r.ph}</td><td class="n">${tm(r.f)}</td><td class="n">${tm(r.l)}</td></tr>`; }).join("")}</tbody></table></div>`;
     } else if (LD.tab === "pr"){
       const pr = {}; all.filter(x => /Completed|Partially Done|Not Attempted|Spot Check|Photo/.test(x.status)).forEach(x => { const k = String(x.property || x.address || "").toLowerCase(); if (!k) return;
-        const r = pr[k] || (pr[k] = {n: x.property || x.address, run: x.run, stop: x.stop, v: 0, last: null, who: new Set(), ph: 0}); r.v++; r.who.add(x.driver); if (x.photo) r.ph++;
+        const r = pr[k] || (pr[k] = {n: x.property || x.address, run: x.run, stop: x.stop, v: 0, last: null, who: new Set(), ph: 0}); r.v++; r.who.add(x.driver); r.ph += x.photos.filter(Boolean).length;
         if (x.status !== "Photo" && (!r.last || (x.at || 0) > (r.last.at || 0))) r.last = x; });
       html = `<div class="ldp-sec"><h2>Properties <span class="ldp-n">${Object.keys(pr).length}</span></h2><span class="ldp-note">Latest result per property (work finished on a later visit counts as done)</span></div>
         <div class="tca-tw"><table class="tca-t"><thead><tr><th>Property</th><th>Run</th><th>Result</th><th class="n">Entries</th><th class="n">Photos</th><th>Who</th><th class="n">Last</th><th>Still not done</th></tr></thead><tbody>
@@ -3588,6 +3589,8 @@ function openLiveDash(off, tab){
     $("#ldBody").innerHTML = html;
     $("#ldState").innerHTML = LD.unsub ? `<i class="on"></i>Live${LD.at ? " · updated " + ago(LD.at, now) : ""}` : `<i></i>Connecting…`;
     $("#ldBody").querySelectorAll("[data-ldgo]").forEach(b => b.onclick = () => { const p = LDG.people.find(x => x.name === b.dataset.ldgo); if (p && LDG.map){ $("#ldMapWrap").scrollIntoView({behavior: "smooth"}); LDG.map.setView([p.lat, p.lng], 16); } });
+    { const tg = $("#ldAttnTog"); if (tg) tg.onclick = () => { LD.hideAttn = !LD.hideAttn; try { localStorage.setItem("routemaps:ldHideAttn", LD.hideAttn ? "1" : ""); } catch(e){}
+      LD.draw(); if (LD.hideAttn){ const a = $("#ldAct"); if (a) a.scrollIntoView({behavior: "smooth", block: "start"}); } }; }
     $("#ldBody").querySelectorAll("[data-ldpe]").forEach(r => r.onclick = () => { LD.drv = r.dataset.ldpe; LD.tab = "ov"; LD.draw(); });
     $("#ldBody").querySelectorAll("[data-ldpr]").forEach(r => r.onclick = () => { LD.q = r.dataset.ldpr; $("#ldQ").value = LD.q; LD.tab = "ov"; LD.draw(); });
     ldMapDraw(live, all, pill, stopTxt, tm);
@@ -3610,7 +3613,7 @@ function openLiveDash(off, tab){
   $("#ldClear").onclick = () => { LD.q = ""; LD.run = ""; LD.drv = ""; $("#ldQ").value = ""; LD.draw(); };
   $("#ldShowCrew").onchange = $("#ldShowWork").onchange = () => LD.draw();
   $("#ldCsv").onclick = () => { const L2 = LD.list || []; download("live-" + day + ".csv", ldCsv([["Time", "Driver", "Helpers", "Status", "Run", "Stop", "Property", "Address", "Truck", "Work done", "Not done", "Materials", "Comments", "Photo"]]
-    .concat(L2.map(x => [x.at ? new Date(x.at).toLocaleString() : "", x.driver, x.helpers, ldStatus(x.status), x.run, x.stop, x.property, x.address, x.truck, x.workdone, x.notdone, x.materials, x.comments, x.photo]))), "text/csv"); };
+    .concat(L2.map(x => [x.at ? new Date(x.at).toLocaleString() : "", x.driver, x.helpers, ldStatus(x.status), x.run, x.stop, x.property, x.address, x.truck, x.workdone, x.notdone, x.materials, x.comments, x.photos.filter(Boolean).join(" ")]))), "text/csv"); };
   $("#ldPrint").onclick = () => window.print();
   $("#ldFull").onclick = () => { d.close(); setTimeout(openDash, 0); };
   $("#dlgBody").querySelectorAll("[data-ldo]").forEach(b => b.onclick = () => openLiveDash(+b.dataset.ldo));
@@ -3650,6 +3653,21 @@ function ldMapDraw(live, all, pill, stopTxt, tm){
     pts.push([p.lat, p.lng]); });
   if (!LDG.fitted && pts.length){ LDG.fitted = true; LDG.map.fitBounds(pts, {padding: [40, 40], maxZoom: 15}); }
 }
+// A photo sent on its own goes with that visit's report (same driver, same property, within 90 min), like the full dashboard
+function ldFold(list){
+  const isRep = x => /^(Completed|Partially Done|Not Attempted|Spot Check|In progress|Service started)$/.test(x.status);
+  const pk = x => String(x.property || x.address || "").trim().toLowerCase();
+  const out = list.map(x => Object.assign({}, x, {photos: x.photo ? [x.photo] : []}));
+  const reps = out.filter(isRep), drop = new Set();
+  out.forEach(ph => { if (ph.status !== "Photo") return;
+    let best = null, bd = Infinity;
+    reps.forEach(r => { if (ldNorm(r.driver) !== ldNorm(ph.driver)) return;
+      if (!((pk(r) && pk(r) === pk(ph)) || (ph.stop && String(r.stop) === String(ph.stop) && r.run === ph.run))) return;
+      const dt = Math.abs((r.at || 0) - (ph.at || 0)); if (dt <= 5400e3 && dt < bd){ bd = dt; best = r; } });
+    if (best){ best.photos = best.photos.concat(ph.photos.length ? ph.photos : [""]); drop.add(ph); }
+  });
+  return out.filter(x => !drop.has(x)).map(x => Object.assign(x, {photo: x.photos.find(Boolean) || x.photo || ""}));
+}
 function ldMerge(list){
   const key = x => (x.date || "") + "|" + String(x.property || x.address || "").trim().toLowerCase();
   const parts = v => String(v || "").split(/[;\n\u2424]|,(?![^(]*\))/).map(t => t.trim().toLowerCase()).filter(Boolean);
@@ -3666,7 +3684,7 @@ function ldRow(x, now, ago, pill, stopTxt){
   return `<div class="ldp-row${fresh ? " fresh" : ""}"><div class="ldp-rt">${t}<small data-ago="${x.at || 0}">${ago(x.at, now)}</small></div>
     <div class="ldp-rm"><div class="ldp-rh"><span><i style="background:${ldDot(x.driver || "")}"></i><b>${esc(x.driver || "")}</b>${x.helpers ? ` <span class="ldp-mut">+ ${esc(x.helpers)}</span>` : ""}</span>${pill(x.status)}</div>
       <div class="ldp-l">${stopTxt(x)}</div>${extra ? `<div class="ldp-ex">${extra}</div>` : ""}</div>
-    ${/^https:\/\/drive\.google\.com\//.test(x.photo || "") ? `<a class="ldp-ph" href="${esc(x.photo)}" target="_blank" rel="noopener" title="Photo">📷</a>` : ""}</div>`;
+    ${(x.photos || []).length ? `<span class="ldp-phs">${x.photos.map((u, i) => /^https:\/\/drive\.google\.com\//.test(u) ? `<a class="ldp-ph" href="${esc(u)}" target="_blank" rel="noopener" title="Photo ${i + 1}">📷</a>` : `<span class="ldp-ph ldp-mut" title="Photo still uploading">📷…</span>`).join("")}</span>` : ""}</div>`;
 }
 let ctTimer = 0;
 function openCrewTime(){
