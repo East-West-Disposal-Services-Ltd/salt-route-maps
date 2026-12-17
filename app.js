@@ -832,7 +832,7 @@ function startSession(){
     const hb = document.createElement("button"); hb.className = "btn"; hb.id = "helperOut";
     hb.style.cssText = "background:#d93025;border-color:#d93025;color:#fff;font-weight:700";
     hb.textContent = "Sign out (helper)"; hb.title = "Signs this helper out";
-    const hdr = $("header"); hdr.insertBefore(hb, hdr.querySelector(".spacer") || null);
+    const hc = $("#hdrCrew"); if (hc) hc.prepend(hb); else { const hdr = $("header"); hdr.insertBefore(hb, hdr.querySelector(".spacer") || null); }
     hb.onclick = () => { $("#dlgBody").innerHTML = `<h3>Sign out?</h3><p>${esc(ACCESS.name)} will be signed out on this phone. Your location is recorded in the log.</p>
       <footer><button class="btn" id="hoNo">Cancel</button><button class="btn danger" id="hoYes">Sign out</button></footer>`;
       const d = $("#dlg"); if (!d.open) d.showModal(); $("#hoNo").onclick = () => d.close(); $("#hoYes").onclick = () => { d.close(); signOutSite(false); }; };
@@ -1138,6 +1138,7 @@ function wireShift(){
     const d = $("#dlg"); if (!d.open) d.showModal(); $("#seNo").onclick = () => d.close();
     $("#seYes").onclick = async () => { $("#seYes").disabled = true; $("#seYes").textContent = "Ending…";
       await logEvent("shiftend", null, null, "", "", {shift: sh});
+      try { timecardAdd(sh.t, Date.now()); } catch(e){}
       localStorage.removeItem(SHIFT); shiftAwake(); d.close(); toast("■ Shift ended", 3000); redraw(); };
   };
 }
@@ -2802,7 +2803,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-17 c";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-17 f";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3319,8 +3320,62 @@ window.addEventListener("message", e => {
 });
 { const sw = $("#shiftWrap"); if (sw){ sw.innerHTML = shiftBtnHtml(); wireShift(); } }
 // ☰ (top left) opens / closes the header buttons; they tuck away again after one of them opens something
+let syncPx = () => {};
+// ---------- Time card: this phone's own shifts (start/end), kept for 60 days ----------
+const TIMECARD = "routemaps:timecard";
+function timecardList(){ const a = lsGet(TIMECARD) || []; return Array.isArray(a) ? a.filter(x => x && x.s > Date.now() - 60 * 864e5) : []; }
+function timecardAdd(s, e){ const a = timecardList(); a.push({s: s, e: e}); lsSet(TIMECARD, a.slice(-200)); }
+function openTimecard(){
+  const sh = shiftNow(), now = Date.now(), list = timecardList().slice().sort((a, b) => b.s - a.s);
+  const dur = ms => { const m = Math.round(ms / 60000); return Math.floor(m / 60) + "h " + String(m % 60).padStart(2, "0") + "m"; };
+  const wk = new Date(); wk.setHours(0, 0, 0, 0); wk.setDate(wk.getDate() - ((wk.getDay() + 6) % 7));   // week starts Monday
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const sum = from => list.filter(x => x.s >= from).reduce((t, x) => t + (x.e - x.s), 0) + (sh && sh.t >= from ? now - sh.t : 0);
+  let rows = "", day = "";
+  list.forEach(x => { const d = new Date(x.s).toLocaleDateString([], {weekday: "long", month: "short", day: "numeric"});
+    if (d !== day){ day = d; rows += `<div class="tc-day">${esc(d)}</div>`; }
+    rows += `<div class="tc-row"><span>${fmtClockT(x.s)} – ${fmtClockT(x.e)}</span><b>${dur(x.e - x.s)}</b></div>`; });
+  $("#dlgBody").innerHTML = `<h3>🗂 Time card</h3>
+    ${sh ? `<p>⏱ On shift since <b>${fmtClockT(sh.t)}</b> (${dur(now - sh.t)})</p>` : `<p>Not on shift right now.</p>`}
+    <div class="tc-tot"><div>Today<b>${dur(sum(+today))}</b></div><div>This week<b>${dur(sum(+wk))}</b></div></div>
+    ${rows || `<p style="color:#6b7385">Your finished shifts will show here.</p>`}
+    <p style="font-size:12.5px;color:#6b7385;margin-top:10px">Shifts started and ended on this phone. The office keeps the official log.</p>
+    <footer>${$("#shiftBtn") ? `<button class="btn" id="tcClock">${sh ? "■ End shift" : "▶ Start shift"}</button>` : ""}<button class="btn primary" id="tcOk">Close</button></footer>`;
+  const d = $("#dlg"); if (!d.open) d.showModal(); $("#tcOk").onclick = () => d.close();
+  const c = $("#tcClock"); if (c) c.onclick = () => { d.close(); $("#shiftBtn").click(); };
+}
 { const hb = $("#hdrBurger"), hdr = $("header"), tools = $("#hdrTools");
-  const setOpen = on => { hdr.classList.toggle("tools-open", on); hb.setAttribute("aria-expanded", on ? "true" : "false"); hb.textContent = on ? "✕" : "☰"; hb.setAttribute("aria-label", on ? "Hide the buttons" : "Show the buttons"); };
+  const fill = () => {
+    const adm = isAdminNow(), nm = adm ? (adminWho() || "Admin") : (knownDriver() || (lsGet("routemaps:driver") || {}).name || "Crew");
+    $("#dhName").textContent = nm; $("#dhAv").textContent = String(nm).trim().charAt(0).toUpperCase() || "👤";
+    $("#dhSub").textContent = (adm ? "Admin · " : "") + "East-West Disposal Services Limited";
+    $("#drawerFoot").classList.toggle("off", !navigator.onLine);
+  };
+  const setOpen = on => { if (on) try { fill(); syncPx(); } catch(e){} hdr.classList.toggle("tools-open", on); document.body.style.overflow = on ? "hidden" : ""; hb.setAttribute("aria-expanded", on ? "true" : "false"); hb.setAttribute("aria-label", on ? "Hide the menu" : "Show the menu"); if (!on) $("#fileMenu").classList.remove("open"); };
+  $("#hdrScrim").onclick = e => { e.stopPropagation(); setOpen(false); };
+  // drawer rows that stand in for a button kept elsewhere (Menu items, the shift button): shown only when that button would show
+  const shown = t => !!t && getComputedStyle(t).display !== "none";
+  syncPx = () => { tools.querySelectorAll(".px").forEach(px => { const t = document.querySelector(px.dataset.px);
+      px.classList.toggle("on", shown(t)); if (px.dataset.copy && t) px.innerHTML = t.innerHTML; });
+    const sb = $("#shiftBtn"), sh = typeof shiftNow === "function" ? shiftNow() : null, cl = $("#pxClock");
+    if (cl){ cl.classList.toggle("live", !!sh); $("#pxClockL").textContent = sh ? "⏱️ Clock out" : "⏱️ Clock in"; $("#pxClockT").textContent = sh ? fmtClock(Date.now() - sh.t) : ""; }
+    const pn = $("#pxNotify"); if (pn) pn.textContent = isAdminNow() ? "🔔 Notifications" : "📣 Bulletin";
+    const tc = $("#pxTimecard"); if (tc) tc.classList.toggle("on", !!sb || timecardList().length > 0);
+    // line every row's icon up in one column
+    tools.querySelectorAll(":scope > .btn, :scope > .menu > .btn, :scope > .px > span:first-child").forEach(b => {
+      const n = b.firstChild; if (!n || n.nodeType !== 3) return;
+      const m = n.nodeValue.match(/^\s*(\p{Extended_Pictographic}[\uFE0F\u200D\p{Extended_Pictographic}]*)\s*/u); if (!m) return;
+      const ic = document.createElement("span"); ic.className = "ic"; ic.textContent = m[1];
+      n.nodeValue = n.nodeValue.slice(m[0].length); b.insertBefore(ic, n);
+    });
+  };
+  setInterval(() => { if (hdr.classList.contains("tools-open")) syncPx(); }, 1000);
+  tools.querySelectorAll(".px").forEach(px => px.addEventListener("click", e => {
+    if (px.dataset.actLocal === "timecard"){ openTimecard(); return; }
+    const t = document.querySelector(px.dataset.px); if (t) t.click();
+  }));
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && hdr.classList.contains("tools-open")) setOpen(false); });
+  addEventListener("online", () => $("#drawerFoot").classList.remove("off")); addEventListener("offline", () => $("#drawerFoot").classList.add("off"));
   hb.onclick = e => { e.stopPropagation(); setOpen(!hdr.classList.contains("tools-open")); };
   tools.addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
