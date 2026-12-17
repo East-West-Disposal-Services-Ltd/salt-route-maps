@@ -146,7 +146,20 @@
   /* ⚡ Live dashboard: same look as the full dashboard */
   dialog#dlg.page > .dlg.ldp{padding:0!important;max-width:none!important;background:#f4f6fa}
   dialog#dlg.page .ldp-head{padding-left:18px}
-  .ldp-tabs{display:inline-flex;gap:4px;background:#ffffff1a;border-radius:999px;padding:3px;margin-right:auto}
+  .ldp-tabs{display:inline-flex;flex-wrap:wrap;gap:4px;background:#ffffff1a;border-radius:18px;padding:3px;margin-right:auto;max-width:100%}
+  /* no sideways scrolling: wide tables turn into stacked cards on narrow screens */
+  .ldp.dlg,.ldp-main{overflow-x:hidden;max-width:100%}
+  .ldp-main .tca-tw{overflow-x:visible}
+  .ldp-main .tca-t{white-space:normal}
+  @media (max-width:900px){
+    .ldp-main .tca-t thead{display:none}
+    .ldp-main .tca-t,.ldp-main .tca-t tbody,.ldp-main .tca-t tr,.ldp-main .tca-t td{display:block;width:100%}
+    .ldp-main .tca-t tr{border-bottom:1px solid #e3e6ec;padding:10px 12px}
+    .ldp-main .tca-t td{border:0;padding:2px 0;text-align:left!important;position:static!important}
+    .ldp-main .tca-t td[data-l]{display:flex;justify-content:space-between;gap:12px}
+    .ldp-main .tca-t td[data-l]::before{content:attr(data-l);color:#6b7385;font-size:13px}
+    .ldp-main .tca-t td.ldt-h{font-size:15px;padding-bottom:4px}
+  }
   .ldp-tabs button{border:none;background:none;color:#fff;border-radius:999px;padding:7px 14px;font-weight:600;cursor:pointer} .ldp-tabs button.on{background:#fff;color:#1D3F8C}
   .ldp-filter{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
   .ldp-filter label{min-width:150px} .ldp-filter label.grow{flex:1 1 220px}

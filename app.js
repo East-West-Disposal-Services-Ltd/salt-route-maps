@@ -2825,7 +2825,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-17 u";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-17 v";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3582,16 +3582,16 @@ function openLiveDash(off, tab){
         <div class="tca-tw"><table class="tca-t"><thead><tr><th>Name</th><th>Now</th><th class="n">Entries</th><th class="n">Completed</th><th class="n">Partial</th><th class="n">Not att.</th><th class="n">Spot</th><th class="n">Refills</th><th class="n">Photos</th><th class="n">First</th><th class="n">Last</th></tr></thead><tbody>
         ${Object.values(ppl).sort((a, b) => b.l - a.l).map(r => { const g = LDG.people.find(p => ldNorm(p.name) === ldNorm(r.n)), t = tmBy[ldNorm(r.n)];
           const now2 = ldLive(g) ? `<span class="pill on">📍 GPS on</span>` : `<span class="pill off">${g ? "No signal" : "—"}</span>`;
-          return `<tr data-ldpe="${esc(r.n)}"><td><b>${esc(r.n)}</b></td><td>${now2}${t && t.s ? (t.bc ? ` <span class="pill br">☕</span>` : ` <span class="pill on">⏱️</span>`) : ""}</td>
-          <td class="n">${r.e}</td><td class="n">${r.c}</td><td class="n">${r.p}</td><td class="n">${r.na}</td><td class="n">${r.sc}</td><td class="n">${r.rf}</td><td class="n">${r.ph}</td><td class="n">${tm(r.f)}</td><td class="n">${tm(r.l)}</td></tr>`; }).join("")}</tbody></table></div>`;
+          return `<tr data-ldpe="${esc(r.n)}"><td class="ldt-h"><b>${esc(r.n)}</b></td><td data-l="Now">${now2}${t && t.s ? (t.bc ? ` <span class="pill br">☕</span>` : ` <span class="pill on">⏱️</span>`) : ""}</td>
+          <td class="n" data-l="Entries">${r.e}</td><td class="n" data-l="Completed">${r.c}</td><td class="n" data-l="Partial">${r.p}</td><td class="n" data-l="Not att.">${r.na}</td><td class="n" data-l="Spot">${r.sc}</td><td class="n" data-l="Refills">${r.rf}</td><td class="n" data-l="Photos">${r.ph}</td><td class="n" data-l="First">${tm(r.f)}</td><td class="n" data-l="Last">${tm(r.l)}</td></tr>`; }).join("")}</tbody></table></div>`;
     } else if (LD.tab === "pr"){
       const pr = {}; all.filter(x => /Completed|Partially Done|Not Attempted|Spot Check|Photo/.test(x.status)).forEach(x => { const k = String(x.property || x.address || "").toLowerCase(); if (!k) return;
         const r = pr[k] || (pr[k] = {n: x.property || x.address, run: x.run, stop: x.stop, v: 0, last: null, who: new Set(), ph: 0}); r.v++; r.who.add(x.driver); r.ph += x.photos.filter(Boolean).length;
         if (x.status !== "Photo" && (!r.last || (x.at || 0) > (r.last.at || 0))) r.last = x; });
       html = `<div class="ldp-sec"><h2>Properties <span class="ldp-n">${Object.keys(pr).length}</span></h2><span class="ldp-note">Latest result per property (work finished on a later visit counts as done)</span></div>
         <div class="tca-tw"><table class="tca-t"><thead><tr><th>Property</th><th>Run</th><th>Result</th><th class="n">Entries</th><th class="n">Photos</th><th>Who</th><th class="n">Last</th><th>Still not done</th></tr></thead><tbody>
-        ${Object.values(pr).sort((a, b) => ((b.last || {}).at || 0) - ((a.last || {}).at || 0)).map(r => `<tr data-ldpr="${esc(r.n)}"><td><b>${r.stop ? "#" + esc(r.stop) + " " : ""}${esc(r.n)}</b></td><td>${esc(short(r.run))}</td>
-          <td>${r.last ? pill(r.last.status) : ""}</td><td class="n">${r.v}</td><td class="n">${r.ph || "---"}</td><td>${esc([...r.who].join(", "))}</td><td class="n">${r.last ? tm(r.last.at) : ""}</td><td style="white-space:normal">${r.last && r.last.notdone ? "⚠️ " + esc(r.last.notdone) : ""}</td></tr>`).join("")}</tbody></table></div>`;
+        ${Object.values(pr).sort((a, b) => ((b.last || {}).at || 0) - ((a.last || {}).at || 0)).map(r => `<tr data-ldpr="${esc(r.n)}"><td class="ldt-h"><b>${r.stop ? "#" + esc(r.stop) + " " : ""}${esc(r.n)}</b></td><td data-l="Run">${esc(short(r.run))}</td>
+          <td data-l="Result">${r.last ? pill(r.last.status) : ""}</td><td class="n" data-l="Entries">${r.v}</td><td class="n" data-l="Photos">${r.ph || "---"}</td><td data-l="Who">${esc([...r.who].join(", "))}</td><td class="n" data-l="Last">${r.last ? tm(r.last.at) : ""}</td><td style="white-space:normal" data-l="Still not done">${r.last && r.last.notdone ? "⚠️ " + esc(r.last.notdone) : ""}</td></tr>`).join("")}</tbody></table></div>`;
     }
     $("#ldBody").innerHTML = html;
     $("#ldState").innerHTML = LD.unsub ? `<i class="on"></i>Live${LD.at ? " · updated " + ago(LD.at, now) : ""}` : `<i></i>Connecting…`;
