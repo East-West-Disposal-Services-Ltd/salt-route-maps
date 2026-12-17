@@ -11,7 +11,7 @@
   header{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
   /* ☰ top left: the header buttons stay tucked away until it's tapped (everyone, phone and computer) */
   #hdrBurger{font-size:22px;line-height:1;min-width:44px;min-height:44px;justify-content:center;padding:6px 10px;flex:none}
-  #hdrBurger[aria-expanded="true"]{background:var(--panel)}
+  #hdrBurger[aria-expanded="true"]{background:#fff}
   /* ☰ opens a side drawer over the whole app (phone and computer), like a native app menu */
   #hdrScrim{display:none;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:4000}
   header.tools-open #hdrScrim{display:block}
@@ -46,7 +46,8 @@
   #pxLangHead{display:none!important}
   body:not(.viewonly) #pxLangHead.on{display:inline-flex!important}
   body.viewonly #fileMenu{order:10} body.viewonly #viewSeg{order:20} body.viewonly #hideBtn{order:21} body.viewonly #lineWrap{order:22}
-  body.viewonly #pxContacts{order:30} body.viewonly #pxNotify{order:40} body.viewonly #pxClock{order:50} body.viewonly #pxTimecard{order:51}
+  body.viewonly #pxDash{order:5} body.viewonly #pxClock{order:6} body.viewonly #pxTimecard{order:7} body.viewonly #pxRefill{order:8} body.viewonly #pxHelperOut{order:95}
+  body.viewonly #pxContacts{order:30} body.viewonly #pxNotify{order:40}
   body.viewonly #pxTruck{order:60} body.viewonly #pxSalt{order:70} body.viewonly #pxDumps{order:71} body.viewonly #pxSections{order:80} body.viewonly #pxLang{order:90}
   body.viewonly #pxSms,body.viewonly #pxPush,body.viewonly #pxAdminOut{display:none!important}
   body:not(.viewonly) #dashBtn{order:10} body:not(.viewonly) #fileMenu{order:20} body:not(.viewonly) #pxAdminOut{order:21}
@@ -55,10 +56,38 @@
   body:not(.viewonly) #pinWrap{order:63} body:not(.viewonly) #lineWrap{order:64}
   body:not(.viewonly) #driversBtn{order:70} body:not(.viewonly) #assignBtn{order:71} body:not(.viewonly) #commAssignBtn{order:72} body:not(.viewonly) #helpersBtn{order:73}
   body:not(.viewonly) #undoBtn{order:74} body:not(.viewonly) #pxSections{order:80} body:not(.viewonly) #pxTruck{order:85}
-  body:not(.viewonly) #pxLang,body:not(.viewonly) #pxClock,body:not(.viewonly) #pxTimecard,body:not(.viewonly) #pxContacts{display:none!important}
+  body:not(.viewonly) #pxLang,body:not(.viewonly) #pxDash,body:not(.viewonly) #pxClock,body:not(.viewonly) #pxTimecard,body:not(.viewonly) #pxContacts,body:not(.viewonly) #pxRefill{display:none!important}
   body:not(.viewonly) #hdrTools #driversBtn{border-top:1px solid #2c3038!important;margin-top:6px}
   body.viewonly #hdrTools #pxTruck{border-top:1px solid #2c3038!important;margin-top:6px}
   #pxClockL{display:inline-flex;align-items:center;gap:18px}
+  /* ▸ / ▾ on rows that open more rows (Settings, the crew Dashboard) */
+  #hdrTools > .menu > .btn::after,#pxDash::after{content:"▸";margin-left:auto;color:#9aa0aa;font-size:14px}
+  #hdrTools > .menu.open > .btn::after,#hdrTools.dash-open #pxDash::after{content:"▾"}
+  #hdrTools > .menu.open > .btn{background:#2a2e36!important}
+  #hdrTools > .dsub.on{display:none}
+  #hdrTools.dash-open > .dsub.on{display:flex;padding-left:44px!important;background:#191b20!important}
+  #hdrTools.dash-open #pxDash{background:#2a2e36!important}
+  /* no top bar any more: ☰ floats on the map (top left), or on the page when the map is hidden */
+  #app{grid-template-rows:0 1fr}
+  #app > header{display:block!important;height:0!important;min-height:0!important;padding:0!important;border:0!important;overflow:visible!important;background:none!important}
+  #app > header > #mapTitle,#app > header > .adminbadge,#app > header > .spacer,#app > header > #hdrCrew{display:none!important}
+  #hdrBurger{position:fixed;top:10px;left:10px;z-index:1200;width:44px;height:44px;min-width:0;min-height:0;padding:0;justify-content:center;
+    background:#fff;color:#1f2430;border:2px solid rgba(0,0,0,.2);border-radius:6px;background-clip:padding-box;box-shadow:none;font-size:22px}
+  #hdrBurger:hover{background:#f4f4f4}
+  .mapwrap > #hdrBurger{position:absolute}
+  .mapwrap .leaflet-top.leaflet-left{top:54px}
+  body.popopen .mapwrap > #hdrBurger{visibility:hidden}
+  .navmode #hdrBurger{display:none!important}
+  body.burger-float #side{padding-top:58px}
+  /* Clock (crew Dashboard) */
+  .clk{text-align:center;padding:6px 0 2px}
+  .clk .big{font:300 56px/1.1 system-ui;font-variant-numeric:tabular-nums;letter-spacing:1px;margin:6px 0 2px}
+  .clk .sub{color:#6b7385;font-size:14px;min-height:20px}
+  .clk .go{display:block;width:100%;max-width:300px;margin:18px auto 6px;border:none;border-radius:999px;padding:16px;font:700 18px system-ui;letter-spacing:.5px;color:#fff;cursor:pointer}
+  .clk .go.in{background:#188038} .clk .go.out{background:#d55052}
+  .tc-nav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0}
+  .tc-nav button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 12px;font-size:16px;cursor:pointer}
+  .tc-day{display:flex;justify-content:space-between}
   #pxLang::before{content:"🌐";display:inline-block;width:24px;text-align:center}
   #pxClockT{margin-left:auto;color:#f28b82;font-variant-numeric:tabular-nums;font-size:14px}
   #pxClock.live #pxClockL{color:#f28b82}

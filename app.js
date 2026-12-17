@@ -2803,7 +2803,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-17 f";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-17 g";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3321,29 +3321,61 @@ window.addEventListener("message", e => {
 { const sw = $("#shiftWrap"); if (sw){ sw.innerHTML = shiftBtnHtml(); wireShift(); } }
 // ☰ (top left) opens / closes the header buttons; they tuck away again after one of them opens something
 let syncPx = () => {};
+{ const hbB = $("#hdrBurger"), mw = document.querySelector(".mapwrap");
+  const place = () => { const onMap = mw && mw.offsetParent !== null && mw.offsetHeight > 60;
+    if (onMap && hbB.parentNode !== mw) mw.appendChild(hbB); else if (!onMap && hbB.parentNode !== document.body) document.body.appendChild(hbB);
+    document.body.classList.toggle("burger-float", !onMap); };
+  place(); setInterval(place, 700); addEventListener("resize", place);
+}
 // ---------- Time card: this phone's own shifts (start/end), kept for 60 days ----------
 const TIMECARD = "routemaps:timecard";
 function timecardList(){ const a = lsGet(TIMECARD) || []; return Array.isArray(a) ? a.filter(x => x && x.s > Date.now() - 60 * 864e5) : []; }
 function timecardAdd(s, e){ const a = timecardList(); a.push({s: s, e: e}); lsSet(TIMECARD, a.slice(-200)); }
-function openTimecard(){
-  const sh = shiftNow(), now = Date.now(), list = timecardList().slice().sort((a, b) => b.s - a.s);
-  const dur = ms => { const m = Math.round(ms / 60000); return Math.floor(m / 60) + "h " + String(m % 60).padStart(2, "0") + "m"; };
-  const wk = new Date(); wk.setHours(0, 0, 0, 0); wk.setDate(wk.getDate() - ((wk.getDay() + 6) % 7));   // week starts Monday
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  const sum = from => list.filter(x => x.s >= from).reduce((t, x) => t + (x.e - x.s), 0) + (sh && sh.t >= from ? now - sh.t : 0);
+const payWeekStart = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() - 4 + 7) % 7)); return +d; };   // pay week runs Thursday → Wednesday
+const hm = ms => { const m = Math.max(0, Math.round(ms / 60000)); return Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0"); };
+let tcWeek = 0;
+function openTimecard(off){
+  if (off === undefined) tcWeek = 0; else tcWeek = off;
+  const sh = shiftNow(), now = Date.now(), ws = payWeekStart(now) + tcWeek * 7 * 864e5, we = ws + 7 * 864e5;
+  const list = timecardList().map(x => ({s: x.s, e: x.e})); if (sh) list.push({s: sh.t, e: null});
+  const inWk = list.filter(x => x.s >= ws && x.s < we).sort((a, b) => b.s - a.s);
+  const len = x => (x.e || now) - x.s, total = inWk.reduce((t, x) => t + len(x), 0);
+  const fd = t => new Date(t).toLocaleDateString([], {weekday: "short", month: "short", day: "numeric"});
   let rows = "", day = "";
-  list.forEach(x => { const d = new Date(x.s).toLocaleDateString([], {weekday: "long", month: "short", day: "numeric"});
-    if (d !== day){ day = d; rows += `<div class="tc-day">${esc(d)}</div>`; }
-    rows += `<div class="tc-row"><span>${fmtClockT(x.s)} – ${fmtClockT(x.e)}</span><b>${dur(x.e - x.s)}</b></div>`; });
+  const byDay = {}; inWk.forEach(x => { const k = new Date(x.s).toDateString(); byDay[k] = (byDay[k] || 0) + len(x); });
+  inWk.forEach(x => { const k = new Date(x.s).toDateString();
+    if (k !== day){ day = k; rows += `<div class="tc-day"><span>${esc(fd(x.s))}</span><span>${hm(byDay[k])}</span></div>`; }
+    rows += `<div class="tc-row"><span>${fmtClockT(x.s)} – ${x.e ? fmtClockT(x.e) : "?"}</span><b>${x.e ? hm(len(x)) : "In progress"}</b></div>`; });
   $("#dlgBody").innerHTML = `<h3>🗂 Time card</h3>
-    ${sh ? `<p>⏱ On shift since <b>${fmtClockT(sh.t)}</b> (${dur(now - sh.t)})</p>` : `<p>Not on shift right now.</p>`}
-    <div class="tc-tot"><div>Today<b>${dur(sum(+today))}</b></div><div>This week<b>${dur(sum(+wk))}</b></div></div>
-    ${rows || `<p style="color:#6b7385">Your finished shifts will show here.</p>`}
+    <div class="tc-nav"><button id="tcPrev" aria-label="Previous week">‹</button><div style="text-align:center"><div style="font-size:12.5px;color:#6b7385">Pay week</div><b>${esc(fd(ws))} – ${esc(fd(we - 864e5))}</b></div><button id="tcNext" aria-label="Next week" ${tcWeek >= 0 ? "disabled style=opacity:.35" : ""}>›</button></div>
+    <div class="tc-tot"><div>Today<b>${hm(list.filter(x => x.s >= new Date().setHours(0,0,0,0)).reduce((t, x) => t + len(x), 0))}</b></div><div>This week<b>${hm(total)}</b></div></div>
+    ${rows || `<p style="color:#6b7385">No shifts this week.</p>`}
     <p style="font-size:12.5px;color:#6b7385;margin-top:10px">Shifts started and ended on this phone. The office keeps the official log.</p>
-    <footer>${$("#shiftBtn") ? `<button class="btn" id="tcClock">${sh ? "■ End shift" : "▶ Start shift"}</button>` : ""}<button class="btn primary" id="tcOk">Close</button></footer>`;
+    <footer><button class="btn" id="tcClock">⏱️ Clock</button><button class="btn primary" id="tcOk">Close</button></footer>`;
   const d = $("#dlg"); if (!d.open) d.showModal(); $("#tcOk").onclick = () => d.close();
-  const c = $("#tcClock"); if (c) c.onclick = () => { d.close(); $("#shiftBtn").click(); };
+  $("#tcPrev").onclick = () => openTimecard(tcWeek - 1); $("#tcNext").onclick = () => { if (tcWeek < 0) openTimecard(tcWeek + 1); };
+  $("#tcClock").onclick = () => openClock();
 }
+let clkTimer = 0;
+function openClock(){
+  const d = $("#dlg"), draw = () => {
+    const sh = shiftNow(), b = $("#shiftBtn");
+    $("#dlgBody").innerHTML = `<div class="clk"><h3 style="margin:0">⏱️ Clock</h3>
+      <div class="big" id="clkBig">${sh ? fmtHMS(Date.now() - sh.t) : "00:00:00"}</div>
+      <div class="sub">${sh ? "Started " + esc(fmtClockT(sh.t)) : "Not clocked in"}</div>
+      ${b ? `<button class="go ${sh ? "out" : "in"}" id="clkGo">${sh ? "CLOCK OUT" : "CLOCK IN"}</button>` : ""}
+      <div class="sub" style="margin-top:6px">${b && b.disabled ? "…" : ""}</div></div>
+      <footer><button class="btn" id="clkTc">🗂 Time card</button><button class="btn primary" id="clkOk">Close</button></footer>`;
+    $("#clkOk").onclick = () => d.close(); $("#clkTc").onclick = () => { clearInterval(clkTimer); openTimecard(); };
+    const g = $("#clkGo"); if (g) g.onclick = () => { clearInterval(clkTimer); const on = !!shiftNow(); g.disabled = true; g.textContent = on ? "…" : "Starting…";
+      b.click(); if (!on) setTimeout(function wait(){ if (shiftNow()) { if (d.open) openClock(); } else if (d.open) setTimeout(wait, 400); }, 400); };
+    d.dataset.shiftWas = sh ? "1" : "";
+  };
+  clearInterval(clkTimer); draw(); if (!d.open) d.showModal();
+  clkTimer = setInterval(() => { if (!d.open || !$("#clkBig")){ clearInterval(clkTimer); return; } const sh = shiftNow();
+    if (!!sh !== !!d.dataset.shiftWas) return draw(); if (sh) $("#clkBig").textContent = fmtHMS(Date.now() - sh.t); }, 1000);
+}
+const fmtHMS = ms => { const t = Math.max(0, Math.floor(ms / 1000)); return [Math.floor(t / 3600), Math.floor(t / 60) % 60, t % 60].map(n => String(n).padStart(2, "0")).join(":"); };
 { const hb = $("#hdrBurger"), hdr = $("header"), tools = $("#hdrTools");
   const fill = () => {
     const adm = isAdminNow(), nm = adm ? (adminWho() || "Admin") : (knownDriver() || (lsGet("routemaps:driver") || {}).name || "Crew");
@@ -3358,7 +3390,7 @@ function openTimecard(){
   syncPx = () => { tools.querySelectorAll(".px").forEach(px => { const t = document.querySelector(px.dataset.px);
       px.classList.toggle("on", shown(t)); if (px.dataset.copy && t) px.innerHTML = t.innerHTML; });
     const sb = $("#shiftBtn"), sh = typeof shiftNow === "function" ? shiftNow() : null, cl = $("#pxClock");
-    if (cl){ cl.classList.toggle("live", !!sh); $("#pxClockL").textContent = sh ? "⏱️ Clock out" : "⏱️ Clock in"; $("#pxClockT").textContent = sh ? fmtClock(Date.now() - sh.t) : ""; }
+    if (cl){ cl.classList.toggle("live", !!sh); $("#pxClockL").textContent = "⏱️ Clock"; $("#pxClockT").textContent = sh ? fmtClock(Date.now() - sh.t) : ""; }
     const pn = $("#pxNotify"); if (pn) pn.textContent = isAdminNow() ? "🔔 Notifications" : "📣 Bulletin";
     const tc = $("#pxTimecard"); if (tc) tc.classList.toggle("on", !!sb || timecardList().length > 0);
     // line every row's icon up in one column
@@ -3371,6 +3403,8 @@ function openTimecard(){
   };
   setInterval(() => { if (hdr.classList.contains("tools-open")) syncPx(); }, 1000);
   tools.querySelectorAll(".px").forEach(px => px.addEventListener("click", e => {
+    if (px.dataset.actLocal === "dash"){ tools.classList.toggle("dash-open"); return; }
+    if (px.dataset.actLocal === "clock"){ openClock(); return; }
     if (px.dataset.actLocal === "timecard"){ openTimecard(); return; }
     const t = document.querySelector(px.dataset.px); if (t) t.click();
   }));
@@ -3379,7 +3413,7 @@ function openTimecard(){
   hb.onclick = e => { e.stopPropagation(); setOpen(!hdr.classList.contains("tools-open")); };
   tools.addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
-    if (b.id === "fileBtn" || b.id === "undoBtn" || b.closest(".vseg") || b.closest("label")) return;   // these keep the buttons open
+    if (b.id === "fileBtn" || b.id === "undoBtn" || b.id === "pxDash" || b.closest("label")) return;   // these keep the buttons open
     if (b.closest(".menu-pop") && /^(lay-|ui-)/.test(b.dataset.act || "")) return;                       // display ticks: stay open to tick more
     setTimeout(() => setOpen(false), 0);
   });
