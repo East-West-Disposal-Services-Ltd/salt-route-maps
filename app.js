@@ -2193,6 +2193,7 @@ function fbWork(run, num, parts, wid, t){
     FB.db.collection("wk").doc(wkId(wid, x.n)).set(d).catch(e => console.warn("[firebase]", e && e.code)); });
 }
 setTimeout(fbStart, 2500);
+if (/^#live/.test(location.hash)) { const tryLive = (n) => { if (typeof isAdminNow === "function" && isAdminNow() && typeof openLiveDash === "function"){ fbStart(); openLiveDash(0); } else if (n < 40) setTimeout(() => tryLive(n + 1), 500); }; setTimeout(() => tryLive(0), 800); }
 setInterval(() => { fbStart(); if (FB.pending) wdMerge(); if (FB.on && FB.db && wdCut() > FB.cut + 1800e3) fbListen(); }, 5000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) wdPoll(); });
 // ---------- Completion form: scope of work, materials, comments ----------
@@ -2804,7 +2805,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-17 l";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-17 m";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3457,6 +3458,80 @@ function openTimeCards(tab, wk){
   TCA.timer = setInterval(() => { if (!d.open || !$("#tcaX")){ clearInterval(TCA.timer); return; } tmListen(); draw(); }, 1000);
 }
 let tcBackTo = "live";
+// ---------- ⚡ Live dashboard (admins): today's log straight from Firebase, updates the moment work is sent ----------
+const LD = window.__LD = {unsub: null, date: "", docs: {}, seen: {}, first: true, timer: 0, q: "", flash: {}};
+const ldDay = off => { const d = new Date(Date.now() + (off || 0) * 864e5); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+const LD_PILL = {"Completed": "on", "Partially Done": "br", "Not Attempted": "bad", "Spot Check": "bad", "Salt refill": "info", "Photo": "info", "In progress": "info", "Shift started": "off", "Shift ended": "off", "Signed in": "off", "Signed out": "off"};
+function ldListen(day){
+  if (!FB.db) return false;
+  if (LD.unsub && LD.date === day) return true;
+  if (LD.unsub) try { LD.unsub(); } catch(e){}
+  LD.date = day; LD.docs = {}; LD.first = true;
+  LD.unsub = FB.db.collection("ev").where("date", "==", day).onSnapshot(sn => {
+    sn.docChanges().forEach(c => { if (c.type === "removed") delete LD.docs[c.doc.id]; else { if (!LD.first && c.type === "added") LD.flash[c.doc.id] = Date.now(); LD.docs[c.doc.id] = c.doc.data(); } });
+    LD.first = false; LD.at = Date.now(); if (LD.draw) LD.draw();
+  }, e => { console.warn("[live dash]", e && e.code); LD.unsub = null; LD.err = e && e.code; if (LD.draw) LD.draw(); });
+  return true;
+}
+function openLiveDash(off){
+  const d = $("#dlg"); LD.off = off || 0; d.classList.add("wide");
+  if (!d.dataset.wideHook){ d.dataset.wideHook = "1"; d.addEventListener("close", () => { d.classList.remove("wide"); clearInterval(TCA.timer); }); }
+  const day = ldDay(-LD.off);
+  LD.draw = () => {
+    if (!d.open || !$("#ldMark")) return;
+    const now = Date.now(), all = Object.entries(LD.docs).map(([id, x]) => Object.assign({id}, x)).filter(x => !x.sec);
+    const q = LD.q.trim().toLowerCase(), hit = x => !q || [x.driver, x.property, x.address, x.run, x.status, x.truck].join(" ").toLowerCase().includes(q);
+    const list = all.filter(hit).sort((a, b) => (b.at || 0) - (a.at || 0));
+    const cnt = st => all.filter(x => x.status === st).length;
+    const visited = new Set(all.filter(x => /Completed|Partially Done|Not Attempted|Spot Check/.test(x.status)).map(x => (x.property || x.address || "").toLowerCase())).size;
+    const ago = t => { if (!t) return ""; const m = Math.floor((now - t) / 60000); return m < 1 ? "just now" : m < 60 ? m + " min ago" : Math.floor(m / 60) + " h " + (m % 60) + " min ago"; };
+    // where is everyone: latest entry per driver + their clock
+    const byDrv = {}; all.forEach(x => { const k = String(x.driver || "").trim(); if (!k) return; const b = byDrv[k] || (byDrv[k] = {n: k, last: null, done: 0, tot: 0});
+      if (!b.last || (x.at || 0) > (b.last.at || 0)) b.last = x; if (/Completed|Partially Done|Not Attempted/.test(x.status)){ b.tot++; if (x.status === "Completed") b.done++; } });
+    const tmBy = {}; Object.values(TM.docs || {}).forEach(t => { tmBy[String(t.n || "").replace(/ \(Admin\)$/, "").trim().toLowerCase()] = t; });
+    const drv = Object.values(byDrv).sort((a, b) => (b.last.at || 0) - (a.last.at || 0));
+    const attn = all.filter(x => /Not Attempted|Partially Done|Spot Check/.test(x.status)).sort((a, b) => (b.at || 0) - (a.at || 0));
+    const pill = st => `<span class="pill ${LD_PILL[st] || "off"}">${esc(st || "—")}</span>`;
+    const stopTxt = x => `${x.stop ? "#" + esc(x.stop) + " · " : ""}${esc(x.property || x.address || "(no stop)")}`;
+    const tile = (lbl, n, c) => `<div class="ld-tile ${c}"><b>${n}</b><span>${lbl}</span></div>`;
+    $("#ldBody").innerHTML = `
+      <div class="ld-tiles">${tile("Completed", cnt("Completed"), "g")}${tile("Partially done", cnt("Partially Done"), "y")}${tile("Not attempted", cnt("Not Attempted"), "r")}
+        ${tile("Spot checks", cnt("Spot Check"), "r")}${tile("Salt refills", cnt("Salt refill"), "b")}${tile("Photos", cnt("Photo"), "b")}${tile("Properties visited", visited, "b")}${tile("Drivers out", drv.length, "b")}</div>
+      <h4>Where is everyone</h4>
+      <div class="ld-drv">${drv.map(b => { const t = tmBy[b.n.toLowerCase()], x = b.last;
+        const clock = t && t.s ? (t.bc ? `<span class="pill br">☕ break ${fmtHMS(now - t.bc)}</span>` : `<span class="pill on">⏱️ ${fmtHMS(Math.max(0, now - t.s - (t.bt || 0)))}</span>`) : "";
+        return `<div class="ld-card"><div class="ld-ch"><b>${esc(b.n)}</b>${pill(x.status)}</div><div class="ld-cs">${stopTxt(x)}${x.run ? " · " + esc(x.run) : ""}</div>
+          <div class="ld-cs"><span data-ago="${x.at || 0}">${ago(x.at)}</span> · ${b.done} completed of ${b.tot}${x.truck ? " · 🚚 " + esc(x.truck) : ""} ${clock}</div></div>`; }).join("") || `<p class="ld-empty">No activity yet.</p>`}</div>
+      ${attn.length ? `<h4>Needs attention <span class="ld-n">${attn.length}</span></h4><div class="ld-feed">${attn.map(x => ldRow(x, now, ago, pill, stopTxt)).join("")}</div>` : ""}
+      <h4>Activity <span class="ld-n">${list.length}</span></h4>
+      <div class="ld-feed">${list.map(x => ldRow(x, now, ago, pill, stopTxt)).join("") || `<p class="ld-empty">${LD.err ? "Couldn't reach live data (" + esc(LD.err) + ")." : FB.db ? "Nothing logged yet." : "Connecting…"}</p>`}</div>`;
+    $("#ldState").innerHTML = LD.unsub ? `<span style="color:#188038">● live</span>${LD.at ? " · updated " + ago(LD.at) : ""}` : `<span style="color:#b06000">● connecting…</span>`;
+  };
+  $("#dlgBody").innerHTML = `<div id="ldMark" class="ld-top"><h3 style="margin:0">⚡ Live dashboard</h3><span id="ldState" class="ld-state"></span>
+      <span class="tca-tabs"><button data-ldo="0" class="${LD.off === 0 ? "on" : ""}">Today</button><button data-ldo="1" class="${LD.off === 1 ? "on" : ""}">Yesterday</button></span>
+      <input id="ldQ" type="search" placeholder="Search driver, stop, run…" value="${esc(LD.q)}">
+      <button class="btn" id="ldFull">📊 Full dashboard</button></div><div id="ldBody"></div>`;
+  if (!d.open) d.showModal();
+  $("#ldQ").oninput = e => { LD.q = e.target.value; LD.draw(); };
+  $("#ldFull").onclick = () => { const b = $("#dashBtn"); if (b) b.click(); };
+  $("#dlgBody").querySelectorAll("[data-ldo]").forEach(b => b.onclick = () => openLiveDash(+b.dataset.ldo));
+  if (!FB.db) fbStart();
+  ldListen(day); tmListen(); LD.draw();
+  clearInterval(LD.timer);
+  LD.timer = setInterval(() => { if (!d.open || !$("#ldMark")){ clearInterval(LD.timer); return; }
+    if (!LD.unsub && FB.db) ldListen(day); tmListen();
+    const n = Date.now(); document.querySelectorAll("#ldBody [data-ago]").forEach(e => { const t = +e.dataset.ago; if (t){ const m = Math.floor((n - t) / 60000); e.textContent = m < 1 ? "just now" : m < 60 ? m + " min ago" : Math.floor(m / 60) + " h " + (m % 60) + " min ago"; } });
+    if (n % 15000 < 1000) LD.draw();
+  }, 1000);
+}
+function ldRow(x, now, ago, pill, stopTxt){
+  const fresh = LD.flash[x.id] && now - LD.flash[x.id] < 8000;
+  const extra = [x.workdone && "✅ " + x.workdone, x.notdone && "⚠️ " + x.notdone, x.materials && "🧂 " + x.materials, x.comments && "💬 " + x.comments].filter(Boolean).map(t => esc(String(t))).join("<br>");
+  const t = x.at ? new Date(x.at).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) : "";
+  return `<div class="ld-row${fresh ? " fresh" : ""}"><div class="ld-rt">${t}<small data-ago="${x.at || 0}">${ago(x.at)}</small></div>
+    <div class="ld-rm"><div>${pill(x.status)} <b>${esc(x.driver || "")}</b>${x.helpers ? " + " + esc(x.helpers) : ""}</div><div class="ld-cs">${stopTxt(x)}${x.run ? " · " + esc(x.run) : ""}</div>${extra ? `<div class="ld-ex">${extra}</div>` : ""}</div>
+    ${/^https:\/\/drive\.google\.com\//.test(x.photo || "") ? `<a class="ld-ph" href="${esc(x.photo)}" target="_blank" rel="noopener">📷</a>` : ""}</div>`;
+}
 let ctTimer = 0;
 function openCrewTime(){
   const d = $("#dlg");
@@ -3584,6 +3659,7 @@ function openSettingsPage(){
     if (px.dataset.actLocal === "dash"){ tools.classList.toggle("dash-open"); return; }
     if (px.dataset.actLocal === "clock"){ openClock(); return; }
     if (px.dataset.actLocal === "crewtime"){ openCrewTime(); return; }
+    if (px.dataset.actLocal === "livedash"){ openLiveDash(0); return; }
     if (px.dataset.actLocal === "timecards"){ openTimeCards("sum", 0); return; }
     if (px.dataset.actLocal === "timecard"){ openTimecard(); return; }
     const t = document.querySelector(px.dataset.px); if (t) t.click();
