@@ -50,21 +50,24 @@
   body.viewonly #pxContacts{order:30} body.viewonly #pxNotify{order:40}
   body.viewonly #pxTruck{order:60} body.viewonly #pxSalt{order:70} body.viewonly #pxDumps{order:71} body.viewonly #pxSections{order:80} body.viewonly #pxLang{order:90}
   body.viewonly #pxSms,body.viewonly #pxPush,body.viewonly #pxAdminOut{display:none!important}
-  body:not(.viewonly) #dashBtn{order:10} body:not(.viewonly) #fileMenu{order:20} body:not(.viewonly) #pxAdminOut{order:21}
+  body:not(.viewonly) #pxDash{order:9} body:not(.viewonly) #dashBtn{order:10} body:not(.viewonly) #pxClock{order:11} body:not(.viewonly) #pxTimecard{order:12} body:not(.viewonly) #fileMenu{order:20}
+  #hdrTools:not(.dash-open) > #dashBtn{display:none!important}
+  #hdrTools.dash-open > #dashBtn{padding-left:44px!important;background:#191b20!important} body:not(.viewonly) #pxAdminOut{order:21}
   body:not(.viewonly) #pxPush{order:30} body:not(.viewonly) #pxNotify{order:31} body:not(.viewonly) #pxSalt{order:40} body:not(.viewonly) #pxDumps{order:41}
   body:not(.viewonly) #pxSms{order:50} body:not(.viewonly) #crewLiveBtn{order:60} body:not(.viewonly) #viewSeg{order:61} body:not(.viewonly) #hideBtn{order:62}
-  body:not(.viewonly) #pxNewList{order:65} body:not(.viewonly) #pxCrewTime{order:11} body.viewonly #pxCrewTime{display:none!important}
-  body:not(.viewonly) #pxTimeCards{order:12} body.viewonly #pxTimeCards{display:none!important} body.viewonly #pxNewList{display:none!important}
+  body:not(.viewonly) #pxNewList{order:65} body:not(.viewonly) #pxCrewTime{order:13} body.viewonly #pxCrewTime{display:none!important}
+  body:not(.viewonly) #pxTimeCards{order:14} body.viewonly #pxTimeCards{display:none!important} body.viewonly #pxNewList{display:none!important}
   #side .toolbar:has(#newList){display:none!important}   /* ＋ New list lives in the ☰ menu now; Show all removed */
   body:not(.viewonly) #pinWrap{order:63} body:not(.viewonly) #lineWrap{order:64}
   body:not(.viewonly) #driversBtn{order:70} body:not(.viewonly) #assignBtn{order:71} body:not(.viewonly) #commAssignBtn{order:72} body:not(.viewonly) #helpersBtn{order:73}
   body:not(.viewonly) #undoBtn{order:74} body:not(.viewonly) #pxSections{order:80} body:not(.viewonly) #pxTruck{order:85}
-  body:not(.viewonly) #pxLang,body:not(.viewonly) #pxDash,body:not(.viewonly) #pxClock,body:not(.viewonly) #pxTimecard,body:not(.viewonly) #pxContacts,body:not(.viewonly) #pxRefill{display:none!important}
+  body:not(.viewonly) #pxLang,body:not(.viewonly) #pxContacts{display:none!important}
   body:not(.viewonly) #hdrTools #driversBtn{border-top:1px solid #2c3038!important;margin-top:6px}
   body.viewonly #hdrTools #pxTruck{border-top:1px solid #2c3038!important;margin-top:6px}
   #pxClockL{display:inline-flex;align-items:center;gap:18px}
   /* ▸ / ▾ on rows that open more rows (Settings, the crew Dashboard) */
-  #hdrTools > .menu > .btn::after,#pxDash::after{content:"▸";margin-left:auto;color:#9aa0aa;font-size:14px}
+  #pxDash::after{content:"▸";margin-left:auto;color:#9aa0aa;font-size:14px}
+  #hdrTools > .menu > .btn::after{content:"›";margin-left:auto;color:#9aa0aa;font-size:20px}
   #hdrTools > .menu.open > .btn::after,#hdrTools.dash-open #pxDash::after{content:"▾"}
   #hdrTools > .menu.open > .btn{background:#2a2e36!important}
   #hdrTools > .dsub.on{display:none}
@@ -74,13 +77,20 @@
   #app{grid-template-rows:0 1fr}
   #app > header{display:block!important;height:0!important;min-height:0!important;padding:0!important;border:0!important;overflow:visible!important;background:none!important}
   #app > header > #mapTitle,#app > header > .adminbadge,#app > header > .spacer,#app > header > #hdrCrew{display:none!important}
-  #hdrBurger{position:fixed;top:10px;left:10px;z-index:1200;width:44px;height:44px;min-width:0;min-height:0;padding:0;justify-content:center;
+  #mapBar{position:fixed;top:10px;left:10px;right:62px;z-index:1200;display:flex;align-items:center;gap:8px;pointer-events:none;flex-wrap:nowrap}
+  #mapBar > *{pointer-events:auto;box-shadow:0 1px 5px rgba(0,0,0,.18);order:0!important;flex:none}
+  .mapwrap > #mapBar{position:absolute}
+  #mapBar > .btn{height:44px;background:#fff!important;color:#1f2430!important;border:2px solid rgba(0,0,0,.2)!important;border-radius:6px;background-clip:padding-box;font-weight:600;padding:0 12px;gap:6px}
+  #mapBar > .vseg{height:44px;border:2px solid rgba(0,0,0,.2);border-radius:6px;background-clip:padding-box}
+  #mapBar > .vseg > button{min-height:0;height:100%;padding:0 12px;white-space:nowrap}
+  @media (max-width:520px){ #mapBar .hide-sm{display:none} #mapBar > .btn,#mapBar > .vseg > button{padding:0 9px} }
+  .mapwrap .leaflet-top.leaflet-right{top:54px}
+  #hdrBurger{position:static;z-index:auto;width:44px;height:44px;min-width:0;min-height:0;padding:0;justify-content:center;
     background:#fff;color:#1f2430;border:2px solid rgba(0,0,0,.2);border-radius:6px;background-clip:padding-box;box-shadow:none;font-size:22px}
   #hdrBurger:hover{background:#f4f4f4}
-  .mapwrap > #hdrBurger{position:absolute}
   .mapwrap .leaflet-top.leaflet-left{top:54px}
-  body.popopen .mapwrap > #hdrBurger{visibility:hidden}
-  .navmode #hdrBurger{display:none!important}
+  body.popopen .mapwrap > #mapBar{visibility:hidden}
+  .navmode #mapBar{display:none!important}
   body.burger-float #side{padding-top:58px}
   /* Clock (crew Dashboard) */
   .clk{text-align:center;padding:6px 0 2px}
@@ -92,6 +102,16 @@
   .clk .go.brk.on{background:#fef7e0;border-color:#f29900;color:#b06000}
   .clk .go.brk span{display:block;font:500 15px system-ui;font-variant-numeric:tabular-nums;margin-top:2px}
   .clk .big.paused{color:#9aa0aa}
+  /* opened from ☰: a full page with Home at the bottom instead of a pop-up */
+  #dlgHome{display:none}
+  dialog#dlg.page{max-width:none;width:100vw;height:100vh;height:100dvh;max-height:none;margin:0;border-radius:0;inset:0;display:flex;flex-direction:column}
+  dialog#dlg.page::backdrop{background:#fff}
+  dialog#dlg.page > .dlg{flex:1 0 auto;width:100%;max-width:1000px;margin:0 auto;padding-top:max(22px,env(safe-area-inset-top))}
+  dialog#dlg.page #dlgHome{display:block;position:sticky;bottom:0;padding:10px 16px max(10px,env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line)}
+  #dlgHome .btn{width:100%;max-width:520px;margin:0 auto;display:flex;justify-content:center;min-height:52px;font-size:17px;font-weight:700;background:#1a73e8;color:#fff;border-color:#1a73e8}
+  .sp-list{display:flex;flex-direction:column} .sp-h{font-size:12px;font-weight:700;color:#6b7385;text-transform:uppercase;margin:16px 4px 6px}
+  .sp-list > button{display:flex;align-items:center;gap:10px;text-align:left;border:none;border-bottom:1px solid var(--line);background:#fff;padding:14px 6px;font-size:16px;cursor:pointer}
+  .sp-list > button:hover{background:#f6f8fb} .sp-list .chk{width:18px;color:#1a73e8}
   dialog#dlg.wide{max-width:min(1000px,96vw);width:min(1000px,96vw)}
   .tca-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:-4px 0 12px}
   .tca-nav{border:none;background:none;font-size:22px;padding:2px 8px;cursor:pointer;color:#3c4352} .tca-nav:disabled{opacity:.3}

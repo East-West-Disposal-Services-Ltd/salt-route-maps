@@ -2804,7 +2804,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-17 j";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-17 k";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3322,7 +3322,9 @@ window.addEventListener("message", e => {
 { const sw = $("#shiftWrap"); if (sw){ sw.innerHTML = shiftBtnHtml(); wireShift(); } }
 // ☰ (top left) opens / closes the header buttons; they tuck away again after one of them opens something
 let syncPx = () => {};
-{ const hbB = $("#hdrBurger"), mw = document.querySelector(".mapwrap");
+{ const bar = document.createElement("div"); bar.id = "mapBar"; document.body.appendChild(bar);
+  ["#hdrBurger", "#viewSeg", "#hideBtn", "#refillBtn"].forEach(q => { const e = $(q); if (e) bar.appendChild(e); });
+  const hbB = bar, mw = document.querySelector(".mapwrap");
   const place = () => { const onMap = mw && mw.offsetParent !== null && mw.offsetHeight > 60;
     if (onMap && hbB.parentNode !== mw) mw.appendChild(hbB); else if (!onMap && hbB.parentNode !== document.body) document.body.appendChild(hbB);
     document.body.classList.toggle("burger-float", !onMap); };
@@ -3330,6 +3332,20 @@ let syncPx = () => {};
 }
 // ---------- Time card: this phone's own shifts (start/end), kept for 60 days ----------
 const TIMECARD = "routemaps:timecard";
+// Admins clock themselves here (no route GPS log); crew use their Start/End shift
+const ASHIFT = "routemaps:adminshift";
+function clkShift(){ try { return isAdminNow() ? (lsGet(ASHIFT) || null) : shiftNow(); } catch(e){ return null; } }
+const canClock = () => isAdminNow() || !!$("#shiftBtn");
+function adminClockToggle(){
+  const sh = lsGet(ASHIFT), d = $("#dlg");
+  if (!sh){ lsSet(ASHIFT, {t: Date.now()}); toast("▶ Clocked in", 2500); tmPush(); return openClock(); }
+  $("#dlgBody").innerHTML = `<h3>■ Clock out?</h3><p>Clocked in at <b>${fmtClockT(sh.t)}</b>, worked <b>${hm(workedMs(sh))}</b>.</p>
+    <footer><button class="btn" id="acNo">Keep working</button><button class="btn danger" id="acYes">Clock out</button></footer>`;
+  if (!d.open) d.showModal();
+  $("#acNo").onclick = () => openClock();
+  $("#acYes").onclick = () => { try { timecardAdd(sh.t, Date.now(), brkMs(sh)); } catch(e){} localStorage.removeItem(ASHIFT); localStorage.removeItem(BRK);
+    toast("■ Clocked out", 2500); setTimeout(tmPush, 50); openClock(); };
+}
 function timecardList(){ const a = lsGet(TIMECARD) || []; return Array.isArray(a) ? a.filter(x => x && x.s > Date.now() - 60 * 864e5) : []; }
 function timecardAdd(s, e, b){ const a = timecardList(); a.push({s: s, e: e, b: b || 0}); lsSet(TIMECARD, a.slice(-200)); }
 const payWeekStart = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() - 4 + 7) % 7)); return +d; };   // pay week runs Thursday → Wednesday
@@ -3341,7 +3357,7 @@ function openTimecard(off, who){
   const now = Date.now(), ws = payWeekStart(now) + tcWeek * 7 * 864e5, we = ws + 7 * 864e5;
   let list;
   if (tcWho){ const w = TM.docs[tcWho] || {}; list = (w.tc || []).map(x => ({s: x.s, e: x.e, b: x.b || 0})); if (w.s) list.push({s: w.s, e: null, b: (w.bt || 0) + (w.bc ? now - w.bc : 0)}); }
-  else { const sh = shiftNow(); list = timecardList().map(x => ({s: x.s, e: x.e, b: x.b || 0})); if (sh) list.push({s: sh.t, e: null, b: brkMs(sh, now)}); }
+  else { const sh = clkShift(); list = timecardList().map(x => ({s: x.s, e: x.e, b: x.b || 0})); if (sh) list.push({s: sh.t, e: null, b: brkMs(sh, now)}); }
   const inWk = list.filter(x => x.s >= ws && x.s < we).sort((a, b) => b.s - a.s);
   const len = x => Math.max(0, (x.e || now) - x.s - (x.b || 0)), total = inWk.reduce((t, x) => t + len(x), 0);
   const fd = t => new Date(t).toLocaleDateString([], {weekday: "short", month: "short", day: "numeric"});
@@ -3366,16 +3382,16 @@ function openTimecard(off, who){
 const TM = window.__TM = {docs: {}, unsub: null, beat: 0};
 function tmPush(){
   try {
-    if (!FB.db || !ACCESS || ACCESS.role !== "crew" || isAdminNow()) return;
+    const adm = isAdminNow(); if (!FB.db || !(adm || (ACCESS && ACCESS.role === "crew"))) return;
     const u = window.firebase && window.firebase.auth().currentUser; if (!u) return;
-    const sh = shiftNow(), b = brkGet(sh), cut = Date.now() - 35 * 864e5;
-    const d = {n: String(knownDriver() || ACCESS.name || "Crew").slice(0, 80), s: sh ? sh.t : 0, bt: Math.round(b.tot || 0), bc: b.cur || 0,
+    const sh = clkShift(), b = brkGet(sh), cut = Date.now() - 35 * 864e5;
+    const d = {n: String(adm ? (adminWho() || "Admin") + " (Admin)" : (knownDriver() || ACCESS.name || "Crew")).slice(0, 80), s: sh ? sh.t : 0, bt: Math.round(b.tot || 0), bc: b.cur || 0,
       tc: timecardList().filter(x => x.s > cut).slice(-60).map(x => ({s: x.s, e: x.e, b: Math.round(x.b || 0)})), t: Date.now(), v: APP_VER};
     FB.db.collection("tm").doc(u.uid).set(d).catch(e => console.warn("[firebase tm]", e && e.code));
     TM.beat = Date.now();
   } catch(e){}
 }
-setInterval(() => { if (FB.on && FB.db && (!TM.beat || Date.now() - TM.beat > (shiftNow() ? 300e3 : 3600e3))) tmPush(); }, 15000);
+setInterval(() => { if (FB.on && FB.db && (!TM.beat || Date.now() - TM.beat > (clkShift() ? 300e3 : 3600e3))) tmPush(); }, 15000);
 function tmListen(){ if (TM.unsub || !FB.db) return;
   TM.unsub = FB.db.collection("tm").onSnapshot(sn => { sn.docChanges().forEach(c => { if (c.type === "removed") delete TM.docs[c.doc.id]; else TM.docs[c.doc.id] = c.doc.data(); }); try { TM.onChange && TM.onChange(); } catch(e){} },
     e => { console.warn("[firebase tm]", e && e.code); TM.unsub = null; }); }
@@ -3479,15 +3495,15 @@ const BRK = "routemaps:break";
 function brkGet(sh){ const b = lsGet(BRK); return sh && b && b.s === sh.t ? b : {s: sh ? sh.t : 0, tot: 0, cur: null, n: 0}; }
 const brkMs = (sh, now) => { const b = brkGet(sh); return (b.tot || 0) + (b.cur ? (now || Date.now()) - b.cur : 0); };
 const workedMs = (sh, now) => sh ? Math.max(0, (now || Date.now()) - sh.t - brkMs(sh, now)) : 0;
-function brkToggle(){ const sh = shiftNow(); if (!sh) return; const b = brkGet(sh), now = Date.now();
+function brkToggle(){ const sh = clkShift(); if (!sh) return; const b = brkGet(sh), now = Date.now();
   if (b.cur){ b.tot = (b.tot || 0) + (now - b.cur); b.cur = null; toast("▶ Break over: shift clock running again", 2500); }
   else { b.cur = now; b.n = (b.n || 0) + 1; toast("☕ On break: shift clock paused", 2500); }
   lsSet(BRK, b); tmPush();
 }
 function openClock(){
   const d = $("#dlg"), opened = Date.now(), draw = () => {
-    const sh = shiftNow(), b = $("#shiftBtn"), br = brkGet(sh), onBrk = !!(sh && br.cur);
-    $("#dlgBody").innerHTML = `<div class="clk"><h3 style="margin:0">⏱️ Clock</h3>
+    const sh = clkShift(), b = canClock(), br = brkGet(sh), onBrk = !!(sh && br.cur), adm = isAdminNow();
+    $("#dlgBody").innerHTML = `<div class="clk"><h3 style="margin:0">⏱️ ${adm ? "Admin Clock" : "Clock"}</h3>
       <div class="big${onBrk ? " paused" : ""}" id="clkBig">${fmtHMS(workedMs(sh))}</div>
       <div class="sub" id="clkSub">${sh ? "Started " + esc(fmtClockT(sh.t)) + (br.tot || br.cur ? " · breaks " + hm(brkMs(sh)) : "") : "Not clocked in"}</div>
       ${b ? `<button class="go ${sh ? "out" : "in"}" id="clkGo">${sh ? "CLOCK OUT" : "CLOCK IN"}</button>` : ""}
@@ -3496,19 +3512,40 @@ function openClock(){
       <footer><button class="btn" id="clkTc">🗂 Time card</button><button class="btn primary" id="clkOk">Close</button></footer>`;
     $("#clkOk").onclick = () => d.close(); $("#clkTc").onclick = () => { clearInterval(clkTimer); openTimecard(); };
     const tooSoon = () => Date.now() - opened < 700;   // ignore the tap that opened this screen
-    const g = $("#clkGo"); if (g) g.onclick = () => { if (tooSoon()) return; const on = !!shiftNow();
-      if (on && brkGet(shiftNow()).cur) brkToggle();   // clocking out ends the break first
+    const g = $("#clkGo"); if (g) g.onclick = () => { if (tooSoon()) return; const on = !!clkShift();
+      if (adm){ clearInterval(clkTimer); if (on && brkGet(clkShift()).cur) brkToggle(); return adminClockToggle(); }
+      if (on && brkGet(clkShift()).cur) brkToggle();   // clocking out ends the break first
       clearInterval(clkTimer); g.disabled = true; g.textContent = on ? "…" : "Starting…";
-      b.click(); if (!on) setTimeout(function wait(){ if (shiftNow()) { if (d.open) openClock(); } else if (d.open) setTimeout(wait, 400); }, 400); };
+      $("#shiftBtn").click(); if (!on) setTimeout(function wait(){ if (clkShift()) { if (d.open) openClock(); } else if (d.open) setTimeout(wait, 400); }, 400); };
     const k = $("#clkBrk"); if (k) k.onclick = () => { if (tooSoon()) return; brkToggle(); draw(); };
     d.dataset.shiftWas = sh ? "1" : "";
   };
   clearInterval(clkTimer); draw(); if (!d.open) d.showModal();
-  clkTimer = setInterval(() => { if (!d.open || !$("#clkBig")){ clearInterval(clkTimer); return; } const sh = shiftNow();
+  clkTimer = setInterval(() => { if (!d.open || !$("#clkBig")){ clearInterval(clkTimer); return; } const sh = clkShift();
     if (!!sh !== !!d.dataset.shiftWas) return draw(); if (!sh) return;
     $("#clkBig").textContent = fmtHMS(workedMs(sh)); const br = brkGet(sh), t = $("#clkBrkT"); if (t && br.cur) t.textContent = fmtHMS(Date.now() - br.cur); }, 1000);
 }
 const fmtHMS = ms => { const t = Math.max(0, Math.floor(ms / 1000)); return [Math.floor(t / 3600), Math.floor(t / 60) % 60, t % 60].map(n => String(n).padStart(2, "0")).join(":"); };
+const PG = {armed: 0};
+{ const d = $("#dlg");
+  new MutationObserver(() => { if (d.open){ if (Date.now() - PG.armed < 2500) d.classList.add("page"); } else d.classList.remove("page"); }).observe(d, {attributes: true, attributeFilter: ["open"]});
+  $("#dlgHome button").onclick = () => d.close();
+}
+// ☰ → Settings: its own page, built from the Menu items (they keep working exactly as before)
+const SP_SKIP = /^(truck|dumps|saltsites|contacts|notify|sms|pushsend|sections|lang|admin-out)$/;
+function openSettingsPage(){
+  const fmEl = $("#fileMenu .menu-pop"), d = $("#dlg"); let html = "", i = 0; const map = [];
+  [...fmEl.children].forEach(el => {
+    if (el.tagName === "HR"){ html += `<div style="height:8px"></div>`; return; }
+    if (el.tagName === "DIV"){ if (getComputedStyle(el).display !== "none" && el.textContent.trim()) html += `<div class="sp-h">${esc(el.textContent.trim())}</div>`; return; }
+    if (el.tagName !== "BUTTON" || SP_SKIP.test(el.dataset.act || "") || getComputedStyle(el).display === "none") return;
+    map.push(el); html += `<button type="button" data-sp="${i++}">${el.innerHTML}</button>`;
+  });
+  PG.armed = Date.now();
+  $("#dlgBody").innerHTML = `<h3 id="spMark">⚙️ Settings</h3><div class="sp-list">${html}</div>`;
+  if (!d.open) d.showModal();
+  $("#dlgBody").querySelectorAll("[data-sp]").forEach(b => b.onclick = () => { PG.armed = Date.now(); map[+b.dataset.sp].click(); setTimeout(() => { if ($("#spMark") && d.open) openSettingsPage(); }, 80); });
+}
 { const hb = $("#hdrBurger"), hdr = $("header"), tools = $("#hdrTools");
   const fill = () => {
     const adm = isAdminNow(), nm = adm ? (adminWho() || "Admin") : (knownDriver() || (lsGet("routemaps:driver") || {}).name || "Crew");
@@ -3522,10 +3559,11 @@ const fmtHMS = ms => { const t = Math.max(0, Math.floor(ms / 1000)); return [Mat
   const shown = t => !!t && getComputedStyle(t).display !== "none";
   syncPx = () => { tools.querySelectorAll(".px").forEach(px => { const t = document.querySelector(px.dataset.px);
       px.classList.toggle("on", shown(t)); if (px.dataset.copy && t) px.innerHTML = t.innerHTML; });
-    const sb = $("#shiftBtn"), sh = typeof shiftNow === "function" ? shiftNow() : null, cl = $("#pxClock");
-    if (cl){ cl.classList.toggle("live", !!sh); $("#pxClockL").textContent = "⏱️ Clock"; $("#pxClockT").textContent = sh ? (brkGet(sh).cur ? "☕ " : "") + fmtClock(workedMs(sh)) : ""; }
+    const sb = $("#shiftBtn"), sh = typeof shiftNow === "function" ? clkShift() : null, cl = $("#pxClock");
+    if (cl){ cl.classList.toggle("live", !!sh); $("#pxClockL").textContent = isAdminNow() ? "⏱️ Admin Clock" : "⏱️ Clock"; $("#pxClockT").textContent = sh ? (brkGet(sh).cur ? "☕ " : "") + fmtClock(workedMs(sh)) : ""; }
     const pn = $("#pxNotify"); if (pn) pn.textContent = isAdminNow() ? "🔔 Notifications" : "📣 Bulletin";
-    const tc = $("#pxTimecard"); if (tc) tc.classList.toggle("on", !!sb || timecardList().length > 0);
+    const tc = $("#pxTimecard"); if (tc) tc.classList.toggle("on", !!sb || isAdminNow() || timecardList().length > 0);
+    if (isAdminNow()){ ["#pxDash", "#pxClock"].forEach(q => { const e = $(q); if (e) e.classList.add("on"); }); }
     // line every row's icon up in one column
     tools.querySelectorAll(":scope > .btn, :scope > .menu > .btn, :scope > .px > span:first-child").forEach(b => {
       const n = b.firstChild; if (!n || n.nodeType !== 3) return;
@@ -3546,6 +3584,8 @@ const fmtHMS = ms => { const t = Math.max(0, Math.floor(ms / 1000)); return [Mat
   document.addEventListener("keydown", e => { if (e.key === "Escape" && hdr.classList.contains("tools-open")) setOpen(false); });
   addEventListener("online", () => $("#drawerFoot").classList.remove("off")); addEventListener("offline", () => $("#drawerFoot").classList.add("off"));
   hb.onclick = e => { e.stopPropagation(); setOpen(!hdr.classList.contains("tools-open")); };
+  $("#fileBtn").addEventListener("click", e => { e.stopImmediatePropagation(); e.preventDefault(); setOpen(false); openSettingsPage(); }, true);
+  tools.addEventListener("click", e => { const b = e.target.closest("button"); if (b && b.id !== "pxDash") PG.armed = Date.now(); }, true);   // whatever this opens shows as a page
   tools.addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
     if (b.id === "fileBtn" || b.id === "undoBtn" || b.id === "pxDash" || b.closest("label")) return;   // these keep the buttons open
