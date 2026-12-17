@@ -2819,7 +2819,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-17 o";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-17 p";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3499,7 +3499,7 @@ function openLiveDash(off){
   const ago = (t, now) => { if (!t) return ""; const m = Math.floor((now - t) / 60000); return m < 1 ? "just now" : m < 60 ? m + " min ago" : Math.floor(m / 60) + " h " + (m % 60) + " min ago"; };
   LD.draw = () => {
     if (!d.open || !$("#ldMark")) return;
-    const now = Date.now(), all = Object.entries(LD.docs).map(([id, x]) => Object.assign({id}, x)).filter(x => !x.sec);
+    const now = Date.now(), all = ldMerge(Object.entries(LD.docs).map(([id, x]) => Object.assign({id}, x)).filter(x => !x.sec));
     const q = LD.q.trim().toLowerCase(), hit = x => !q || [x.driver, x.property, x.address, x.run, x.status, x.truck, x.comments, x.notdone].join(" ").toLowerCase().includes(q);
     const list = all.filter(hit).sort((a, b) => (b.at || 0) - (a.at || 0));
     const cnt = st => all.filter(x => x.status === st).length;
@@ -3525,7 +3525,7 @@ function openLiveDash(off){
       <div class="ldp-tiles">
         ${tile("#188038", "Completed", cnt("Completed"), "stops finished")}${tile("#f9ab00", "Partially done", cnt("Partially Done"), "follow up")}
         ${tile("#d93025", "Not attempted", cnt("Not Attempted"), "check the reasons")}${tile("#d93025", "Spot checks", cnt("Spot Check"), "to look at")}
-        ${tile("#8e44ad", "Salt refills", cnt("Salt refill"), "loads")}${tile("#1a73e8", "Photos", cnt("Photo"), "sent in")}
+        ${tile("#8e44ad", '<span class="saltico" style="margin:0"></span>Salt refills', cnt("Salt refill"), "loads")}${tile("#1a73e8", "Photos", cnt("Photo"), "sent in")}
         ${tile("#1a73e8", "Properties visited", visited, "see each property")}${tile("#1D3F8C", "Drivers out", drv.length, "with activity")}</div>
       ${attn.length ? `<div class="ldp-sec"><h2>Needs attention <span class="ldp-n">${attn.length}</span></h2><span class="ldp-note">Not attempted · partially done · spot checks</span></div><div class="ldp-feed">${attn.map(x => ldRow(x, now, ago, pill, stopTxt)).join("")}</div>` : ""}
       <div class="ldp-sec"><h2>Activity <span class="ldp-n">${list.length}</span></h2><span class="ldp-note">Newest first · new entries flash blue</span></div>
@@ -3541,7 +3541,7 @@ function openLiveDash(off){
       <div id="ldBody"></div></div>`;
   if (!d.open) d.showModal();
   $("#ldQ").oninput = e => { LD.q = e.target.value; LD.draw(); };
-  $("#ldFull").onclick = () => { const b = $("#dashBtn"); if (b) b.click(); };
+  $("#ldFull").onclick = () => { d.close(); setTimeout(openDash, 0); };
   $("#dlgBody").querySelectorAll("[data-ldo]").forEach(b => b.onclick = () => openLiveDash(+b.dataset.ldo));
   if (!FB.db) fbStart();
   ldListen(day); tmListen(); LD.draw();
@@ -3552,9 +3552,20 @@ function openLiveDash(off){
     if (n % 15000 < 1000) LD.draw();
   }, 1000);
 }
+// Work split between visits or people: what one entry left "Not done" and a later one (anyone, any run) finished
+// on the same property that day shows as Completed, like the full dashboard does
+function ldMerge(list){
+  const key = x => (x.date || "") + "|" + String(x.property || x.address || "").trim().toLowerCase();
+  const parts = v => String(v || "").split(/[;\n\u2424]|,(?![^(]*\))/).map(t => t.trim().toLowerCase()).filter(Boolean);
+  const did = {}; list.forEach(x => { if (/^(Completed|Partially Done)$/.test(x.status)) { const k = key(x); (did[k] = did[k] || new Set()); parts(x.workdone).forEach(t => did[k].add(t)); } });
+  return list.map(x => { if (!/^(Partially Done|Not Attempted)$/.test(x.status) || !x.notdone) return x;
+    const d = did[key(x)] || new Set(), left = parts(x.notdone);
+    return left.length && left.every(t => d.has(t)) ? Object.assign({}, x, {status: "Completed", teamDone: x.status, notdone: ""}) : x; });
+}
 function ldRow(x, now, ago, pill, stopTxt){
   const fresh = LD.flash[x.id] && now - LD.flash[x.id] < 8000;
-  const extra = [x.workdone && "✅ " + x.workdone, x.notdone && "⚠️ " + x.notdone, x.materials && "🧂 " + x.materials, x.comments && "💬 " + x.comments].filter(Boolean).map(t => esc(String(t))).join("<br>");
+  const extra = [x.teamDone && "↻ " + (x.teamDone === "Not Attempted" ? "Not attempted" : "Partly done") + " at first, finished on a later visit", x.workdone && "✅ " + x.workdone, x.notdone && "⚠️ " + x.notdone, x.comments && "💬 " + x.comments]
+    .filter(Boolean).map(t => esc(String(t))).concat(x.materials ? [`<span class="saltico"></span>${esc(String(x.materials))}`] : []).join("<br>");
   const t = x.at ? new Date(x.at).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) : "";
   return `<div class="ldp-row${fresh ? " fresh" : ""}"><div class="ldp-rt">${t}<small data-ago="${x.at || 0}">${ago(x.at, now)}</small></div>
     <div class="ldp-rm"><div class="ldp-rh"><span><i style="background:${ldDot(x.driver || "")}"></i><b>${esc(x.driver || "")}</b>${x.helpers ? ` <span class="ldp-mut">+ ${esc(x.helpers)}</span>` : ""}</span>${pill(x.status)}</div>
