@@ -89,8 +89,8 @@
     background:#fff;color:#1f2430;border:2px solid rgba(0,0,0,.2);border-radius:6px;background-clip:padding-box;box-shadow:none;font-size:22px}
   #hdrBurger:hover{background:#f4f4f4}
   .mapwrap .leaflet-top.leaflet-left{top:54px}
-  body.popopen .mapwrap > #mapBar{visibility:hidden}
-  .navmode #mapBar{display:none!important}
+  body.popopen #mapBar > :not(#hdrBurger){visibility:hidden}
+  .navmode #mapBar{top:calc(var(--nth, 90px) + 22px)!important} .navmode #mapBar > :not(#hdrBurger){display:none!important}
   body.burger-float #side{padding-top:58px}
   /* Clock (crew Dashboard) */
   .clk{text-align:center;padding:6px 0 2px}
@@ -103,7 +103,11 @@
   .clk .go.brk span{display:block;font:500 15px system-ui;font-variant-numeric:tabular-nums;margin-top:2px}
   .clk .big.paused{color:#9aa0aa}
   /* opened from ☰: a full page with Home at the bottom instead of a pop-up */
-  #dlgHome{display:none}
+  #dlgHome,#dlgBurger{display:none}
+  dialog#dlg.page #dlgBurger{display:flex;align-items:center;justify-content:center;position:fixed;top:max(10px,env(safe-area-inset-top));left:10px;z-index:5;width:44px;height:44px;
+    background:#fff;color:#1f2430;border:2px solid rgba(0,0,0,.2);border-radius:6px;font-size:22px;cursor:pointer;box-shadow:0 1px 5px rgba(0,0,0,.18)}
+  dialog#dlg.page > .dlg{padding-top:max(66px,calc(env(safe-area-inset-top) + 56px))!important}
+  dialog#dlg.page .dlg footer{justify-content:center;flex-wrap:wrap}
   dialog#dlg.page{max-width:none;width:100vw;height:100vh;height:100dvh;max-height:none;margin:0;border-radius:0;inset:0;display:flex;flex-direction:column}
   dialog#dlg.page::backdrop{background:#fff}
   dialog#dlg.page > .dlg{flex:1 0 auto;width:100%;max-width:1000px;margin:0 auto;padding-top:max(22px,env(safe-area-inset-top))}

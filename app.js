@@ -2804,7 +2804,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-17 k";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-17 l";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3529,7 +3529,14 @@ const fmtHMS = ms => { const t = Math.max(0, Math.floor(ms / 1000)); return [Mat
 const PG = {armed: 0};
 { const d = $("#dlg");
   new MutationObserver(() => { if (d.open){ if (Date.now() - PG.armed < 2500) d.classList.add("page"); } else d.classList.remove("page"); }).observe(d, {attributes: true, attributeFilter: ["open"]});
-  $("#dlgHome button").onclick = () => d.close();
+  let toMenu = false;
+  $("#dlgHome button").onclick = () => { toMenu = false; d.close(); };
+  $("#dlgBurger").onclick = () => { toMenu = true; d.close(); };
+  // a Close / ✕ / Cancel on a page goes back to the ☰ menu, not all the way home
+  d.addEventListener("click", e => { if (!d.classList.contains("page")) return; const b = e.target.closest("button"); if (!b || b.closest("#dlgHome")) return;
+    if (b.id === "tcaX" || /^(close|cerrar|✕|×|cancel|cancelar|back|volver)$/i.test(b.textContent.trim())) toMenu = true; }, true);
+  d.addEventListener("cancel", () => { if (d.classList.contains("page")) toMenu = true; });   // phone Back / Esc
+  d.addEventListener("close", () => { if (toMenu){ toMenu = false; setTimeout(() => window.__drawer && window.__drawer(true), 0); } });
 }
 // ☰ → Settings: its own page, built from the Menu items (they keep working exactly as before)
 const SP_SKIP = /^(truck|dumps|saltsites|contacts|notify|sms|pushsend|sections|lang|admin-out)$/;
@@ -3553,7 +3560,7 @@ function openSettingsPage(){
     $("#dhSub").textContent = (adm ? "Admin · " : "") + "East-West Disposal Services Limited";
     $("#drawerFoot").classList.toggle("off", !navigator.onLine);
   };
-  const setOpen = on => { if (on) try { fill(); syncPx(); } catch(e){} hdr.classList.toggle("tools-open", on); document.body.style.overflow = on ? "hidden" : ""; hb.setAttribute("aria-expanded", on ? "true" : "false"); hb.setAttribute("aria-label", on ? "Hide the menu" : "Show the menu"); if (!on) $("#fileMenu").classList.remove("open"); };
+  const setOpen = window.__drawer = on => { if (on) try { fill(); syncPx(); } catch(e){} hdr.classList.toggle("tools-open", on); document.body.style.overflow = on ? "hidden" : ""; hb.setAttribute("aria-expanded", on ? "true" : "false"); hb.setAttribute("aria-label", on ? "Hide the menu" : "Show the menu"); if (!on) $("#fileMenu").classList.remove("open"); };
   $("#hdrScrim").onclick = e => { e.stopPropagation(); setOpen(false); };
   // drawer rows that stand in for a button kept elsewhere (Menu items, the shift button): shown only when that button would show
   const shown = t => !!t && getComputedStyle(t).display !== "none";
