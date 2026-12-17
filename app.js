@@ -652,8 +652,13 @@ document.addEventListener("click", e => {
   const id = b.dataset.nbtn, on = !OPEN_NOTES.has(id); on ? OPEN_NOTES.add(id) : OPEN_NOTES.delete(id);
   document.querySelectorAll(`[data-nw="${CSS.escape(id)}"]`).forEach(w => w.classList.toggle("open", on));
 }, true);
+// any scope item at this stop logged by anyone (this phone or another driver)
+function stopWorked(l, num){
+  if (!l || !l.places || isDispLike()) return false;
+  return l.places.filter((q, k) => String(stopNum(q, k)) === String(num)).some(q => { const st = wdState(l, num, q.name); return Object.keys(st).some(k => st[k]); });
+}
 function placeCard(l,p,i,others){
-  const editing = ui.editPlace === p.id, isDone = getDone(l).has(stopNum(p, i));
+  const editing = ui.editPlace === p.id, isDone = getDone(l).has(stopNum(p, i)) || stopWorked(l, stopNum(p, i));   // grey once anyone has done work here
   return `<div class="place${ui.selPlace===p.id?" sel":""}${isDone?" done":""}" data-id="${p.id}" id="pl-${p.id}">
     <div class="place-head">
       <span class="handle" title="Drag to reorder">⋮⋮</span>
@@ -2819,7 +2824,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-17 r";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-17 t";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3671,14 +3676,25 @@ function ldFold(list){
 function ldMerge(list){
   const key = x => (x.date || "") + "|" + String(x.property || x.address || "").trim().toLowerCase();
   const parts = v => String(v || "").split(/[;\n\u2424]|,(?![^(]*\))/).map(t => t.trim().toLowerCase()).filter(Boolean);
-  const did = {}; list.forEach(x => { if (/^(Completed|Partially Done)$/.test(x.status)) { const k = key(x); (did[k] = did[k] || new Set()); parts(x.workdone).forEach(t => did[k].add(t)); } });
-  return list.map(x => { if (!/^(Partially Done|Not Attempted)$/.test(x.status) || !x.notdone) return x;
-    const d = did[key(x)] || new Set(), left = parts(x.notdone);
-    return left.length && left.every(t => d.has(t)) ? Object.assign({}, x, {status: "Completed", teamDone: x.status, notdone: ""}) : x; });
+  const work = list.filter(x => /^(Completed|Partially Done)$/.test(x.status));
+  const out = list.map(x => Object.assign({}, x)), byId = {}; out.forEach(x => byId[x.id] = x);
+  out.forEach(x => { if (!/^(Partially Done|Not Attempted)$/.test(x.status) || !x.notdone) return;
+    const left = parts(x.notdone); if (!left.length) return;
+    // later entries on the same property that did what this one left (newest last)
+    const later = work.filter(w => w.id !== x.id && key(w) === key(x) && (w.at || 0) >= (x.at || 0) && parts(w.workdone).some(t => left.includes(t))).sort((a, b2) => (a.at || 0) - (b2.at || 0));
+    const did = new Set(); work.filter(w => key(w) === key(x)).forEach(w => parts(w.workdone).forEach(t => did.add(t)));
+    if (!left.every(t => did.has(t))) return;
+    const fin = later[later.length - 1];
+    Object.assign(x, {status: "Completed", teamDone: x.status, notdone: "", finBy: fin ? fin.driver : "", finAt: fin ? fin.at : 0});
+    later.forEach(w => { const o = byId[w.id]; if (o && !o.firstBy) Object.assign(o, {firstBy: x.driver, firstAt: x.at}); });
+  });
+  return out;
 }
 function ldRow(x, now, ago, pill, stopTxt){
   const fresh = LD.flash[x.id] && now - LD.flash[x.id] < 8000;
-  const extra = [x.teamDone && "↻ " + (x.teamDone === "Not Attempted" ? "Not attempted" : "Partly done") + " at first, finished on a later visit", x.workdone && "✅ " + x.workdone, x.notdone && "⚠️ " + x.notdone, x.comments && "💬 " + x.comments]
+  const hhmm = t => t ? new Date(t).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) : "";
+  const extra = [x.teamDone && "↻ " + (x.teamDone === "Not Attempted" ? "Not attempted" : "Partly done") + " at first, finished on a later visit" + (x.finBy ? " by " + x.finBy + (x.finAt ? " at " + hhmm(x.finAt) : "") : ""),
+    x.firstBy && "👷 Work first done by " + x.firstBy + (x.firstAt ? " at " + hhmm(x.firstAt) : ""), x.workdone && "✅ " + x.workdone, x.notdone && "⚠️ " + x.notdone, x.comments && "💬 " + x.comments]
     .filter(Boolean).map(t => esc(String(t))).concat(x.materials ? [`<span class="saltico"></span>${esc(String(x.materials))}`] : []).join("<br>");
   const t = x.at ? new Date(x.at).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) : "";
   return `<div class="ldp-row${fresh ? " fresh" : ""}"><div class="ldp-rt">${t}<small data-ago="${x.at || 0}">${ago(x.at, now)}</small></div>
@@ -3757,7 +3773,10 @@ function openClock(){
 const fmtHMS = ms => { const t = Math.max(0, Math.floor(ms / 1000)); return [Math.floor(t / 3600), Math.floor(t / 60) % 60, t % 60].map(n => String(n).padStart(2, "0")).join(":"); };
 const PG = {armed: 0};
 { const d = $("#dlg");
-  new MutationObserver(() => { if (d.open){ if (Date.now() - PG.armed < 2500) d.classList.add("page"); } else d.classList.remove("page"); }).observe(d, {attributes: true, attributeFilter: ["open"]});
+  // on a page, long lists don't get their own little scroll box: the whole page scrolls under ☰ and the title
+  const unbox = () => { if (!d.classList.contains("page")) return; $("#dlgBody").querySelectorAll('[style*="max-height"]').forEach(el => { const m = /max-height:\s*(\d+)vh/.exec(el.getAttribute("style") || ""); if (m && +m[1] >= 40) el.style.maxHeight = "none"; }); };
+  new MutationObserver(unbox).observe($("#dlgBody"), {childList: true, subtree: true});
+  new MutationObserver(() => { if (d.open){ if (Date.now() - PG.armed < 2500){ d.classList.add("page"); unbox(); } } else d.classList.remove("page"); }).observe(d, {attributes: true, attributeFilter: ["open"]});
   let toMenu = false;
   $("#dlgHome button").onclick = () => { toMenu = false; d.close(); };
   $("#dlgBurger").onclick = () => { toMenu = true; d.close(); };

@@ -108,6 +108,12 @@
     background:#fff;color:#1f2430;border:2px solid rgba(0,0,0,.2);border-radius:6px;font-size:22px;cursor:pointer;box-shadow:0 1px 5px rgba(0,0,0,.18)}
   dialog#dlg.page > .dlg{padding-top:max(66px,calc(env(safe-area-inset-top) + 56px))!important}
   dialog#dlg.page .dlg footer{justify-content:center;flex-wrap:wrap}
+  /* the page's title floats next to ☰ like the map buttons: the page scrolls underneath both */
+  dialog#dlg.page #dlgBody > h3:first-child,dialog#dlg.page #dlgBody > .clk > h3:first-child{position:fixed;z-index:5;top:max(10px,env(safe-area-inset-top));left:62px;margin:0!important;
+    height:44px;display:flex;align-items:center;gap:6px;padding:0 14px;max-width:calc(100vw - 80px);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+    background:rgba(255,255,255,.96);color:#1f2430;border:2px solid rgba(0,0,0,.2);border-radius:6px;background-clip:padding-box;box-shadow:0 1px 5px rgba(0,0,0,.18);font-size:17px}
+  dialog#dlg.page #dlgBody > h3:first-child .saltico{margin-right:2px}
+  dialog#dlg.page .ct-list,dialog#dlg.page .tca-ents{max-height:none}
   dialog#dlg.page{max-width:none;width:100vw;height:100vh;height:100dvh;max-height:none;margin:0;border-radius:0;inset:0;display:flex;flex-direction:column}
   dialog#dlg.page::backdrop{background:#fff}
   dialog#dlg.page > .dlg{flex:1 0 auto;width:100%;max-width:1000px;margin:0 auto;padding-top:max(22px,env(safe-area-inset-top))}
