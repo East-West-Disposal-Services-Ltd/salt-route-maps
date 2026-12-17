@@ -35,6 +35,11 @@ async function networkFirst(req, cacheName){
 self.addEventListener("fetch", e => {
   const req = e.request; if (req.method !== "GET") return;
   const url = new URL(req.url);
+  // Firebase library (big, changes only with its version number in the address): saved copy first, downloaded once
+  if (url.origin === location.origin && url.pathname.endsWith("/firebase.js")){
+    e.respondWith(caches.open(LIBS).then(async c => (await c.match(req.url)) || fetch(req).then(r => { if (r.ok) c.put(req.url, r.clone()); return r; })));
+    return;
+  }
   if (url.origin === location.origin){
     // the update check and "refresh first" ask for no-store / reload: always the network (and save what comes back)
     if (req.cache === "no-store" || req.cache === "reload" || !isShell(url)){ e.respondWith(networkFirst(req, isShell(url) ? SHELL : DATA)); return; }

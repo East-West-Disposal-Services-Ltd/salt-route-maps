@@ -1972,7 +1972,7 @@ function markDone(l, p, i, on, det){
 // ---------- Work already done on a property this storm (every driver on the run, kept in step every 15 s) ----------
 // Each scope item someone recorded as done shows as done for everyone; the rest is the checklist still to do.
 // Phones only ask about their own runs, the script only answers for runs that changed, and nothing refreshes in Drive mode.
-const WD = {map: {}, raw: {}, have: {}, busy: false, onChange: null};
+const WD = {map: {}, raw: {}, srv: {}, have: {}, busy: false, onChange: null};
 const wdNorm = t => String(t || "").toLowerCase().replace(/\s+/g, " ").trim();
 const wdCut = () => Math.max(Date.now() - stormHours() * 3600e3, lsGet("routemaps:stormReset") || 0);
 // Kept per property (run + stop # + property name): two addresses that share a stop number stay separate
@@ -2001,18 +2001,21 @@ function wdApply(){
 }
 async function wdPoll(){
   if (isDispLike() || WD.busy || document.hidden || (typeof NAV !== "undefined" && NAV.on)) return;
+  if (FB.on && Date.now() - (WD.lastPoll || 0) < 60000) return;   // Firebase is live: the script is only a once-a-minute backup
+  WD.lastPoll = Date.now();
   if (!S.lists.length || !logUrl() || !(CREW_PW || (ACCESS && ACCESS.pin))) return;   // no runs on this phone: nothing to check
   WD.busy = true;
   try {
     let j = null; try { j = await apiCall({action: "work.get", key: CREW_PW || undefined, pin: ACCESS && ACCESS.pin || undefined, runs: S.lists.map(l => l.name), have: WD.have}, 10000); } catch(e){}
     if (!j || !j.ok) return;
-    Object.keys(j.runs || {}).forEach(r => { WD.raw[r] = j.runs[r]; WD.have[r] = (j.t || {})[r] || Date.now(); });
-    wdApply();
+    Object.keys(j.runs || {}).forEach(r => { WD.srv[r] = j.runs[r]; WD.have[r] = (j.t || {})[r] || Date.now(); });
+    wdMerge();
   } finally { WD.busy = false; }
 }
 // Quick share of finished items (no photo, no log row): retried a few times so it reaches the office even on weak signal
 async function wdSend(l, num, parts, wid, tries = 0, t0 = Date.now()){
   if (!parts.length || !logUrl()) return;
+  if (!tries) fbWork(l.name, num, parts, wid, t0);
   let j = null; try { j = await apiCall({action: "work.add", key: CREW_PW || undefined, pin: ACCESS && ACCESS.pin || undefined, run: l.name, stop: String(num), parts, wid, t: t0}, 12000); } catch(e){}
   if ((!j || !j.ok) && tries < 4) setTimeout(() => wdSend(l, num, parts, wid, tries + 1, t0), 4000 * (tries + 1));
 }
@@ -2118,6 +2121,77 @@ function wdHtml(l, num, p){
 }
 setTimeout(wdPoll, 1500);
 setInterval(wdPoll, 5000);   // light check (only runs that changed come back), so it can run often
+// ---------- Firebase: shared work progress live (about 1 s instead of 5–10 s) ----------
+// The phone signs in to Firebase anonymously; the Apps Script lets that sign-in in after checking the PIN / crew key.
+// Each finished or reserviced item is one document in "wk" (the script writes a copy of everything too, so phones on older
+// versions still show up). If Firebase can't be reached, the app keeps using the Apps Script check as before.
+const FB_CFG = {apiKey: "AIzaSyDzJHbiQyvahzYu2fEeD0HgSV6iq_C5OJ0", authDomain: "east-west-app.firebaseapp.com", projectId: "east-west-app",
+  storageBucket: "east-west-app.firebasestorage.app", messagingSenderId: "478488124473", appId: "1:478488124473:web:1e656b6c90515b5e6141e8"};
+const FB = {on: false, busy: false, tried: 0, db: null, unsub: null, ev: {}, cut: 0, pending: false};
+// Same document id as the Apps Script copy (wkId_), so both writes of one item land together
+function wkId(wid, name){
+  const s = wdNorm(name); let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+  return (String(wid || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40) || uid() + uid()) + "_" + h.toString(36);
+}
+function fbLoad(){
+  if (window.firebase && window.firebase.firestore) return Promise.resolve();
+  if (FB.loading) return FB.loading;
+  return FB.loading = new Promise((ok, no) => { const sc = document.createElement("script"); sc.src = "firebase.js?v=13.5.1"; sc.onload = ok; sc.onerror = () => { FB.loading = null; no(new Error("load")); }; document.head.appendChild(sc); });
+}
+async function fbStart(){
+  if (FB.on || FB.busy || isDispLike() || !logUrl() || !(CREW_PW || (ACCESS && ACCESS.pin) || isAdminNow())) return;
+  if (Date.now() - FB.tried < 60000) return;
+  FB.tried = Date.now(); FB.busy = true;
+  try {
+    await fbLoad();
+    const fb = window.firebase; if (!fb.apps.length) fb.initializeApp(FB_CFG);
+    const auth = fb.auth();
+    await new Promise(r => { const off = auth.onAuthStateChanged(() => { off(); r(); }); });   // wait for a saved sign-in
+    const u = auth.currentUser || (await auth.signInAnonymously()).user;
+    const jk = "routemaps:fbJoin", j0 = lsGet(jk) || {};
+    if (j0.uid !== u.uid || !(j0.exp > Date.now() + 6 * 3600e3)){
+      const r = await apiCall({action: "fb.join", uid: u.uid, key: CREW_PW || undefined, pin: ACCESS && ACCESS.pin || undefined,
+        admin: isAdminNow() ? window.__ADMIN_PW || undefined : undefined, name: wdMe()}, 15000);
+      if (!r || !r.ok) throw new Error((r && r.error) || "join");
+      lsSet(jk, {uid: u.uid, exp: r.exp});
+    }
+    FB.db = fb.firestore(); fbListen();
+  } catch(e){ console.warn("[firebase]", e && (e.code || e.message || e)); }
+  finally { FB.busy = false; }
+}
+function fbListen(){
+  if (FB.unsub) try { FB.unsub(); } catch(e){}
+  FB.cut = wdCut(); FB.ev = {};
+  FB.unsub = FB.db.collection("wk").where("t", ">=", FB.cut).onSnapshot(snap => {
+    snap.docChanges().forEach(c => { if (c.type === "removed") delete FB.ev[c.doc.id]; else FB.ev[c.doc.id] = c.doc.data(); });
+    FB.on = true; wdMerge();
+  }, err => {
+    console.warn("[firebase]", err && err.code);
+    FB.on = false; FB.unsub = null;
+    if (err && err.code === "permission-denied") lsSet("routemaps:fbJoin", null);   // pass ran out: get a new one on the next try
+  });
+}
+// Server copy + Firebase copy → WD.raw (one entry per item, whichever arrived first)
+function wdMerge(){
+  if (typeof NAV !== "undefined" && NAV.on){ FB.pending = true; return; }   // nothing redraws while driving
+  FB.pending = false;
+  const raw = {}, seen = new Set(), key = (run, x) => run + "|" + (x.id || "") + "|" + x.s + "|" + wdNorm(x.n) + "|" + (x.r ? "r" : "w") + (x.id ? "" : "|" + x.t);
+  Object.keys(WD.srv).forEach(run => (WD.srv[run] || []).forEach(x => { const k = key(run, x); if (seen.has(k)) return; seen.add(k); (raw[run] = raw[run] || []).push(x); }));
+  Object.values(FB.ev).forEach(x => { if (!x || !x.run) return; const k = key(x.run, x); if (seen.has(k)) return; seen.add(k);
+    (raw[x.run] = raw[x.run] || []).push({s: x.s, n: x.n || "", w: x.w, r: x.r, t: +x.t || 0, id: x.id || ""}); });
+  WD.raw = raw; wdApply();
+}
+// Write finished / reserviced items straight to Firebase (everyone sees them in about a second)
+function fbWork(run, num, parts, wid, t){
+  if (!FB.on || !FB.db) return;
+  parts.forEach(x => { if (!x || !(x.w || x.r)) return;
+    const d = {run, s: String(num), n: String(x.n || "").slice(0, 120), t, id: String(wid || "")};
+    if (x.r) d.r = String(x.r).slice(0, 500); else d.w = String(x.w).slice(0, 500);
+    FB.db.collection("wk").doc(wkId(wid, x.n)).set(d).catch(e => console.warn("[firebase]", e && e.code)); });
+}
+setTimeout(fbStart, 2500);
+setInterval(() => { fbStart(); if (FB.pending) wdMerge(); if (FB.on && FB.db && wdCut() > FB.cut + 1800e3) fbListen(); }, 5000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) wdPoll(); });
 // ---------- Completion form: scope of work, materials, comments ----------
 const MATERIALS = ["Bulk Salt Used", "Salt Bags Used", "Ice Melt Bags Used", "Salt Box Empty/Needs Re-fill", "Re-filled Salt Box"];
@@ -2728,7 +2802,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-15 i";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-17 a";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
