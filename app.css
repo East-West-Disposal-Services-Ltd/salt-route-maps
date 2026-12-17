@@ -77,21 +77,18 @@
   #app{grid-template-rows:0 1fr}
   #app > header{display:block!important;height:0!important;min-height:0!important;padding:0!important;border:0!important;overflow:visible!important;background:none!important}
   #app > header > #mapTitle,#app > header > .adminbadge,#app > header > .spacer,#app > header > #hdrCrew{display:none!important}
-  #mapBar{position:fixed;top:10px;left:10px;right:62px;z-index:1200;display:flex;align-items:center;gap:8px;pointer-events:none;flex-wrap:nowrap}
+  #mapBar{position:fixed;top:0;left:0;right:0;z-index:1200;display:flex;align-items:center;gap:8px;flex-wrap:nowrap;
+    height:calc(64px + env(safe-area-inset-top));padding:env(safe-area-inset-top) 10px 0;background:var(--panel,#fff);border-bottom:1px solid var(--line)}
+  body:not(.navmode) #app{padding-top:calc(64px + env(safe-area-inset-top))}
   #mapBar > *{pointer-events:auto;box-shadow:0 1px 5px rgba(0,0,0,.18);order:0!important;flex:none}
-  .mapwrap > #mapBar{position:absolute}
   #mapBar > .btn{height:44px;background:#fff!important;color:#1f2430!important;border:2px solid rgba(0,0,0,.2)!important;border-radius:6px;background-clip:padding-box;font-weight:600;padding:0 12px;gap:6px}
   #mapBar > .vseg{height:44px;border:2px solid rgba(0,0,0,.2);border-radius:6px;background-clip:padding-box}
   #mapBar > .vseg > button{min-height:0;height:100%;padding:0 12px;white-space:nowrap}
   @media (max-width:520px){ #mapBar .hide-sm{display:none} #mapBar > .btn,#mapBar > .vseg > button{padding:0 9px} }
-  .mapwrap .leaflet-top.leaflet-right{top:54px}
   #hdrBurger{position:static;z-index:auto;width:44px;height:44px;min-width:0;min-height:0;padding:0;justify-content:center;
     background:#fff;color:#1f2430;border:2px solid rgba(0,0,0,.2);border-radius:6px;background-clip:padding-box;box-shadow:none;font-size:22px}
   #hdrBurger:hover{background:#f4f4f4}
-  .mapwrap .leaflet-top.leaflet-left{top:54px}
-  body.popopen #mapBar > :not(#hdrBurger){visibility:hidden}
-  .navmode #mapBar{top:calc(var(--nth, 90px) + 22px)!important} .navmode #mapBar > :not(#hdrBurger){display:none!important}
-  body.burger-float #side{padding-top:58px}
+  .navmode #mapBar{top:calc(var(--nth, 90px) + 22px)!important;right:auto;left:10px;height:auto;padding:0;background:none;border:0} .navmode #mapBar > :not(#hdrBurger){display:none!important}
   /* Clock (crew Dashboard) */
   .clk{text-align:center;padding:6px 0 2px}
   .clk .big{font:300 56px/1.1 system-ui;font-variant-numeric:tabular-nums;letter-spacing:1px;margin:6px 0 2px}
@@ -103,21 +100,22 @@
   .clk .go.brk span{display:block;font:500 15px system-ui;font-variant-numeric:tabular-nums;margin-top:2px}
   .clk .big.paused{color:#9aa0aa}
   /* opened from ☰: a full page with Home at the bottom instead of a pop-up */
-  #dlgHome,#dlgBurger{display:none}
+  #dlgHome,#dlgBurger,#dlgTop{display:none}
+  dialog#dlg.page #dlgTop{display:block;order:-1;flex:none;height:calc(64px + env(safe-area-inset-top));background:#fff;border-bottom:1px solid var(--line)}
   dialog#dlg.page #dlgBurger{display:flex;align-items:center;justify-content:center;position:fixed;top:max(10px,env(safe-area-inset-top));left:10px;z-index:5;width:44px;height:44px;
     background:#fff;color:#1f2430;border:2px solid rgba(0,0,0,.2);border-radius:6px;font-size:22px;cursor:pointer;box-shadow:0 1px 5px rgba(0,0,0,.18)}
-  dialog#dlg.page > .dlg{padding-top:max(66px,calc(env(safe-area-inset-top) + 56px))!important}
+  dialog#dlg.page > .dlg{padding-top:18px!important}
   dialog#dlg.page .dlg footer{justify-content:center;flex-wrap:wrap}
   /* the page's title floats next to ☰ like the map buttons: the page scrolls underneath both */
   dialog#dlg.page #dlgBody > h3:first-child,dialog#dlg.page #dlgBody > .clk > h3:first-child{position:fixed;z-index:5;top:max(10px,env(safe-area-inset-top));left:62px;margin:0!important;
-    height:44px;display:flex;align-items:center;gap:6px;padding:0 14px;max-width:calc(100vw - 80px);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
-    background:rgba(255,255,255,.96);color:#1f2430;border:2px solid rgba(0,0,0,.2);border-radius:6px;background-clip:padding-box;box-shadow:0 1px 5px rgba(0,0,0,.18);font-size:17px}
+    height:44px;display:flex;align-items:center;gap:6px;padding:0 6px;max-width:calc(100vw - 80px);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;
+    background:none;color:#1f2430;border:0;font-size:19px}
   dialog#dlg.page #dlgBody > h3:first-child .saltico{margin-right:2px}
   dialog#dlg.page .ct-list,dialog#dlg.page .tca-ents{max-height:none}
-  dialog#dlg.page{max-width:none;width:100vw;height:100vh;height:100dvh;max-height:none;margin:0;border-radius:0;inset:0;display:flex;flex-direction:column}
+  dialog#dlg.page{max-width:none;width:100vw;height:100vh;height:100dvh;max-height:none;margin:0;border-radius:0;inset:0;display:flex;flex-direction:column;overflow:hidden}
   dialog#dlg.page::backdrop{background:#fff}
-  dialog#dlg.page > .dlg{flex:1 0 auto;width:100%;max-width:1000px;margin:0 auto;padding-top:max(22px,env(safe-area-inset-top))}
-  dialog#dlg.page #dlgHome{display:block;position:sticky;bottom:0;padding:10px 16px max(10px,env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line)}
+  dialog#dlg.page > .dlg{flex:1 1 auto;min-height:0;overflow-y:auto;width:100%;max-width:none;margin:0;padding-left:max(20px,calc((100vw - 1000px) / 2));padding-right:max(20px,calc((100vw - 1000px) / 2))}
+  dialog#dlg.page #dlgHome{display:block;flex:none;padding:10px 16px max(10px,env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line)}
   #dlgHome .btn{width:100%;max-width:520px;margin:0 auto;display:flex;justify-content:center;min-height:52px;font-size:17px;font-weight:700;background:#1a73e8;color:#fff;border-color:#1a73e8}
   .sp-list{display:flex;flex-direction:column} .sp-h{font-size:12px;font-weight:700;color:#6b7385;text-transform:uppercase;margin:16px 4px 6px}
   .sp-list > button{display:flex;align-items:center;gap:10px;text-align:left;border:none;border-bottom:1px solid var(--line);background:#fff;padding:14px 6px;font-size:16px;cursor:pointer}
@@ -147,6 +145,7 @@
   .tca-ents{max-height:65vh;overflow:auto}
   /* ⚡ Live dashboard: same look as the full dashboard */
   dialog#dlg.page > .dlg.ldp{padding:0!important;max-width:none!important;background:#f4f6fa}
+  dialog#dlg.page .ldp-head{padding-left:18px}
   .ldp-tabs{display:inline-flex;gap:4px;background:#ffffff1a;border-radius:999px;padding:3px;margin-right:auto}
   .ldp-tabs button{border:none;background:none;color:#fff;border-radius:999px;padding:7px 14px;font-weight:600;cursor:pointer} .ldp-tabs button.on{background:#fff;color:#1D3F8C}
   .ldp-filter{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end}
@@ -203,7 +202,12 @@
   .ldp-row.fresh{background:#e8f0fe;border-color:#1a73e8}
   .ldp-rt{min-width:76px;font-weight:700;font-size:14px;color:#1d2330} .ldp-rt small{display:block;font-weight:400;color:#6b7385;font-size:12px;margin-top:2px}
   .ldp-rm{flex:1;min-width:0} .ldp-ex{font-size:13.5px;color:#3c4352;margin-top:6px;line-height:1.45}
-  .ldp-ph{text-decoration:none;font-size:22px;padding:2px 4px} .ldp-phs{display:flex;gap:2px;flex-wrap:wrap;justify-content:flex-end;max-width:130px}
+  .ldp-ph{text-decoration:none;font-size:22px;padding:2px 4px} .ldp-phs{display:flex;gap:2px;flex-wrap:wrap;justify-content:center;max-width:140px}
+  .ldp-rs{display:flex;flex-direction:column;align-items:center;gap:6px;flex:none;min-width:110px}
+  .ldp-pill.rs{background:#fff3e0;color:#b45309}
+  .ldp-row.ldp-resv{border-left:4px solid #e37400}
+  button.ldp-tile{text-align:left;font:inherit;cursor:pointer;transition:box-shadow .15s,border-color .15s}
+  button.ldp-tile:hover{border-color:#b8c4dc} button.ldp-tile.on{border-color:#1a73e8;box-shadow:0 0 0 2px #1a73e8 inset;background:#f3f7ff}
   .ldp-hide{margin-left:8px;padding:4px 12px;font-size:13px;vertical-align:middle}
   .ldp-empty{color:#6b7385}
   @media (max-width:600px){ .ldp-main{padding:14px 12px 20px} .ldp-title h1{font-size:24px} .ldp-head h1{font-size:18px} .ldp-head img{width:38px;height:38px} .ldp-tile b{font-size:28px} }

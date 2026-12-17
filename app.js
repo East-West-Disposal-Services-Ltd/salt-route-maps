@@ -2212,6 +2212,7 @@ function fbWork(run, num, parts, wid, t){
     FB.db.collection("wk").doc(wkId(wid, x.n)).set(d).catch(e => console.warn("[firebase]", e && e.code)); });
 }
 setTimeout(fbStart, 2500);
+addEventListener("hashchange", () => { if (/^#live/.test(location.hash) && typeof isAdminNow === "function" && isAdminNow()){ const p = document.getElementById("dashPane"); if (p) p.style.display = "none"; PG.armed = Date.now(); openLiveDash(0); } });
 if (/^#live/.test(location.hash)) { const tryLive = (n) => { if (typeof isAdminNow === "function" && isAdminNow() && typeof openLiveDash === "function"){ fbStart(); openLiveDash(0); } else if (n < 40) setTimeout(() => tryLive(n + 1), 500); }; setTimeout(() => tryLive(0), 800); }
 setInterval(() => { fbStart(); if (FB.pending) wdMerge(); if (FB.on && FB.db && wdCut() > FB.cut + 1800e3) fbListen(); }, 5000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) wdPoll(); });
@@ -2824,7 +2825,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-17 t";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-17 u";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3259,11 +3260,12 @@ async function openDash(){
     pane = document.createElement("div"); pane.id = "dashPane";
     pane.style.cssText = "position:fixed;inset:0;z-index:3000;background:#fff;display:flex;flex-direction:column";
     pane.style.paddingTop = "env(safe-area-inset-top)"; pane.style.background = "#14306E";
-    pane.innerHTML = `<button class="btn" id="dashClose" style="position:absolute;top:calc(10px + env(safe-area-inset-top));right:10px;z-index:2;min-height:38px;background:#fff!important;color:#000!important;border-color:#fff!important;opacity:1!important;font-weight:600">✕ Close</button>
+    pane.innerHTML = `<button class="btn" id="dashLive" style="position:absolute;top:calc(10px + env(safe-area-inset-top));right:110px;z-index:2;min-height:38px;background:#fff!important;color:#1D3F8C!important;border-color:#fff!important;opacity:1!important;font-weight:700">⚡ Live Dashboard</button><button class="btn" id="dashClose" style="position:absolute;top:calc(10px + env(safe-area-inset-top));right:10px;z-index:2;min-height:38px;background:#fff!important;color:#000!important;border-color:#fff!important;opacity:1!important;font-weight:600">✕ Close</button>
       <div id="dashMsg" style="padding:24px;font-size:16px;color:#fff">Opening the dashboard…</div>
       <iframe id="dashFrame" title="Dashboard" style="flex:1;border:0;width:100%;display:none" allow="clipboard-write"></iframe>`;
     document.body.appendChild(pane);
     $("#dashClose").onclick = () => { pane.style.display = "none"; };
+    $("#dashLive").onclick = () => { pane.style.display = "none"; PG.armed = Date.now(); openLiveDash(0); };
     // put a Close button right next to the dashboard's own Refresh button (the floating one is only a fallback)
     $("#dashFrame").addEventListener("load", () => {
       try { const d = $("#dashFrame").contentDocument; ["click", "keydown", "input", "change"].forEach(ev => d.addEventListener(ev, () => { DASH_TOUCHED = true; }, true)); } catch(e){}
@@ -3345,9 +3347,7 @@ let syncPx = () => {};
 { const bar = document.createElement("div"); bar.id = "mapBar"; document.body.appendChild(bar);
   ["#hdrBurger", "#viewSeg", "#hideBtn", "#refillBtn"].forEach(q => { const e = $(q); if (e) bar.appendChild(e); });
   const hbB = bar, mw = document.querySelector(".mapwrap");
-  const place = () => { const onMap = mw && mw.offsetParent !== null && mw.offsetHeight > 60;
-    if (onMap && hbB.parentNode !== mw) mw.appendChild(hbB); else if (!onMap && hbB.parentNode !== document.body) document.body.appendChild(hbB);
-    document.body.classList.toggle("burger-float", !onMap); };
+  const place = () => { if (hbB.parentNode !== document.body) document.body.appendChild(hbB); };   // one bar across the top, map or list
   place(); setInterval(place, 700); addEventListener("resize", place);
 }
 // ---------- Time card: this phone's own shifts (start/end), kept for 60 days ----------
@@ -3528,13 +3528,15 @@ function openLiveDash(off, tab){
     const q = LD.q.trim().toLowerCase();
     const all = raw.filter(x => (!LD.run || x.run === LD.run) && (!LD.drv || x.driver === LD.drv));
     const list = all.filter(x => !q || [x.driver, x.property, x.address, x.run, x.status, x.truck, x.comments, x.notdone, x.workdone].join(" ").toLowerCase().includes(q)).sort((a, b) => (b.at || 0) - (a.at || 0));
-    LD.list = list;
+    LD.list = list;   // (Export CSV takes the tile filter too, below)
     const cnt = st => all.filter(x => x.status === st).length;
     const visited = new Set(all.filter(x => /Completed|Partially Done|Not Attempted|Spot Check/.test(x.status)).map(x => (x.property || x.address || "").toLowerCase())).size;
     const pill = st => `<span class="ldp-pill ${LD_ST[st] || "o"}">${esc(ldStatus(st))}</span>`;
     const short = r => String(r || "").replace(/^SALT /, "").replace(/ 20\d\d-\d\d$/, "");
     const stopTxt = x => `${x.stop ? "#" + esc(x.stop) + " · " : ""}${esc(x.property || x.address || "(no stop)")}${x.run ? ` · <span class="ldp-mut">${esc(short(x.run))}</span>` : ""}`;
-    const tile = (dot, lbl, n, sub) => `<div class="ldp-tile"><div class="ldp-tl"><i style="background:${dot}"></i>${lbl}</div><b>${n}</b><small>${sub}</small></div>`;
+    const tile = (dot, lbl, n, sub, k) => `<button type="button" class="ldp-tile${LD.st === k ? " on" : ""}" data-ldst="${k}"><div class="ldp-tl"><i style="background:${dot}"></i>${lbl}</div><b>${n}</b><small>${sub}</small></button>`;
+    const stOk = x => !LD.st || (LD.st === "photo" ? x.photos.some(Boolean) : LD.st === "visited" ? /Completed|Partially Done|Not Attempted|Spot Check/.test(x.status) : LD.st === "resv" ? !!x.resv : x.status === LD.st);
+    const shown = list.filter(stOk);
     const tmBy = {}; Object.values(TM.docs || {}).forEach(t => { tmBy[ldNorm(t.n)] = t; });
     // who is out right now: GPS on and a fix in the last 2½ minutes
     const live = LDG.people.filter(ldLive).filter(p => !LD.drv || ldNorm(p.name) === ldNorm(LD.drv));
@@ -3556,14 +3558,14 @@ function openLiveDash(off, tab){
           <div class="ldp-acts"><button class="ldp-btn" data-ldgo="${esc(p.name)}">🗺️ Show on map</button><a class="ldp-btn" href="https://www.google.com/maps?q=${p.lat},${p.lng}" target="_blank" rel="noopener">Google Maps</a></div></div>`; }).join("")
         || `<p class="ldp-empty">${LDG.at ? "No one is sending GPS right now." : "Checking who is out…"}</p>`}</div>
       <div class="ldp-tiles">
-        ${tile("#188038", "Completed", cnt("Completed"), "stops finished")}${tile("#f9ab00", "Partially done", cnt("Partially Done"), "follow up")}
-        ${tile("#d93025", "Not attempted", cnt("Not Attempted"), "check the reasons")}${tile("#d93025", "Spot checks", cnt("Spot Check"), "to look at")}
-        ${tile("#8e44ad", '<span class="saltico" style="margin:0"></span>Salt refills', cnt("Salt refill"), "loads")}${tile("#1a73e8", "Photos", all.reduce((n, x) => n + x.photos.filter(Boolean).length, 0), "sent in")}
-        ${tile("#1a73e8", "Properties visited", visited, "see each property")}${tile("#1D3F8C", "Out now", live.length, "GPS on")}</div>
+        ${tile("#188038", "Completed", cnt("Completed"), "stops finished", "Completed")}${tile("#f9ab00", "Partially done", cnt("Partially Done"), "follow up", "Partially Done")}
+        ${tile("#d93025", "Not attempted", cnt("Not Attempted"), "check the reasons", "Not Attempted")}${tile("#d93025", "Spot checks", cnt("Spot Check"), "to look at", "Spot Check")}
+        ${tile("#8e44ad", '<span class="saltico" style="margin:0"></span>Salt refills', cnt("Salt refill"), "loads", "Salt refill")}${tile("#1a73e8", "Photos", all.reduce((n, x) => n + x.photos.filter(Boolean).length, 0), "sent in", "photo")}
+        ${tile("#1a73e8", "Properties visited", visited, "see each property", "visited")}${tile("#e37400", "↻ Re-Service", all.filter(x => x.resv).length, "done again", "resv")}${tile("#1D3F8C", "Out now", live.length, "GPS on", "out")}</div>
       ${attn.length ? `<div class="ldp-sec"><h2>Needs attention <span class="ldp-n">${attn.length}</span> <button class="ldp-btn ldp-hide" id="ldAttnTog">${LD.hideAttn ? "Show" : "Hide"}</button></h2><span class="ldp-note">Not attempted · partially done · spot checks</span></div>${LD.hideAttn ? "" : `<div class="ldp-feed">${attn.map(x => ldRow(x, now, ago, pill, stopTxt)).join("")}</div>`}` : ""}
       <div id="ldAct"></div>
-      <div class="ldp-sec"><h2>Activity <span class="ldp-n">${list.length}</span></h2><span class="ldp-note">Newest first · new entries flash blue</span></div>
-      <div class="ldp-feed">${list.map(x => ldRow(x, now, ago, pill, stopTxt)).join("") || `<p class="ldp-empty">${LD.err ? "Couldn't reach live data (" + esc(LD.err) + ")." : FB.db ? "Nothing logged yet." : "Connecting…"}</p>`}</div>`;
+      ${(LD.list = shown, "")}<div class="ldp-sec"><h2>Activity <span class="ldp-n">${shown.length}</span>${LD.st && LD.st !== "out" ? ` <button class="ldp-btn ldp-hide" id="ldStClear">Showing: ${esc({photo: "Photos", visited: "Properties visited", resv: "Re-Service"}[LD.st] || ldStatus(LD.st))} ✕</button>` : ""}</h2><span class="ldp-note">Newest first · tap a box above to show only that kind</span></div>
+      <div class="ldp-feed">${shown.map(x => ldRow(x, now, ago, pill, stopTxt)).join("") || `<p class="ldp-empty">${LD.err ? "Couldn't reach live data (" + esc(LD.err) + ")." : FB.db ? "Nothing logged yet." : "Connecting…"}</p>`}</div>`;
     } else if (LD.tab === "map"){
       html = `<p class="ldp-note" style="margin-top:8px">● crew (GPS in the last 2½ min) · small dots = work logged today, coloured by result. Tap anything for details.</p>`;
     } else if (LD.tab === "ph"){
@@ -3594,6 +3596,10 @@ function openLiveDash(off, tab){
     $("#ldBody").innerHTML = html;
     $("#ldState").innerHTML = LD.unsub ? `<i class="on"></i>Live${LD.at ? " · updated " + ago(LD.at, now) : ""}` : `<i></i>Connecting…`;
     $("#ldBody").querySelectorAll("[data-ldgo]").forEach(b => b.onclick = () => { const p = LDG.people.find(x => x.name === b.dataset.ldgo); if (p && LDG.map){ $("#ldMapWrap").scrollIntoView({behavior: "smooth"}); LDG.map.setView([p.lat, p.lng], 16); } });
+    $("#ldBody").querySelectorAll("[data-ldst]").forEach(b => b.onclick = () => { const k = b.dataset.ldst;
+      if (k === "out"){ const w = $("#ldBody .ldp-cards"); if (w) w.scrollIntoView({behavior: "smooth", block: "start"}); return; }
+      LD.st = LD.st === k ? "" : k; LD.draw(); const a = $("#ldAct"); if (a && LD.st) a.scrollIntoView({behavior: "smooth", block: "start"}); });
+    { const c = $("#ldStClear"); if (c) c.onclick = () => { LD.st = ""; LD.draw(); }; }
     { const tg = $("#ldAttnTog"); if (tg) tg.onclick = () => { LD.hideAttn = !LD.hideAttn; try { localStorage.setItem("routemaps:ldHideAttn", LD.hideAttn ? "1" : ""); } catch(e){}
       LD.draw(); if (LD.hideAttn){ const a = $("#ldAct"); if (a) a.scrollIntoView({behavior: "smooth", block: "start"}); } }; }
     $("#ldBody").querySelectorAll("[data-ldpe]").forEach(r => r.onclick = () => { LD.drv = r.dataset.ldpe; LD.tab = "ov"; LD.draw(); });
@@ -3671,7 +3677,8 @@ function ldFold(list){
       const dt = Math.abs((r.at || 0) - (ph.at || 0)); if (dt <= 5400e3 && dt < bd){ bd = dt; best = r; } });
     if (best){ best.photos = best.photos.concat(ph.photos.length ? ph.photos : [""]); drop.add(ph); }
   });
-  return out.filter(x => !drop.has(x)).map(x => Object.assign(x, {photo: x.photos.find(Boolean) || x.photo || ""}));
+  return out.filter(x => !drop.has(x)).map(x => { const rs = /↻\s*Re-Service/i.test(x.workdone || "");
+    return Object.assign(x, {photo: x.photos.find(Boolean) || x.photo || "", resv: rs, workdone: rs ? String(x.workdone).replace(/(;\s*)?↻\s*Re-Service/ig, "").replace(/^\s*;\s*/, "").trim() : x.workdone}); });
 }
 function ldMerge(list){
   const key = x => (x.date || "") + "|" + String(x.property || x.address || "").trim().toLowerCase();
@@ -3697,10 +3704,11 @@ function ldRow(x, now, ago, pill, stopTxt){
     x.firstBy && "👷 Work first done by " + x.firstBy + (x.firstAt ? " at " + hhmm(x.firstAt) : ""), x.workdone && "✅ " + x.workdone, x.notdone && "⚠️ " + x.notdone, x.comments && "💬 " + x.comments]
     .filter(Boolean).map(t => esc(String(t))).concat(x.materials ? [`<span class="saltico"></span>${esc(String(x.materials))}`] : []).join("<br>");
   const t = x.at ? new Date(x.at).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) : "";
-  return `<div class="ldp-row${fresh ? " fresh" : ""}"><div class="ldp-rt">${t}<small data-ago="${x.at || 0}">${ago(x.at, now)}</small></div>
-    <div class="ldp-rm"><div class="ldp-rh"><span><i style="background:${ldDot(x.driver || "")}"></i><b>${esc(x.driver || "")}</b>${x.helpers ? ` <span class="ldp-mut">+ ${esc(x.helpers)}</span>` : ""}</span>${pill(x.status)}</div>
+  const phs = (x.photos || []).map((u, i) => /^https:\/\/drive\.google\.com\//.test(u) ? `<a class="ldp-ph" href="${esc(u)}" target="_blank" rel="noopener" title="Photo ${i + 1}">📷</a>` : `<span class="ldp-ph ldp-mut" title="Photo still uploading">📷…</span>`).join("");
+  return `<div class="ldp-row${fresh ? " fresh" : ""}${x.resv ? " ldp-resv" : ""}"><div class="ldp-rt">${t}<small data-ago="${x.at || 0}">${ago(x.at, now)}</small></div>
+    <div class="ldp-rm"><div class="ldp-rh"><span><i style="background:${ldDot(x.driver || "")}"></i><b>${esc(x.driver || "")}</b>${x.helpers ? ` <span class="ldp-mut">+ ${esc(x.helpers)}</span>` : ""}</span></div>
       <div class="ldp-l">${stopTxt(x)}</div>${extra ? `<div class="ldp-ex">${extra}</div>` : ""}</div>
-    ${(x.photos || []).length ? `<span class="ldp-phs">${x.photos.map((u, i) => /^https:\/\/drive\.google\.com\//.test(u) ? `<a class="ldp-ph" href="${esc(u)}" target="_blank" rel="noopener" title="Photo ${i + 1}">📷</a>` : `<span class="ldp-ph ldp-mut" title="Photo still uploading">📷…</span>`).join("")}</span>` : ""}</div>`;
+    <div class="ldp-rs">${x.resv ? `<span class="ldp-pill rs">↻ Re-Service</span>` : ""}${pill(x.status)}${phs ? `<div class="ldp-phs">${phs}</div>` : ""}</div></div>`;
 }
 let ctTimer = 0;
 function openCrewTime(){
@@ -3774,7 +3782,8 @@ const fmtHMS = ms => { const t = Math.max(0, Math.floor(ms / 1000)); return [Mat
 const PG = {armed: 0};
 { const d = $("#dlg");
   // on a page, long lists don't get their own little scroll box: the whole page scrolls under ☰ and the title
-  const unbox = () => { if (!d.classList.contains("page")) return; $("#dlgBody").querySelectorAll('[style*="max-height"]').forEach(el => { const m = /max-height:\s*(\d+)vh/.exec(el.getAttribute("style") || ""); if (m && +m[1] >= 40) el.style.maxHeight = "none"; }); };
+  const unbox = () => { if (!d.classList.contains("page")) return;
+    $("#dlgBody").querySelectorAll("button").forEach(b => { if (b.id === "tcaX" || /^(✕\s*)?(close|cerrar)$/i.test(b.textContent.trim())) b.style.display = "none"; }); $("#dlgBody").querySelectorAll('[style*="max-height"]').forEach(el => { const m = /max-height:\s*(\d+)vh/.exec(el.getAttribute("style") || ""); if (m && +m[1] >= 40) el.style.maxHeight = "none"; }); };
   new MutationObserver(unbox).observe($("#dlgBody"), {childList: true, subtree: true});
   new MutationObserver(() => { if (d.open){ if (Date.now() - PG.armed < 2500){ d.classList.add("page"); unbox(); } } else d.classList.remove("page"); }).observe(d, {attributes: true, attributeFilter: ["open"]});
   let toMenu = false;
