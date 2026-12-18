@@ -1186,7 +1186,7 @@ function wireShift(){
     if (!sh){
       b.disabled = true; b.textContent = "Starting…";
       const g = await gpsNow();
-      const ns = {t: Date.now(), lat: g ? +g.lat.toFixed(6) : "", lng: g ? +g.lng.toFixed(6) : ""};
+      const ns = {t: Date.now(), lat: g ? +g.lat.toFixed(6) : "", lng: g ? +g.lng.toFixed(6) : "", sec: window.__SECTION || "snow"};
       lsSet(SHIFT, ns); shiftAwake(); try { tmPush(); } catch(e){}
       logEvent("shiftstart", null, null, "", "", {shift: ns, t: ns.t, pos: g || undefined, noGps: !g});
       toast("▶ Shift started" + (g ? "" : " (no GPS fix, location not recorded)"), 3000); return redraw();
@@ -1198,7 +1198,7 @@ function wireShift(){
     const d = $("#dlg"); if (!d.open) d.showModal(); $("#seNo").onclick = () => d.close();
     $("#seYes").onclick = async () => { $("#seYes").disabled = true; $("#seYes").textContent = "Ending…";
       await logEvent("shiftend", null, null, "", "", {shift: sh});
-      try { const br = brkGet(sh); timecardAdd(sh.t, Date.now(), brkMs(sh)); if (br.cur || br.tot) localStorage.removeItem(BRK); } catch(e){}
+      try { const br = brkGet(sh); timecardAdd(sh.t, Date.now(), brkMs(sh), sh.sec); if (br.cur || br.tot) localStorage.removeItem(BRK); } catch(e){}
       setTimeout(() => { try { tmPush(); } catch(e){} }, 50);
       localStorage.removeItem(SHIFT); shiftAwake(); d.close(); toast("■ Shift ended", 3000); redraw(); };
   };
@@ -2880,7 +2880,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-18 h";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-18 i";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3543,16 +3543,16 @@ function clkShift(){ try { return isAdminNow() ? (lsGet(ASHIFT) || null) : shift
 const canClock = () => isAdminNow() || !!$("#shiftBtn");
 function adminClockToggle(){
   const sh = lsGet(ASHIFT), d = $("#dlg");
-  if (!sh){ lsSet(ASHIFT, {t: Date.now()}); toast("▶ Clocked in", 2500); tmPush(); return openClock(); }
+  if (!sh){ lsSet(ASHIFT, {t: Date.now(), sec: window.__SECTION || "snow"}); toast("▶ Clocked in", 2500); tmPush(); return openClock(); }
   $("#dlgBody").innerHTML = `<h3>■ Clock out?</h3><p>Clocked in at <b>${fmtClockT(sh.t)}</b>, worked <b>${hm(workedMs(sh))}</b>.</p>
     <footer><button class="btn" id="acNo">Keep working</button><button class="btn danger" id="acYes">Clock out</button></footer>`;
   if (!d.open) d.showModal();
   $("#acNo").onclick = () => openClock();
-  $("#acYes").onclick = () => { try { timecardAdd(sh.t, Date.now(), brkMs(sh)); } catch(e){} localStorage.removeItem(ASHIFT); localStorage.removeItem(BRK);
+  $("#acYes").onclick = () => { try { timecardAdd(sh.t, Date.now(), brkMs(sh), sh.sec); } catch(e){} localStorage.removeItem(ASHIFT); localStorage.removeItem(BRK);
     toast("■ Clocked out", 2500); setTimeout(tmPush, 50); openClock(); };
 }
 function timecardList(){ const a = lsGet(TIMECARD) || []; return Array.isArray(a) ? a.filter(x => x && x.s > Date.now() - 60 * 864e5) : []; }
-function timecardAdd(s, e, b){ const a = timecardList(); a.push({s: s, e: e, b: b || 0}); lsSet(TIMECARD, a.slice(-200)); }
+function timecardAdd(s, e, b, sec){ const a = timecardList(); a.push(sec ? {s: s, e: e, b: b || 0, sec: sec} : {s: s, e: e, b: b || 0}); lsSet(TIMECARD, a.slice(-200)); }
 const payWeekStart = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() - 4 + 7) % 7)); return +d; };   // pay week runs Thursday → Wednesday
 const hm = ms => { const m = Math.max(0, Math.round(ms / 60000)); return Math.floor(m / 60) + ":" + String(m % 60).padStart(2, "0"); };
 let tcWeek = 0;
@@ -3591,7 +3591,8 @@ function tmPush(){
     const u = window.firebase && window.firebase.auth().currentUser; if (!u) return;
     const sh = clkShift(), b = brkGet(sh), cut = Date.now() - 35 * 864e5;
     const d = {n: String(adm ? (adminWho() || "Admin") + " (Admin)" : (knownDriver() || ACCESS.name || "Crew")).slice(0, 80), s: sh ? sh.t : 0, bt: Math.round(b.tot || 0), bc: b.cur || 0,
-      tc: timecardList().filter(x => x.s > cut).slice(-60).map(x => ({s: x.s, e: x.e, b: Math.round(x.b || 0)})), t: Date.now(), v: APP_VER};
+      tc: timecardList().filter(x => x.s > cut).slice(-60).map(x => x.sec ? {s: x.s, e: x.e, b: Math.round(x.b || 0), sec: x.sec} : {s: x.s, e: x.e, b: Math.round(x.b || 0)}), t: Date.now(), v: APP_VER,
+      sc: sh ? String(sh.sec || "") : "", g: adm ? "admin" : String((ACCESS && ACCESS.kind) || (typeof IS_HELPER !== "undefined" && IS_HELPER ? "helper" : "driver"))};
     FB.db.collection("tm").doc(u.uid).set(d).catch(e => console.warn("[firebase tm]", e && e.code));
     TM.beat = Date.now();
   } catch(e){}
@@ -3603,10 +3604,13 @@ function tmListen(){ if (TM.unsub || !FB.db) return;
 // one line per person (newest phone wins when someone has used two)
 function tmPeople(){ const by = {}; Object.entries(TM.docs).forEach(([id, x]) => { const k = String(x.n || "").trim().toLowerCase(); if (!by[k] || (x.t || 0) > (by[k].x.t || 0)) by[k] = {id, x}; }); return Object.values(by); }
 // every shift (finished + running) of one person, with worked time (breaks taken off)
-function tmShifts(x, now){ const out = (x.tc || []).map(e => ({s: e.s, e: e.e, b: e.b || 0})); if (x.s) out.push({s: x.s, e: null, b: (x.bt || 0) + (x.bc ? now - x.bc : 0), brk: !!x.bc});
+function tmShifts(x, now){ const out = (x.tc || []).map(e => ({s: e.s, e: e.e, b: e.b || 0, sec: e.sec || ""})); if (x.s) out.push({s: x.s, e: null, b: (x.bt || 0) + (x.bc ? now - x.bc : 0), brk: !!x.bc, sec: x.sc || ""});
   out.forEach(e => e.w = Math.max(0, (e.e || now) - e.s - e.b)); return out; }
 // ---------- Admin Time Cards: Summary (everyone, per pay week) + Entries ----------
-let TCA = {tab: "sum", wk: 0, timer: 0};
+let TCA = {tab: "sum", wk: 0, timer: 0, f: {emp: "", grp: "", pos: "", act: "active", sec: "", type: ""}, panel: false};
+const TC_SEC = {snow: "❄️ Snow", disposal: "🚛 Disposal", commercial: "🗑️ Commercial", services: "🧰 Services", "": "❔ Unknown"};
+const tcPos = x => { const g = x.g || (/\(admin\)\s*$/i.test(x.n || "") ? "admin" : ""); return g === "admin" ? "Admin" : g === "helper" ? "Helper" : g === "guest" ? "Other" : g === "driver" ? "Driver" : "Crew"; };
+const tcGrp = x => tcPos(x) === "Admin" ? "Office" : "Field crew";
 function openTimeCards(tab, wk){
   if (tab) TCA.tab = tab; if (wk !== undefined) TCA.wk = wk;
   const d = $("#dlg"); d.classList.add("wide");
@@ -3614,11 +3618,16 @@ function openTimeCards(tab, wk){
   const draw = () => {
     const now = Date.now(), ws = payWeekStart(now) + TCA.wk * 7 * 864e5, we = ws + 7 * 864e5;
     const fd = t => new Date(t).toLocaleDateString([], {weekday: "short", month: "short", day: "numeric"});
-    const people = tmPeople().map(({id, x}) => { const sh = tmShifts(x, now).filter(e => e.s >= ws && e.s < we);
+    const F = TCA.f;
+    const people = tmPeople().filter(({x}) => (!F.emp || String(x.n) === F.emp) && (!F.grp || tcGrp(x) === F.grp) && (!F.pos || tcPos(x) === F.pos)
+        && (F.act === "all" || ((x.s || (x.t || 0) > now - 30 * 864e5) ? F.act !== "inactive" : F.act === "inactive")))
+      .map(({id, x}) => { const sh = tmShifts(x, now).filter(e => e.s >= ws && e.s < we && (!F.sec || (F.sec === "none" ? !e.sec : e.sec === F.sec))
+          && (TCA.tab !== "ent" || !F.type || (F.type === "open" ? !e.e : F.type === "done" ? !!e.e : F.type === "brk" ? e.b >= 60000 || e.brk : true)));
+      const bySec = {}; sh.forEach(e => { bySec[e.sec || ""] = (bySec[e.sec || ""] || 0) + e.w; });
       const days = [0,0,0,0,0,0,0]; sh.forEach(e => { days[Math.min(6, Math.floor((e.s - ws) / 864e5))] += e.w; });
       const tot = sh.reduce((t, e) => t + e.w, 0), brk = sh.reduce((t, e) => t + e.b, 0), ot = Math.max(0, tot - 44 * 3600e3);
-      return {id, x, sh, days, tot, brk, ot, reg: tot - ot, live: !!x.s && x.s < we && x.s >= ws, onBrk: !!x.bc};
-    }).sort((a, b) => String(a.x.n).localeCompare(String(b.x.n)));
+      return {id, x, sh, days, tot, brk, ot, reg: tot - ot, bySec, live: !!x.s && x.s < we && x.s >= ws, onBrk: !!x.bc};
+    }).filter(p => !F.sec || p.tot > 0 || p.live && (F.sec === "none" ? !p.x.sc : p.x.sc === F.sec)).sort((a, b) => String(a.x.n).localeCompare(String(b.x.n)));
     const days = [0,0,0,0,0,0,0]; people.forEach(p => p.days.forEach((v, i) => days[i] += v));
     const total = days.reduce((a, b) => a + b, 0);
     const dn = ["Thu","Fri","Sat","Sun","Mon","Tue","Wed"];
@@ -3627,18 +3636,22 @@ function openTimeCards(tab, wk){
     let path = `M${pts[0][0]},${pts[0][1]}`; for (let i = 1; i < 7; i++){ const [x0, y0] = pts[i-1], [x1, y1] = pts[i], cx = (x0 + x1) / 2; path += ` C${cx},${y0} ${cx},${y1} ${x1},${y1}`; }
     const chart = `<svg viewBox="0 0 ${W} ${H + 22}" preserveAspectRatio="none" class="tca-chart"><line x1="20" y1="${H - 8}" x2="${W - 20}" y2="${H - 8}" stroke="#ffffff80"/><path d="${path}" fill="none" stroke="#fff" stroke-width="2.5"/>
       ${pts.map((p, i) => `<text x="${p[0]}" y="${H + 16}" text-anchor="middle">${dn[i]}</text>`).join("")}</svg>`;
-    const head = `<div class="tca-top"><button class="tca-nav" id="tcaPrev" aria-label="Previous week">‹</button><button class="tca-nav" id="tcaNext" aria-label="Next week" ${TCA.wk >= 0 ? "disabled" : ""}>›</button>
+    const nF = ["emp", "grp", "pos", "sec", "type"].filter(k => F[k]).length + (F.act !== "active" ? 1 : 0);
+    const secTot = {}; people.forEach(p => Object.entries(p.bySec).forEach(([k, v]) => secTot[k] = (secTot[k] || 0) + v));
+    const secLine = o => Object.entries(o).filter(([, v]) => v >= 60000).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${TC_SEC[k] || k} ${hm(v)}`).join(" · ");
+    const head = `<div class="tca-top"><button type="button" class="tca-filt${nF ? " on" : ""}" id="tcaFilt">⚙ Filter${nF ? ` <b>${nF}</b>` : ""}</button><button class="tca-nav" id="tcaPrev" aria-label="Previous week">‹</button><button class="tca-nav" id="tcaNext" aria-label="Next week" ${TCA.wk >= 0 ? "disabled" : ""}>›</button>
       <b class="tca-wk">${esc(fd(ws))} – ${esc(fd(we - 864e5))}</b><span class="tca-tabs"><button data-tab="sum" class="${TCA.tab === "sum" ? "on" : ""}">Summary</button><button data-tab="ent" class="${TCA.tab === "ent" ? "on" : ""}">Entries</button></span>
       <button class="tca-x" id="tcaX" aria-label="Close">✕</button></div>`;
     let body;
     if (TCA.tab === "sum"){
-      body = `<div class="tca-band"><div><small>TOTAL HRS</small><div class="tca-big">${hm(total)}</div><small>${people.filter(p => p.tot > 0).length} people · pay week Thu–Wed</small></div>${chart}</div>
-      <div class="tca-tw"><table class="tca-t"><thead><tr><th>Employee</th><th>Status</th>${dn.map(x => `<th class="n">${x}</th>`).join("")}<th class="n">Breaks</th><th class="n">Reg</th><th class="n">OT</th><th class="n">Total</th></tr></thead><tbody>
+      body = `<div class="tca-band"><div><small>TOTAL HRS</small><div class="tca-big">${hm(total)}</div><small>${people.filter(p => p.tot > 0).length} people · pay week Thu–Wed${F.sec ? " · " + esc(TC_SEC[F.sec === "none" ? "" : F.sec]) + " only" : ""}</small>${secLine(secTot) ? `<div class="tca-secs">${esc(secLine(secTot))}</div>` : ""}</div>${chart}</div>
+      <div class="tca-tw"><table class="tca-t"><thead><tr><th>Employee</th><th>Status</th><th>Sections</th>${dn.map(x => `<th class="n">${x}</th>`).join("")}<th class="n">Breaks</th><th class="n">Reg</th><th class="n">OT</th><th class="n">Total</th></tr></thead><tbody>
       ${people.map(p => `<tr data-tm="${esc(p.id)}"><td><b>${esc(p.x.n || "Crew")}</b></td>
         <td>${p.live ? (p.onBrk ? `<span class="pill br">☕ Break</span>` : `<span class="pill on">On shift</span>`) : `<span class="pill off">Off</span>`}</td>
+        <td class="tca-sec">${esc(secLine(p.bySec)) || "---"}</td>
         ${p.days.map(v => `<td class="n">${v ? hm(v) : "---"}</td>`).join("")}<td class="n">${p.brk >= 60000 ? hm(p.brk) : "---"}</td>
         <td class="n">${hm(p.reg)}</td><td class="n">${p.ot >= 60000 ? hm(p.ot) : "---"}</td><td class="n"><b>${hm(p.tot)}</b></td></tr>`).join("") ||
-        `<tr><td colspan="13" style="color:#6b7385;padding:16px">${FB.on ? "No time yet. People show up once they open the updated app." : "Connecting to live data…"}</td></tr>`}</tbody></table></div>
+        `<tr><td colspan="14" style="color:#6b7385;padding:16px">${FB.on ? "No time yet. People show up once they open the updated app." : "Connecting to live data…"}</td></tr>`}</tbody></table></div>
       <p class="tca-note">OT = hours over 44 in the pay week (Ontario standard). Breaks are not counted. Tap a person for their time card.</p>`;
     } else {
       const all = []; people.forEach(p => p.sh.forEach(e => all.push({p, e}))); all.sort((a, b) => b.e.s - a.e.s);
@@ -3646,20 +3659,47 @@ function openTimeCards(tab, wk){
       const dayTot = {}; all.forEach(({e}) => { const k = new Date(e.s).toDateString(); dayTot[k] = (dayTot[k] || 0) + e.w; });
       all.forEach(({p, e}) => { const k = new Date(e.s).toDateString();
         if (k !== day){ day = k; rows += `<div class="tca-day"><span>${esc(fd(e.s))}</span><span>${hm(dayTot[k])}</span></div>`; }
-        rows += `<button type="button" class="tca-ent" data-tm="${esc(p.id)}"><div><b>${esc(p.x.n || "Crew")}</b><small>${fmtClockT(e.s)} – ${e.e ? fmtClockT(e.e) : "?"}${e.b >= 60000 || e.brk ? " · ☕ " + hm(e.b) + (e.brk ? " (on break now)" : "") : ""}</small></div>
+        rows += `<button type="button" class="tca-ent" data-tm="${esc(p.id)}"><div><b>${esc(p.x.n || "Crew")}</b><small>${fmtClockT(e.s)} – ${e.e ? fmtClockT(e.e) : "?"} · ${esc(TC_SEC[e.sec || ""])}${e.b >= 60000 || e.brk ? " · ☕ " + hm(e.b) + (e.brk ? " (on break now)" : "") : ""}</small></div>
           <span class="${e.e ? "tca-h" : "pill " + (e.brk ? "br" : "on")}">${e.e ? hm(e.w) : fmtHMS(e.w)}</span></button>`; });
       body = `<div class="tca-ents">${rows || `<p style="color:#6b7385">${FB.on ? "No entries this week." : "Connecting to live data…"}</p>`}</div>`;
     }
-    $("#dlgBody").innerHTML = head + body;
+    // ⚙ Filter panel (top right): Settings (pay period, view) and Filter (employee, group, position, active, section, type)
+    const weeks = []; for (let i = 0; i >= -12; i--){ const a = payWeekStart(now) + i * 7 * 864e5; weeks.push(`<option value="${i}" ${i === TCA.wk ? "selected" : ""}>${i === 0 ? "This pay period" : i === -1 ? "Last pay period" : esc(fd(a))} (${esc(fd(a))} – ${esc(fd(a + 6 * 864e5))})</option>`); }
+    const allP = tmPeople().map(({x}) => x), opt = (v, l, cur) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(l)}</option>`;
+    const sel = (id, ph, opts, cur) => `<select id="${id}" class="tcf-sel${cur ? " set" : ""}">${opt("", ph, cur)}${opts}</select>`;
+    const panel = !TCA.panel ? "" : `<div class="tcf-scrim" id="tcfScrim"></div><aside class="tcf-panel">
+      <div class="tcf-h">SETTINGS</div>
+      <select id="tcfWk" class="tcf-sel set">${weeks.join("")}</select>
+      <select id="tcfTab" class="tcf-sel set">${opt("sum", "Summary", TCA.tab)}${opt("ent", "Entries", TCA.tab)}</select>
+      <hr><div class="tcf-h">FILTER</div>
+      ${sel("tcfEmp", "Employee", [...new Set(allP.map(x => String(x.n || "")))].filter(Boolean).sort().map(n => opt(n, n, F.emp)).join(""), F.emp)}
+      ${sel("tcfGrp", "Employee Group", ["Field crew", "Office"].map(g => opt(g, g, F.grp)).join(""), F.grp)}
+      ${sel("tcfPos", "Position", ["Driver", "Helper", "Admin", "Other", "Crew"].map(g => opt(g, g, F.pos)).join(""), F.pos)}
+      <select id="tcfAct" class="tcf-sel set">${opt("active", "Active", F.act)}${opt("inactive", "Inactive", F.act)}${opt("all", "Active & inactive", F.act)}</select>
+      ${sel("tcfSec", "Section", ["snow", "disposal", "commercial", "services"].map(k => opt(k, TC_SEC[k], F.sec)).join("") + opt("none", TC_SEC[""], F.sec), F.sec)}
+      ${TCA.tab === "ent" ? sel("tcfType", "Type", opt("done", "Finished shifts", F.type) + opt("open", "On shift now", F.type) + opt("brk", "With breaks", F.type), F.type) : ""}
+      <button type="button" class="btn primary tcf-go" id="tcfGo">Apply</button><button type="button" class="tcf-clear" id="tcfClr">Clear filters</button>
+      <p class="tcf-note">Active = clocked in or opened the app in the last 30 days. Section = where they were when they clocked in (shifts before Dec 18 show as Unknown).</p></aside>`;
+    $("#dlgBody").innerHTML = head + body + panel;
+    $("#tcaFilt").onclick = () => { TCA.panel = !TCA.panel; draw(); };
+    if (TCA.panel){
+      $("#tcfScrim").onclick = () => { TCA.panel = false; draw(); };
+      $("#tcfTab").onchange = () => { TCA.tab = $("#tcfTab").value; draw(); };   // Type only applies to Entries
+      $("#tcfGo").onclick = () => { const v = id => ($("#" + id) || {}).value || "";
+        TCA.wk = +v("tcfWk") || 0; TCA.tab = v("tcfTab") || "sum";
+        TCA.f = {emp: v("tcfEmp"), grp: v("tcfGrp"), pos: v("tcfPos"), act: v("tcfAct") || "active", sec: v("tcfSec"), type: v("tcfType")}; TCA.panel = false; draw(); };
+      $("#tcfClr").onclick = () => { TCA.f = {emp: "", grp: "", pos: "", act: "active", sec: "", type: ""}; TCA.panel = false; draw(); };
+      $("#dlgBody").querySelectorAll(".tcf-sel").forEach(x => x.addEventListener("change", () => x.classList.toggle("set", !!x.value)));
+    }
     $("#tcaX").onclick = () => d.close();
     $("#tcaPrev").onclick = () => openTimeCards(null, TCA.wk - 1); $("#tcaNext").onclick = () => { if (TCA.wk < 0) openTimeCards(null, TCA.wk + 1); };
     $("#dlgBody").querySelectorAll("[data-tab]").forEach(b => b.onclick = () => openTimeCards(b.dataset.tab));
     $("#dlgBody").querySelectorAll("[data-tm]").forEach(b => b.onclick = () => { clearInterval(TCA.timer); d.classList.remove("wide"); tcBackTo = "cards"; openTimecard(undefined, b.dataset.tm); });
   };
   if (!FB.db) fbStart();
-  tmListen(); TM.onChange = () => { if (d.open && $("#tcaX")) draw(); };
+  tmListen(); TM.onChange = () => { if (d.open && $("#tcaX") && !TCA.panel) draw(); };
   clearInterval(TCA.timer); draw(); if (!d.open) d.showModal();
-  TCA.timer = setInterval(() => { if (!d.open || !$("#tcaX")){ clearInterval(TCA.timer); return; } tmListen(); draw(); }, 1000);
+  TCA.timer = setInterval(() => { if (!d.open || !$("#tcaX")){ clearInterval(TCA.timer); return; } tmListen(); if (!TCA.panel) draw(); }, 1000);
 }
 let tcBackTo = "live";
 // ---------- ⚡ Live dashboard (admins): today's log straight from Firebase, updates the moment work is sent ----------
