@@ -2875,7 +2875,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-18 a";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-18 b";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3034,7 +3034,7 @@ async function npInit(){
     try { await P.createChannel({id: "alerts", name: "Office alerts", description: "Run and order changes from the office", importance: 5, visibility: 1, vibration: true}); } catch(e){}
     try {
       P.addListener("registration", t => { NPUSH.token = t && t.value; npSend(false); });
-      P.addListener("registrationError", e => console.warn("[push]", e && e.error));
+      P.addListener("registrationError", e => { console.warn("[push]", e && e.error); NPUSH.err = "Firebase: " + String((e && e.error) || "registration failed").slice(0, 120); });
       P.addListener("pushNotificationReceived", n => pushBig(npMsg(n)));                     // app open: full-screen message
       P.addListener("pushNotificationActionPerformed", a => pushBig(npMsg(a && a.notification)));   // tapped from the phone's notifications
     } catch(e){}
@@ -3046,17 +3046,19 @@ async function npSend(test){
   if (!NPUSH.token) return null;
   let j = null; try { j = await apiCall({action: "fcm.reg", token: NPUSH.token, pin: ACCESS && ACCESS.pin || undefined, key: CREW_PW || undefined,
     admin: isAdminNow() && !(ACCESS && ACCESS.role === "crew") ? window.__ADMIN_PW || undefined : undefined, lang: lsGet("routemaps:lang") === "es" ? "es" : "en", test: test ? 1 : 0}, 20000); } catch(e){}
-  if (j && j.ok) lsSet("routemaps:pushOn", Date.now());
+  if (j && j.ok){ lsSet("routemaps:pushOn", Date.now()); NPUSH.err = ""; } else NPUSH.err = "server: " + ((j && j.error) || "no answer");
   return j;
 }
 async function npTurnOn(){
-  const P = await npInit(); if (!P) return false;
-  const st = await P.requestPermissions().catch(() => ({receive: "denied"}));
+  NPUSH.err = "";
+  const P = await npInit(); if (!P){ NPUSH.err = "app: notifications part missing"; return false; }
+  const st = await P.requestPermissions().catch(e => { NPUSH.err = "permission: " + String((e && e.message) || e).slice(0, 100); return {receive: "denied"}; });
   NPUSH.perm = st.receive === "granted" ? "granted" : "denied";
   if (NPUSH.perm !== "granted") return false;
-  try { await P.register(); } catch(e){ return false; }
-  for (let i = 0; i < 30 && !NPUSH.token; i++) await new Promise(r => setTimeout(r, 300));
-  const j = NPUSH.token && await npSend(false); return !!(j && j.ok);
+  try { await P.register(); } catch(e){ NPUSH.err = "register: " + String((e && e.message) || e).slice(0, 120); return false; }
+  for (let i = 0; i < 80 && !NPUSH.token && !NPUSH.err; i++) await new Promise(r => setTimeout(r, 250));   // first sign-up with Google can take a while
+  if (!NPUSH.token){ if (!NPUSH.err) NPUSH.err = "no reply from Google (20 s)"; return false; }
+  const j = await npSend(false); return !!(j && j.ok);
 }
 const pushPerm = () => NATIVE ? NPUSH.perm : (window.Notification ? Notification.permission : "denied");
 const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -3161,7 +3163,7 @@ function openNotify(auto){
     let ok = false; try { ok = await pushTurnOn(); } catch(e){}
     if (!d.open) return;
     if (ok){ lsSet("routemaps:pushAsked", Date.now()); toast("🔔 Notifications are on", 3000); openNotify(); }
-    else { $("#nfOn").disabled = false; msg(pushPerm() === "denied" ? "Notifications were blocked. Turn them on in the phone's settings." : "Couldn't turn them on. Check your signal and try again."); }
+    else { $("#nfOn").disabled = false; msg(pushPerm() === "denied" ? "Notifications were blocked. Turn them on in the phone's settings." : "Couldn't turn them on. Check your signal and try again." + (NATIVE && NPUSH.err ? " (" + NPUSH.err + ")" : "")); }
   };
   if ($("#nfTest")) $("#nfTest").onclick = async () => {
     $("#nfTest").disabled = true; msg("Sending…");
