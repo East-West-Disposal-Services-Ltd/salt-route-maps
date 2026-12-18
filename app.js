@@ -2903,7 +2903,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-18 n";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-18 p";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3956,8 +3956,7 @@ function ldMapDraw(live, all, pill, stopTxt, tm){
   if ($("#ldShowWork") && $("#ldShowWork").checked) all.forEach(x => { const la = parseFloat(x.gpslat), ln = parseFloat(x.gpslng); if (!isFinite(la) || !isFinite(ln) || (!la && !ln)) return;
     const th = ldThumb(x.photo);
     L.circleMarker([la, ln], {radius: 7, color: "#fff", weight: 2, fillColor: LD_COL[x.status] || "#80868b", fillOpacity: .95}).addTo(LDG.work)
-      .bindPopup(`<div style="min-width:200px">${pill(x.status)} <b>${esc(x.driver || "")}</b><br>${tm(x.at)} · ${stopTxt(x)}${x.notdone ? "<br>⚠️ " + esc(x.notdone) : ""}${x.comments ? "<br>💬 " + esc(x.comments) : ""}
-        ${x.photo ? `<br><a href="${esc(x.photo)}" target="_blank" rel="noopener">${th ? `<img src="${th}" style="width:200px;border-radius:8px;margin-top:6px" referrerpolicy="no-referrer">` : "📷 Photo"}</a>` : ""}</div>`);
+      .bindPopup(ldPop(x, pill), {maxWidth: 340, minWidth: 260, maxHeight: Math.max(220, Math.min(460, LDG.map.getSize().y - 70)), autoPanPadding: [16, 16], className: "ldp-popw"});
     pts.push([la, ln]); });
   if ($("#ldShowCrew") && $("#ldShowCrew").checked) live.forEach(p => { const ini = String(p.name || "?").split(/\s+/).map(w => w[0]).join("").slice(0, 2).toUpperCase();
     L.marker([p.lat, p.lng], {zIndexOffset: 1000, icon: L.divIcon({className: "", iconSize: [36, 36], iconAnchor: [18, 18],
@@ -3968,6 +3967,32 @@ function ldMapDraw(live, all, pill, stopTxt, tm){
   if (!LDG.fitted && pts.length){ LDG.fitted = true; LDG.map.fitBounds(pts, {padding: [40, 40], maxZoom: 15}); }
 }
 // A photo sent on its own goes with that visit's report (same driver, same property, within 90 min), like the full dashboard
+// 🗺️ Live Dashboard map: everything about a serviced property in one tidy card
+function ldPop(x, pill){
+  const short = r => String(r || "").replace(/^SALT /, "").replace(/ 20\d\d-\d\d$/, "");
+  const hhmm = t => t ? new Date(t).toLocaleTimeString([], {hour: "numeric", minute: "2-digit"}) : "";
+  const row = (ic, lab, v, raw) => v ? `<div class="ldpop-r"><span class="ldpop-i">${ic}</span><div><small>${lab}</small><div>${raw ? v : esc(String(v))}</div></div></div>` : "";
+  const nm = x.property || x.address || "(no stop)", addr = x.property && x.address && x.address !== x.property ? x.address : "";
+  const phs = (x.photos || []).filter(Boolean), th = u => ldThumb(u);
+  return `<div class="ldpop">
+    <div class="ldpop-h">${pill(x.status)}<span class="ldpop-t">${esc(hhmm(x.at))}</span></div>
+    <div class="ldpop-n">${x.stop ? `<span class="ldpop-stop">#${esc(x.stop)}</span>` : ""}${esc(nm)}</div>
+    ${addr ? `<div class="ldpop-a">${esc(addr)}</div>` : ""}
+    ${x.run ? `<div class="ldpop-a">${esc(short(x.run))}</div>` : ""}
+    <div class="ldpop-b">
+      ${row("👷", "Done by", esc(x.driver || "") + (x.helpers ? ` <span style="color:#6b7385">+ ${esc(x.helpers)}</span>` : "") + (x.truck ? ` <span style="color:#6b7385">· 🚚 ${esc(x.truck)}</span>` : ""), true)}
+      ${x.teamDone ? row("↻", "Finished later", (x.teamDone === "Not Attempted" ? "Not attempted" : "Partly done") + " at first, finished" + (x.finBy ? " by " + x.finBy + (x.finAt ? " at " + hhmm(x.finAt) : "") : " on a later visit")) : ""}
+      ${x.firstBy ? row("👷", "Work first done by", x.firstBy + (x.firstAt ? " at " + hhmm(x.firstAt) : "")) : ""}
+      ${row("✅", "Work done", x.workdone)}
+      ${row("⚠️", "Not done", x.notdone)}
+      ${row('<span class="saltico"></span>', "Materials", x.materials)}
+      ${row("💬", "Comments", x.comments)}
+      ${x.resv ? row("↻", "Re-service", "Yes") : ""}
+    </div>
+    ${phs.length ? `<div class="ldpop-ph${phs.length === 1 ? " one" : ""}">${phs.map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener" title="Open photo ${i + 1}">${th(u) ? `<img src="${th(u)}" alt="Photo ${i + 1}" loading="lazy" referrerpolicy="no-referrer">` : `<span>📷 Photo ${i + 1}</span>`}</a>`).join("")}</div>
+      <small class="ldpop-tip">Tap a photo to open it full size</small>` : (x.photos || []).length ? `<small class="ldpop-tip">📷 Photo still uploading…</small>` : ""}
+  </div>`;
+}
 function ldFold(list){
   const isRep = x => /^(Completed|Partially Done|Not Attempted|Spot Check|In progress|Service started)$/.test(x.status);
   const pk = x => String(x.property || x.address || "").trim().toLowerCase();
