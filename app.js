@@ -2825,7 +2825,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-17 y";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-17 za";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3256,6 +3256,7 @@ async function openContacts(){
 let DASH_URL = ADMIN ? (lsGet("routemaps:dashurl") || null) : null;   // remembered on admin phones, so the passcode isn't needed again
 async function openDash(){
   if (!ADMIN) return;
+  { const dd = $("#dlg"); if (dd.open) dd.close(); }
   let pane = $("#dashPane");
   if (!pane){
     pane = document.createElement("div"); pane.id = "dashPane";
@@ -3809,7 +3810,8 @@ const PG = {armed: 0};
   new MutationObserver(bnMark).observe($("#dlgBody"), {childList: true}); d.addEventListener("close", () => setTimeout(bnMark, 0));
   const bnShow = () => { let on = false; try { on = canClock(); } catch(e){} document.body.classList.toggle("has-bn", on); };
   bnShow(); setInterval(bnShow, 2000); bnMark();
-  $("#dlgBurger").onclick = () => { toMenu = true; d.close(); };
+  $("#dlgBurger").onclick = () => { d.appendChild($("header")); window.__drawer && window.__drawer(true); };
+  d.addEventListener("close", () => { const h = $("header"), app = $("#app"); if (h.parentNode !== app) app.insertBefore(h, app.firstChild); });
   // a Close / ✕ / Cancel on a page goes back to the ☰ menu, not all the way home
   d.addEventListener("click", e => { if (!d.classList.contains("page")) return; const b = e.target.closest("button"); if (!b || b.closest("#dlgHome")) return;
     if (b.id === "tcaX" || /^(close|cerrar|✕|×|cancel|cancelar|back|volver)$/i.test(b.textContent.trim())) toMenu = true; }, true);
@@ -3871,12 +3873,16 @@ function openSettingsPage(){
   addEventListener("online", () => $("#drawerFoot").classList.remove("off")); addEventListener("offline", () => $("#drawerFoot").classList.add("off"));
   hb.onclick = e => { e.stopPropagation(); setOpen(!hdr.classList.contains("tools-open")); };
   $("#fileBtn").addEventListener("click", e => { e.stopImmediatePropagation(); e.preventDefault(); setOpen(false); openSettingsPage(); }, true);
-  tools.addEventListener("click", e => { const b = e.target.closest("button"); if (b && b.id !== "pxDash") PG.armed = Date.now(); }, true);   // whatever this opens shows as a page
+  let pgBefore = null;
+  tools.addEventListener("click", e => { const b = e.target.closest("button"); if (b && b.id !== "pxDash") PG.armed = Date.now(); pgBefore = $("#dlgBody").innerHTML; }, true);   // whatever this opens shows as a page
   tools.addEventListener("click", e => {
     const b = e.target.closest("button"); if (!b) return;
     if (b.id === "fileBtn" || b.id === "undoBtn" || b.id === "pxDash" || b.closest("label")) return;   // these keep the buttons open
     if (b.closest(".menu-pop") && /^(lay-|ui-)/.test(b.dataset.act || "")) return;                       // display ticks: stay open to tick more
     setTimeout(() => setOpen(false), 0);
+    // menu opened over a page: if this choice didn't put anything new on the page (it acts on the map), close the page so it shows
+    const dd = $("#dlg"); if (dd.open && hdr.parentNode === dd){ const before = pgBefore;
+      setTimeout(() => { if (dd.open && $("#dlgBody").innerHTML === before && !document.querySelector("#dashPane[style*='flex']")) dd.close(); }, 450); }
   });
   document.addEventListener("click", e => { if (hdr.classList.contains("tools-open") && !hdr.contains(e.target) && !e.target.closest("dialog")) setOpen(false); });
 }

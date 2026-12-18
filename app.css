@@ -75,8 +75,10 @@
   #hdrTools.dash-open #pxDash{background:#2a2e36!important}
   /* no top bar any more: ☰ floats on the map (top left), or on the page when the map is hidden */
   #app{grid-template-rows:0 1fr}
-  #app > header{display:block!important;height:0!important;min-height:0!important;padding:0!important;border:0!important;overflow:visible!important;background:none!important}
-  #app > header > #mapTitle,#app > header > .adminbadge,#app > header > .spacer,#app > header > #hdrCrew{display:none!important}
+  #app > main{grid-row:2}
+  #dlg > header{flex:none;order:-2}
+  #app > header,#dlg > header{display:block!important;height:0!important;min-height:0!important;padding:0!important;border:0!important;overflow:visible!important;background:none!important}
+  #app > header > #mapTitle,#app > header > .adminbadge,#app > header > .spacer,#app > header > #hdrCrew,#dlg > header > #mapTitle,#dlg > header > .adminbadge,#dlg > header > .spacer,#dlg > header > #hdrCrew{display:none!important}
   #mapBar{position:fixed;top:0;left:0;right:0;z-index:1200;display:flex;align-items:center;gap:8px;flex-wrap:nowrap;
     height:calc(64px + env(safe-area-inset-top));padding:env(safe-area-inset-top) 10px 0;background:var(--panel,#fff);border-bottom:1px solid var(--line)}
   body:not(.navmode) #app{padding-top:calc(64px + env(safe-area-inset-top))}
@@ -652,9 +654,10 @@
   .nav-btns #nvToll.on{background:#1a73e8;border-color:#1a73e8;color:#fff}
   .nav-btns .btn{min-height:44px;padding:8px 12px}
   .navmode header,.navmode aside{display:none!important}
+  body.navmode #app{grid-template-rows:0 1fr!important}   /* the (zero-height) header keeps its row, so the map gets the rest and ☰ still opens */
   .navmode main{grid-template-columns:1fr!important;grid-template-rows:1fr!important}
   .navmode #app{grid-template-rows:1fr!important}
-  .navmode .leaflet-control-zoom{margin-top:110px}
+  .navmode .leaflet-control-zoom{margin-top:calc(var(--nth, 90px) + 78px)}
   .navmode .leaflet-control-layers{margin-top:calc(var(--nth, 90px) + 90px)}
   .me{width:26px;height:26px;border-radius:50%;background:#1a73e844;display:grid;place-items:center}
   .me-dot{width:16px;height:16px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 6px #0006;position:relative;z-index:1}
