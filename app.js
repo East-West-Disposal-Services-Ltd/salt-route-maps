@@ -2825,7 +2825,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-17 zc";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-17 zd";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3348,6 +3348,53 @@ window.addEventListener("message", e => {
 });
 { const sw = $("#shiftWrap"); if (sw){ sw.innerHTML = shiftBtnHtml(); wireShift(); } }
 // ☰ (top left) opens / closes the header buttons; they tuck away again after one of them opens something
+// ---------- Profile pictures: tap your picture in ☰ to set it; it shows next to your name for everyone ----------
+// Stored in Firebase pf/{this phone's id} {n: name, img: small JPEG, t}; matched to people by name.
+const PF = window.__PF = {map: {}, unsub: null};
+const pfKey = n => String(n || "").split(" · ")[0].replace(/\s*\(admin\)\s*$/i, "").replace(/^admin:/i, "").trim().toLowerCase();
+const pfImg = n => { const r = PF.map[pfKey(n)]; return r ? r.img : ""; };
+const pfMine = () => { try { return localStorage.getItem("routemaps:myPhoto") || ""; } catch(e){ return ""; } };
+function pfMyName(){ try { return isAdminNow() ? (adminWho() || "Admin") : (knownDriver() || (ACCESS && ACCESS.name) || ""); } catch(e){ return ""; } }
+function pfListen(){ if (PF.unsub || !FB.db) return;
+  PF.unsub = FB.db.collection("pf").onSnapshot(sn => { const m = {}; sn.forEach(dc => { const x = dc.data() || {}, k = pfKey(x.n);
+      if (k && x.img && (!m[k] || (x.t || 0) > m[k].t)) m[k] = {img: x.img, t: x.t || 0}; }); PF.map = m; pfPaintAll(); },
+    e => { console.warn("[firebase pf]", e && e.code); PF.unsub = null; if (e && e.code === "permission-denied") PF.off = Date.now(); }); }
+// (until Firebase allows profile pictures, try again only every 10 minutes)
+setInterval(() => { if (FB.db && FB.on && (!PF.off || Date.now() - PF.off > 600e3)) pfListen(); }, 3000);
+function pfPaint(root){
+  if (!root || !Object.keys(PF.map).length) return;
+  root.querySelectorAll("b, strong").forEach(b => { if (b.dataset.pf || b.closest(".pf-skip")) return; const img = pfImg(b.textContent.trim()); if (!img) return;
+    b.dataset.pf = "1"; const prev = b.previousElementSibling; if (prev && prev.tagName === "I" && /background/.test(prev.getAttribute("style") || "")) prev.style.display = "none";
+    const im = (root.ownerDocument || document).createElement("img"); im.className = "pf-av"; im.src = img; im.alt = "";
+    im.style.cssText = "width:28px;height:28px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:8px;border:2px solid #fff;box-shadow:0 0 0 1px #0002;flex:none"; b.before(im); });
+}
+function pfPaintAll(){ pfPaint($("#dlgBody")); try { const f = $("#dashFrame"); if (f && f.contentDocument) pfPaint(f.contentDocument.body); } catch(e){} }
+{ let q = 0; const kick = () => { if (q) return; q = requestAnimationFrame(() => { q = 0; pfPaint($("#dlgBody")); }); };
+  new MutationObserver(kick).observe($("#dlgBody"), {childList: true, subtree: true}); }
+// the full dashboard inside the app: paint its names too
+document.addEventListener("load", e => { if (e.target && e.target.id === "dashFrame") try { const doc = e.target.contentDocument; if (!doc) return; pfPaint(doc.body);
+  let q = 0; new MutationObserver(() => { if (q) return; q = setTimeout(() => { q = 0; pfPaint(doc.body); }, 300); }).observe(doc.body, {childList: true, subtree: true}); } catch(_){} }, true);
+async function pfSet(file){
+  try {
+    const url = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(file); });
+    const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
+    const S2 = 160, c = document.createElement("canvas"); c.width = c.height = S2; const g = c.getContext("2d"), m = Math.min(img.width, img.height);
+    g.drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, S2, S2);
+    let out = c.toDataURL("image/jpeg", .82); if (out.length > 55000) out = c.toDataURL("image/jpeg", .6);
+    localStorage.setItem("routemaps:myPhoto", out);
+    const u = window.firebase && window.firebase.auth && window.firebase.auth().currentUser;
+    let shared = false;
+    if (FB.db && u) try { await FB.db.collection("pf").doc(u.uid).set({n: String(pfMyName()).slice(0, 80), img: out, t: Date.now()}); shared = true; } catch(_){}
+    toast(shared ? "📷 Profile picture saved" : "📷 Saved on this phone. Others will see it once it can be shared.", 3500);
+    const av = $("#dhAv"); if (av) av.innerHTML = `<img src="${out}" alt="">`;
+  } catch(e){ toast("Couldn't use that picture. Try another one.", 3500); }
+}
+{ const f = $("#pfFile"); f.onchange = () => { const x = f.files && f.files[0]; f.value = ""; if (x) pfSet(x); };
+  $("#dhAv").onclick = e => { e.stopPropagation(); f.click(); }; }
+// a picture picked while offline goes up once Firebase is connected
+setInterval(() => { const mine = pfMine(); if (!mine || !FB.db) return; const u = window.firebase && window.firebase.auth && window.firebase.auth().currentUser; if (!u) return;
+  const k = pfKey(pfMyName()); if (k && (!PF.map[k] || PF.map[k].img !== mine) && !PF.pushed){ PF.pushed = true;
+    FB.db.collection("pf").doc(u.uid).set({n: String(pfMyName()).slice(0, 80), img: mine, t: Date.now()}).catch(() => { setTimeout(() => { PF.pushed = false; }, 600e3); }); } }, 15000);
 let syncPx = () => {};
 { const bar = document.createElement("div"); bar.id = "mapBar"; document.body.appendChild(bar);
   ["#hdrBurger", "#viewSeg", "#hideBtn", "#refillBtn"].forEach(q => { const e = $(q); if (e) bar.appendChild(e); });
@@ -3839,7 +3886,8 @@ function openSettingsPage(){
 { const hb = $("#hdrBurger"), hdr = $("header"), tools = $("#hdrTools");
   const fill = () => {
     const adm = isAdminNow(), nm = adm ? (adminWho() || "Admin") : (knownDriver() || (lsGet("routemaps:driver") || {}).name || "Crew");
-    $("#dhName").textContent = nm; $("#dhAv").textContent = String(nm).trim().charAt(0).toUpperCase() || "👤";
+    $("#dhName").textContent = nm; { const av = $("#dhAv"), im = pfMine() || pfImg(nm);
+      if (im) av.innerHTML = `<img src="${im}" alt="">`; else av.textContent = String(nm).trim().charAt(0).toUpperCase() || "👤"; }
     $("#dhSub").textContent = (adm ? "Admin · " : "") + "East-West Disposal Services Limited";
     $("#drawerFoot").classList.toggle("off", !navigator.onLine);
   };
