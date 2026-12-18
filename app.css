@@ -122,7 +122,7 @@
   /* 🧰 East-West Services: no map or runs, just Service (submit work), Clock and Time Card */
   body.sec-services #app > main,body.sec-services #mapBar > :not(#hdrBurger):not(#svcTitle){display:none!important}
   #svcTitle{display:none} body.sec-services #svcTitle{display:flex!important;align-items:center;font:700 19px system-ui;color:#1f2430;box-shadow:none!important;background:none!important}
-  body.sec-services #hdrTools :is(#pxContacts,#pxTruck,#pxSalt,#pxDumps,#dashBtn,#pxLiveDash,#pinWrap,#lineWrap,#viewSeg,#hideBtn,#helpersBtn,#helperOut,#pxHelperOut),
+  body.sec-services #hdrTools :is(#pxContacts,#pxTruck,#pxSalt,#pxDumps,#pinWrap,#lineWrap,#viewSeg,#hideBtn,#helpersBtn,#helperOut,#pxHelperOut),
   body.sec-services #fileMenu .menu-pop :is([data-act^="lay-"],[data-act="ui-ptr"],[data-act="ui-rot"],[data-act="import"],[data-act^="exp-"],[data-act="print"],[data-act="publish"],[data-act="settings"],[data-act="truck"],[data-act="dumps"],[data-act="saltsites"]){display:none!important}
   body.sec-services #fileMenu .menu-pop div:has(+ [data-act^="lay-"]){display:none!important}
   #svcPane{display:none} body.sec-services #svcPane{display:block;grid-row:2;overflow:auto;background:#f4f6f9;padding:16px 16px calc(90px + env(safe-area-inset-bottom))}
