@@ -2880,7 +2880,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-18 i";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-18 j";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3667,7 +3667,7 @@ function openTimeCards(tab, wk){
     const weeks = []; for (let i = 0; i >= -12; i--){ const a = payWeekStart(now) + i * 7 * 864e5; weeks.push(`<option value="${i}" ${i === TCA.wk ? "selected" : ""}>${i === 0 ? "This pay period" : i === -1 ? "Last pay period" : esc(fd(a))} (${esc(fd(a))} – ${esc(fd(a + 6 * 864e5))})</option>`); }
     const allP = tmPeople().map(({x}) => x), opt = (v, l, cur) => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(l)}</option>`;
     const sel = (id, ph, opts, cur) => `<select id="${id}" class="tcf-sel${cur ? " set" : ""}">${opt("", ph, cur)}${opts}</select>`;
-    const panel = !TCA.panel ? "" : `<div class="tcf-scrim" id="tcfScrim"></div><aside class="tcf-panel">
+    const panel = !TCA.panel ? "" : `<div class="tcf-scrim" id="tcfScrim"></div><div class="tcf-panel" role="dialog" aria-label="Filter">
       <div class="tcf-h">SETTINGS</div>
       <select id="tcfWk" class="tcf-sel set">${weeks.join("")}</select>
       <select id="tcfTab" class="tcf-sel set">${opt("sum", "Summary", TCA.tab)}${opt("ent", "Entries", TCA.tab)}</select>
@@ -3679,7 +3679,7 @@ function openTimeCards(tab, wk){
       ${sel("tcfSec", "Section", ["snow", "disposal", "commercial", "services"].map(k => opt(k, TC_SEC[k], F.sec)).join("") + opt("none", TC_SEC[""], F.sec), F.sec)}
       ${TCA.tab === "ent" ? sel("tcfType", "Type", opt("done", "Finished shifts", F.type) + opt("open", "On shift now", F.type) + opt("brk", "With breaks", F.type), F.type) : ""}
       <button type="button" class="btn primary tcf-go" id="tcfGo">Apply</button><button type="button" class="tcf-clear" id="tcfClr">Clear filters</button>
-      <p class="tcf-note">Active = clocked in or opened the app in the last 30 days. Section = where they were when they clocked in (shifts before Dec 18 show as Unknown).</p></aside>`;
+      <p class="tcf-note">Active = clocked in or opened the app in the last 30 days. Section = where they were when they clocked in (shifts before Dec 18 show as Unknown).</p></div>`;
     $("#dlgBody").innerHTML = head + body + panel;
     $("#tcaFilt").onclick = () => { TCA.panel = !TCA.panel; draw(); };
     if (TCA.panel){
