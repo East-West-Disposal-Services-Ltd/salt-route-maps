@@ -117,6 +117,21 @@
   .bul-title{font-weight:800;margin-top:6px} .bul-msg{white-space:pre-wrap;margin-top:4px;font-size:15.5px;line-height:1.45;overflow-wrap:anywhere}
   .bul-write textarea{width:100%;box-sizing:border-box;min-height:84px;font:15px/1.4 system-ui;padding:10px 12px;border:1.5px solid #c4c9d4;border-radius:12px}
   .bul-n{display:inline-block;min-width:20px;padding:1px 6px;margin-left:6px;border-radius:999px;background:#d93025;color:#fff;font-size:12px;text-align:center;line-height:18px}
+  /* 🧰 East-West Services: no map or runs, just Service (submit work), Clock and Time Card */
+  body.sec-services #app > main,body.sec-services #mapBar > :not(#hdrBurger):not(#svcTitle){display:none!important}
+  #svcTitle{display:none} body.sec-services #svcTitle{display:flex!important;align-items:center;font:700 19px system-ui;color:#1f2430;box-shadow:none!important;background:none!important}
+  body.sec-services #hdrTools :is(#pxTruck,#pxSalt,#pxDumps,#dashBtn,#pxLiveDash,#pinWrap,#lineWrap,#viewSeg,#hideBtn,#helpersBtn,#helperOut,#pxHelperOut),
+  body.sec-services #fileMenu .menu-pop :is([data-act^="lay-"],[data-act="ui-ptr"],[data-act="ui-rot"],[data-act="import"],[data-act^="exp-"],[data-act="print"],[data-act="publish"],[data-act="settings"],[data-act="truck"],[data-act="dumps"],[data-act="saltsites"]){display:none!important}
+  body.sec-services #fileMenu .menu-pop div:has(+ [data-act^="lay-"]){display:none!important}
+  #svcPane{display:none} body.sec-services #svcPane{display:block;grid-row:2;overflow:auto;background:#f4f6f9;padding:16px 16px calc(90px + env(safe-area-inset-bottom))}
+  .svc-wrap{max-width:640px;margin:0 auto}
+  .svc-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:0 1px 3px rgba(0,0,0,.05)}
+  .svc-card h3{margin:0 0 10px;font-size:20px}
+  .svc-card label{display:block;font-weight:700;font-size:14px;color:#3c4352;margin:10px 0 4px}
+  .svc-card input,.svc-card textarea{width:100%;box-sizing:border-box;font:16px/1.4 system-ui;padding:11px 13px;border:1.5px solid #c4c9d4;border-radius:12px}
+  .svc-card textarea{min-height:120px}
+  .svc-go{width:100%;min-height:52px;margin-top:12px;font-size:17px;justify-content:center}
+  .svc-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:22px 2px 4px} .svc-h h4{margin:0;font-size:17px}
   .botNav{display:none;align-items:stretch;justify-content:space-around;background:#fff;border-top:1px solid var(--line)}
   #botNav{position:fixed;left:0;right:0;bottom:0;z-index:1150;height:calc(62px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom)}
   body.has-bn:not(.navmode) #botNav{display:flex}

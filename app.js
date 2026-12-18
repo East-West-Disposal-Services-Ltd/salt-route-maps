@@ -95,7 +95,7 @@ let S = (function load(){
   const fromHash = window.__HASH_MAP;
   if (fromHash) return normalize(fromHash);
   const emb = window.EMBEDDED_MAP ? normalize(window.EMBEDDED_MAP) : null;
-  if (emb && (!ADMIN || isDispLike())) return emb;   // viewers always see the published routes; disposal is always today's orders
+  if (emb && (!ADMIN || isDispLike() || window.__SECTION === "services")) return emb;   // viewers always see the published routes; disposal is always today's orders
   const lastId = lsGet("routemaps:last");
   const key = "routemaps:" + (emb ? emb.id : lastId);
   const local = lsGet(key);
@@ -116,7 +116,7 @@ let ui = {openList: null, selPlace: null, editPlace: null, results: null, pick: 
 let undoStack = [];
 
 function save(){
-  if (isDispLike()) return;   // disposal orders and commercial routes come from the office sheet; nothing to store
+  if (isDispLike() || window.__SECTION === "services") return;   // disposal orders and commercial routes come from the office sheet; nothing to store
   if (!ADMIN && window.EMBEDDED_MAP) return;   // drivers and viewers never store their own copy of the routes
   S.savedAt = Date.now(); S.savedBy = ADMIN ? "admin" : "";
   lsSet("routemaps:" + S.id, S); lsSet("routemaps:last", S.id);
@@ -855,6 +855,7 @@ function startSession(){
     logEvent("signin", null, null, "", "", {pos: g || undefined, noGps: !g}); };
   if (IS_HELPER) return signedIn();
   signedIn.skippable = true;
+  if (window.__SECTION === "services") return signedIn();   // East-West Services has no trucks / runs
   askDriver(signedIn);                 // every sign-in: truck # and helpers (can skip), and where they signed in
 }
 // A driver's helpers: they sign in on their own phone with their own PIN and see the same runs.
@@ -2879,7 +2880,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-18 d";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-18 e";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -5250,12 +5251,65 @@ window.addEventListener("hashchange", () => { if (/^#map=/.test(location.hash)) 
   if (S.lists.length === 1) fitList(S.lists[0]);
   if (navigator.geolocation){
     const st = await locState(), later = lsGet("routemaps:locLater") || 0;
-    if (st !== "granted" && Date.now() - later > 864e5) setTimeout(() => {
+    if (st !== "granted" && Date.now() - later > 864e5 && window.__SECTION !== "services") setTimeout(() => {
       if ($("#dlg").open) return;
       if (st === "denied"){ lsSet("routemaps:locLater", Date.now()); locHelp(); } else askLocation(false);
     }, 700);
   }
   initCrew(); if (ADMIN && logUrl() && Date.now() - (lsGet("routemaps:runsSheetAt") || 0) > 12 * 36e5) setTimeout(() => updateRunsSheet(true), 20000);   // keep the sheet's Runs tab fresh
+// 🧰 East-West Services → Service: a plain "submit work" page instead of the map (Firestore "svc").
+// Crew see what they've sent; admins see everyone's, newest first, grouped by day.
+const SVC = {docs: {}, un: [], off: 0};
+function svcStop(){ SVC.un.forEach(f => { try { f(); } catch(e){} }); SVC.un = []; }
+function svcListen(){ if (SVC.un.length || !FB.db) return;
+  const col = FB.db.collection("svc"), u = window.firebase.auth().currentUser; if (!u) return;
+  const take = sn => { sn.docChanges().forEach(c => { if (c.type === "removed") delete SVC.docs[c.doc.id]; else SVC.docs[c.doc.id] = Object.assign({id: c.doc.id}, c.doc.data()); }); svcDraw(); };
+  const err = e => { console.warn("[firebase svc]", e && e.code); svcStop(); if (e && e.code === "permission-denied"){ SVC.off = Date.now(); svcDraw(); } };
+  SVC.un.push(isAdminNow() ? col.where("t", ">=", Date.now() - 60 * 864e5).onSnapshot(take, err) : col.where("u", "==", u.uid).onSnapshot(take, err));
+}
+function svcDraw(){
+  const box = $("#svcList"); if (!box) return;
+  const adm = isAdminNow(), q = (($("#svcQ") || {}).value || "").trim().toLowerCase();
+  const L = Object.values(SVC.docs).filter(x => x && x.t > Date.now() - 60 * 864e5 && (!q || ((x.name || "") + " " + (x.desc || "") + " " + (x.by || "")).toLowerCase().includes(q))).sort((a, b) => b.t - a.t);
+  const fmtD = t => { const x = new Date(t), td = new Date(), y = new Date(); y.setDate(y.getDate() - 1);
+    return x.toDateString() === td.toDateString() ? "Today" : x.toDateString() === y.toDateString() ? "Yesterday" : x.toLocaleDateString("en-US", {weekday: "long", month: "short", day: "numeric"}); };
+  let day = "", h = "";
+  L.forEach(x => { const dd = fmtD(x.t); if (dd !== day){ day = dd; h += `<div class="bul-day">${esc(dd)}</div>`; }
+    h += `<div class="bul-card"><div class="bul-top"><b>${esc(adm ? (x.by || "Crew") : x.name || "")}</b><span class="bul-time">${esc(new Date(x.t).toLocaleTimeString("en-US", {hour: "numeric", minute: "2-digit"}))}</span></div>
+      ${adm ? `<div class="bul-title">${esc(x.name || "")}</div>` : ""}<div class="bul-msg">${esc(x.desc || "")}</div>
+      ${adm ? `<div style="text-align:right;margin-top:6px"><button type="button" class="btn" data-svcdel="${esc(x.id)}" style="font-size:13px;padding:4px 10px;color:var(--danger)">Delete</button></div>` : ""}</div>`; });
+  box.innerHTML = h || `<p style="color:#6b7385;text-align:center;margin:20px 0">${SVC.off ? "Work submissions aren't switched on yet. Ask the office." : !FB.on ? "Connecting…" : q ? "Nothing matches." : adm ? "No work submitted in the last 60 days." : "Work you submit shows here."}</p>`;
+  box.querySelectorAll("[data-svcdel]").forEach(b => b.onclick = async () => { if (!confirm("Delete this work entry? This can't be undone.")) return;
+    try { await FB.db.collection("svc").doc(b.dataset.svcdel).delete(); } catch(e){ toast("Couldn't delete. Check your signal.", 3500); } });
+}
+if (window.__SECTION === "services"){
+  { const t = document.createElement("div"); t.id = "svcTitle"; t.textContent = "🧰 East-West Services"; const bar = $("#mapBar"); if (bar) bar.appendChild(t); }
+  { const ph = $("#pxHome"); if (ph) ph.textContent = "🧰 Service"; }
+  const pane = document.createElement("section"); pane.id = "svcPane";
+  pane.innerHTML = `<div class="svc-wrap"><div class="svc-card"><h3>🧰 Submit work</h3>
+      <label for="svcName">Name</label><input id="svcName" maxlength="120" autocomplete="off" placeholder="What job? (e.g. Fence repair – 12 Elm St)">
+      <label for="svcDesc">Description</label><textarea id="svcDesc" maxlength="2000" placeholder="What did you do?"></textarea>
+      <button type="button" class="btn primary svc-go" id="svcGo" disabled>✓ Submit work</button><p id="svcMsg" style="min-height:18px;margin:8px 0 0;color:#6b7385;font-size:14px"></p></div>
+    <div class="svc-h"><h4 id="svcListH">${isAdminNow() ? "📋 Work submitted by the crew" : "📋 Your submitted work"}</h4></div>
+    ${isAdminNow() ? `<input id="svcQ" type="search" placeholder="🔍 Search name, job or description" style="width:100%;box-sizing:border-box;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;margin:4px 0 6px">` : ""}
+    <div id="svcList"></div></div>`;
+  $("#app").appendChild(pane);
+  const nm = $("#svcName"), ds = $("#svcDesc"), go = $("#svcGo");
+  const upd = () => { go.disabled = !nm.value.trim() || !ds.value.trim(); };
+  nm.oninput = upd; ds.oninput = upd; if ($("#svcQ")) $("#svcQ").oninput = svcDraw;
+  go.onclick = async () => {
+    const u = window.firebase && window.firebase.auth && window.firebase.auth().currentUser;
+    if (!FB.db || !u){ $("#svcMsg").textContent = "Not connected yet. Check your signal and try again in a moment."; return; }
+    go.disabled = true; $("#svcMsg").textContent = "Sending…";
+    const doc = {u: u.uid, by: String(pfMyName() || (isAdminNow() ? "Office" : "Crew")).slice(0, 80), name: nm.value.trim().slice(0, 120), desc: ds.value.trim().slice(0, 2000), t: Date.now()};
+    try { const ref = await FB.db.collection("svc").add(doc); SVC.docs[ref.id] = Object.assign({id: ref.id}, doc);
+      nm.value = ""; ds.value = ""; $("#svcMsg").textContent = ""; toast("✓ Work submitted", 3000); svcDraw(); }
+    catch(e){ $("#svcMsg").textContent = e && e.code === "permission-denied" ? "Work submissions aren't switched on yet. Ask the office." : "Couldn't send. Check your signal and try again."; }
+    upd();
+  };
+  svcDraw();
+  setInterval(() => { if (FB.db && FB.on && (!SVC.off || Date.now() - SVC.off > 600e3)) svcListen(); }, 3000);
+}
 registerSW(); setTimeout(flushLog, 3000); try { initPush(); } catch(e){}
   if (!window.EMBEDDED_MAP && !lsGet("routemaps:seen")){ lsSet("routemaps:seen", 1); toast("Tip: File → Import brings in a Google Takeout CSV or KML", 5000); }
 })();
