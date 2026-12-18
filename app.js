@@ -2825,7 +2825,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-17 za";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-17 zb";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3392,12 +3392,12 @@ function openTimecard(off, who){
     if (k !== day){ day = k; rows += `<div class="tc-day"><span>${esc(fd(x.s))}</span><span>${hm(byDay[k])}</span></div>`; }
     rows += `<div class="tc-row"><span>${fmtClockT(x.s)} – ${x.e ? fmtClockT(x.e) : "?"}</span><b>${x.e ? hm(len(x)) : "In progress"}</b></div>${x.b >= 60000 ? `<div style="font-size:12.5px;color:#6b7385;text-align:right;margin-top:-4px">☕ break ${hm(x.b)} (not counted)</div>` : ""}`; });
   const whoName = tcWho ? (TM.docs[tcWho] || {}).n || "Crew" : "";
-  $("#dlgBody").innerHTML = `<h3>🗂 Time card${tcWho ? " · " + esc(whoName) : ""}</h3>
+  $("#dlgBody").innerHTML = `<h3>🗂 ${tcWho ? "Time Card" : isAdminNow() ? "Admin Time Card" : "Time Card"}${tcWho ? " · " + esc(whoName) : ""}</h3>
     <div class="tc-nav"><button id="tcPrev" aria-label="Previous week">‹</button><div style="text-align:center"><div style="font-size:12.5px;color:#6b7385">Pay week</div><b>${esc(fd(ws))} – ${esc(fd(we - 864e5))}</b></div><button id="tcNext" aria-label="Next week" ${tcWeek >= 0 ? "disabled style=opacity:.35" : ""}>›</button></div>
     <div class="tc-tot"><div>Today<b>${hm(list.filter(x => x.s >= new Date().setHours(0,0,0,0)).reduce((t, x) => t + len(x), 0))}</b></div><div>This week<b>${hm(total)}</b></div></div>
     ${rows || `<p style="color:#6b7385">No shifts this week.</p>`}
     <p style="font-size:12.5px;color:#6b7385;margin-top:10px">${tcWho ? "From their phone, live. The office log stays the official record." : "Shifts started and ended on this phone. The office keeps the official log."}</p>
-    <footer>${tcWho ? `<button class="btn" id="tcBack">‹ ${tcBackTo === "cards" ? "Time Cards" : "Crew time"}</button>` : `<button class="btn" id="tcClock">⏱️ Clock</button>`}<button class="btn primary" id="tcOk">Close</button></footer>`;
+    <footer>${tcWho ? `<button class="btn" id="tcBack">‹ ${tcBackTo === "cards" ? "Crew Time Cards" : "Crew Time (Live)"}</button>` : `<button class="btn" id="tcClock">⏱️ Clock</button>`}<button class="btn primary" id="tcOk">Close</button></footer>`;
   const d = $("#dlg"); if (!d.open) d.showModal(); $("#tcOk").onclick = () => d.close();
   $("#tcPrev").onclick = () => openTimecard(tcWeek - 1); $("#tcNext").onclick = () => { if (tcWeek < 0) openTimecard(tcWeek + 1); };
   if ($("#tcClock")) $("#tcClock").onclick = () => openClock();
@@ -3730,7 +3730,7 @@ function openCrewTime(){
     }).sort((a, b) => a.st - b.st || String(a.x.n).localeCompare(String(b.x.n)));
     const nOn = rows.filter(r => r.st === 1).length, nBr = rows.filter(r => r.st === 0).length, nOff = rows.filter(r => r.st === 2).length;
     const ago = t => { const m = Math.round((now - t) / 60000); return m < 1 ? "just now" : m < 60 ? m + " min ago" : Math.round(m / 60) + " h ago"; };
-    $("#dlgBody").innerHTML = `<h3>⏱️ Crew time <span style="font-size:12px;color:#188038;font-weight:600">● live</span></h3>
+    $("#dlgBody").innerHTML = `<h3>⏱️ Crew Time (Live) <span style="font-size:12px;color:#188038;font-weight:600">● live</span></h3>
       <div class="ct-sum"><span class="ct-on">On shift <b>${nOn}</b></span><span class="ct-br">☕ On break <b>${nBr}</b></span><span class="ct-off">Off <b>${nOff}</b></span></div>
       <div class="ct-list">${rows.map(r => `<button type="button" class="ct-row" data-tm="${esc(r.id)}">
         <div class="ct-l"><b>${esc(r.x.n || "Crew")}</b>
@@ -3768,7 +3768,7 @@ function openClock(){
       ${b ? `<button class="go ${sh ? "out" : "in"}" id="clkGo">${sh ? "CLOCK OUT" : "CLOCK IN"}</button>` : ""}
       ${sh ? `<button class="go brk${onBrk ? " on" : ""}" id="clkBrk">${onBrk ? "END BREAK" : "GO ON BREAK"}${onBrk ? `<span id="clkBrkT">${fmtHMS(Date.now() - br.cur)}</span>` : ""}</button>` : ""}
       </div>
-      <footer><button class="btn" id="clkTc">🗂 Time card</button><button class="btn primary" id="clkOk">Close</button></footer>`;
+      <footer><button class="btn" id="clkTc">🗂 ${isAdminNow() ? "Admin Time Card" : "Time Card"}</button><button class="btn primary" id="clkOk">Close</button></footer>`;
     $("#clkOk").onclick = () => d.close(); $("#clkTc").onclick = () => { clearInterval(clkTimer); openTimecard(); };
     const tooSoon = () => Date.now() - opened < 700;   // ignore the tap that opened this screen
     const g = $("#clkGo"); if (g) g.onclick = () => { if (tooSoon()) return; const on = !!clkShift();
@@ -3798,7 +3798,7 @@ const PG = {armed: 0};
   const IC = {clock: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
     tc: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 10h8M8 14h8"/></svg>',
     home: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>'};
-  const bnHtml = `<button type="button" data-bn="clock">${IC.clock}<span>Clock</span></button><button type="button" data-bn="tc">${IC.tc}<span>Time card</span></button><button type="button" data-bn="home">${IC.home}<span>Map / List</span></button>`;
+  const bnHtml = `<button type="button" data-bn="clock">${IC.clock}<span>Clock</span></button><button type="button" data-bn="tc">${IC.tc}<span>Time Card</span></button><button type="button" data-bn="home">${IC.home}<span>Map / List</span></button>`;
   const bar = document.createElement("nav"); bar.id = "botNav"; bar.className = "botNav"; bar.innerHTML = bnHtml; document.body.appendChild(bar);
   const inDlg = document.createElement("nav"); inDlg.className = "botNav in-dlg"; inDlg.innerHTML = bnHtml; $("#dlgHome").appendChild(inDlg);
   const bnGo = k => { if (k === "home"){ toMenu = false; if (d.open) d.close(); setTimeout(() => map.invalidateSize({pan: false}), 80); return; }
@@ -3808,7 +3808,10 @@ const PG = {armed: 0};
   const bnMark = () => { const k = !d.open ? "home" : $("#clkBig") ? "clock" : ($("#tcPrev") && !tcWho) ? "tc" : "";
     document.querySelectorAll(".botNav [data-bn]").forEach(b => b.classList.toggle("on", b.dataset.bn === k)); };
   new MutationObserver(bnMark).observe($("#dlgBody"), {childList: true}); d.addEventListener("close", () => setTimeout(bnMark, 0));
-  const bnShow = () => { let on = false; try { on = canClock(); } catch(e){} document.body.classList.toggle("has-bn", on); };
+  const bnShow = () => { let on = false; try { on = canClock(); } catch(e){} document.body.classList.toggle("has-bn", on);
+    let adm = false; try { adm = isAdminNow(); } catch(e){}
+    document.querySelectorAll('.botNav [data-bn="tc"] span').forEach(sp => { const t = adm ? "Admin Time Card" : "Time Card"; if (sp.textContent !== t) sp.textContent = t; });
+    document.querySelectorAll('.botNav [data-bn="clock"] span').forEach(sp => { const t = adm ? "Admin Clock" : "Clock"; if (sp.textContent !== t) sp.textContent = t; }); };
   bnShow(); setInterval(bnShow, 2000); bnMark();
   $("#dlgBurger").onclick = () => { d.appendChild($("header")); window.__drawer && window.__drawer(true); };
   d.addEventListener("close", () => { const h = $("header"), app = $("#app"); if (h.parentNode !== app) app.insertBefore(h, app.firstChild); });
@@ -3850,7 +3853,8 @@ function openSettingsPage(){
     if (cl){ cl.classList.toggle("live", !!sh); $("#pxClockL").textContent = isAdminNow() ? "⏱️ Admin Clock" : "⏱️ Clock"; $("#pxClockT").textContent = sh ? (brkGet(sh).cur ? "☕ " : "") + fmtClock(workedMs(sh)) : ""; }
     const pn = $("#pxNotify"); if (pn) pn.textContent = isAdminNow() ? "🔔 Notifications" : "📣 Bulletin";
     const tc = $("#pxTimecard"); if (tc) tc.classList.toggle("on", !!sb || isAdminNow() || timecardList().length > 0);
-    if (isAdminNow()){ ["#pxDash", "#pxClock"].forEach(q => { const e = $(q); if (e) e.classList.add("on"); }); }
+    if (isAdminNow()){ ["#pxDash", "#pxClock", "#pxHome"].forEach(q => { const e = $(q); if (e) e.classList.add("on"); }); }
+    { const t = $("#pxTimecard"); if (t){ const lbl = isAdminNow() ? "🗂 Admin Time Card" : "🗂 Time Card"; if (t.textContent.replace(/\s+/g, "") !== lbl.replace(/\s+/g, "")) t.textContent = lbl; } }
     // line every row's icon up in one column
     tools.querySelectorAll(":scope > .btn, :scope > .menu > .btn, :scope > .px > span:first-child").forEach(b => {
       const n = b.firstChild; if (!n || n.nodeType !== 3) return;
@@ -3863,6 +3867,7 @@ function openSettingsPage(){
   tools.querySelectorAll(".px").forEach(px => px.addEventListener("click", e => {
     if (px.dataset.actLocal === "dash"){ tools.classList.toggle("dash-open"); return; }
     if (px.dataset.actLocal === "clock"){ openClock(); return; }
+    if (px.dataset.actLocal === "home"){ const dd = $("#dlg"); if (dd.open) dd.close(); setTimeout(() => map.invalidateSize({pan: false}), 80); return; }
     if (px.dataset.actLocal === "crewtime"){ openCrewTime(); return; }
     if (px.dataset.actLocal === "livedash"){ openLiveDash(0); return; }
     if (px.dataset.actLocal === "timecards"){ openTimeCards("sum", 0); return; }

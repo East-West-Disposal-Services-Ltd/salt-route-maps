@@ -46,11 +46,11 @@
   #pxLangHead{display:none!important}
   body:not(.viewonly) #pxLangHead.on{display:inline-flex!important}
   body.viewonly #fileMenu{order:10} body.viewonly #viewSeg{order:20} body.viewonly #hideBtn{order:21} body.viewonly #lineWrap{order:22}
-  body.viewonly #pxDash{order:5} body.viewonly #pxClock{order:6} body.viewonly #pxTimecard{order:7} body.viewonly #pxRefill{order:8} body.viewonly #pxHelperOut{order:95}
+  body.viewonly #pxDash{order:5} body.viewonly #pxClock{order:6} body.viewonly #pxTimecard{order:7} body.viewonly #pxHome{order:7} body.viewonly #pxRefill{order:8} body.viewonly #pxHelperOut{order:95}
   body.viewonly #pxContacts{order:30} body.viewonly #pxNotify{order:40}
   body.viewonly #pxTruck{order:60} body.viewonly #pxSalt{order:70} body.viewonly #pxDumps{order:71} body.viewonly #pxSections{order:80} body.viewonly #pxLang{order:90}
   body.viewonly #pxSms,body.viewonly #pxPush,body.viewonly #pxAdminOut{display:none!important}
-  body:not(.viewonly) #pxDash{order:9} body:not(.viewonly) #dashBtn{order:10} body:not(.viewonly) #pxClock{order:11} body:not(.viewonly) #pxTimecard{order:12} body:not(.viewonly) #fileMenu{order:20}
+  body:not(.viewonly) #pxDash{order:9} body:not(.viewonly) #dashBtn{order:10} body:not(.viewonly) #pxClock{order:11} body:not(.viewonly) #pxTimecard{order:12} body:not(.viewonly) #pxHome{order:12} body:not(.viewonly) #fileMenu{order:20}
   #hdrTools:not(.dash-open) > #dashBtn{display:none!important}
   #hdrTools.dash-open > #dashBtn{padding-left:44px!important;background:#191b20!important} body:not(.viewonly) #pxAdminOut{order:21}
   body:not(.viewonly) #pxPush{order:30} body:not(.viewonly) #pxNotify{order:31} body:not(.viewonly) #pxSalt{order:40} body:not(.viewonly) #pxDumps{order:41}
