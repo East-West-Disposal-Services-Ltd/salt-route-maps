@@ -138,6 +138,7 @@
         window.EMBEDDED_MAP = {...meta, id: "services", title: "East-West Services", savedAt: Date.now(), publishedAt: 0, showLines: false, lists: []}; window.EMBEDDED_SITEMAPS = {};
         box.remove(); run(); return; }
     });
+    if (/^#live/.test(location.hash) && window.__ACCESS && window.__ACCESS.role === "admin"){ box.remove(); run(); return; }
     if (!box.isConnected) document.body.appendChild(box);
     window.__bootDone();
   }

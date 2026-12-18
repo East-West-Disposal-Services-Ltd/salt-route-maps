@@ -2289,7 +2289,9 @@ function fbWork(run, num, parts, wid, t){
 }
 setTimeout(fbStart, 2500);
 addEventListener("hashchange", () => { if (/^#live/.test(location.hash) && typeof isAdminNow === "function" && isAdminNow()){ const p = document.getElementById("dashPane"); if (p) p.style.display = "none"; PG.armed = Date.now(); openLiveDash(0); } });
-if (/^#live/.test(location.hash)) { const tryLive = (n) => { if (typeof isAdminNow === "function" && isAdminNow() && typeof openLiveDash === "function"){ fbStart(); openLiveDash(0); } else if (n < 40) setTimeout(() => tryLive(n + 1), 500); }; setTimeout(() => tryLive(0), 800); }
+if (/^#live/.test(location.hash)) { const tryLive = (n) => { if (typeof isAdminNow === "function" && isAdminNow() && typeof openLiveDash === "function"){ fbStart();
+    const d = document.getElementById("dlg"), wasOpen = d && d.open; if (wasOpen) d.close(); const p = document.getElementById("dashPane"); if (p) p.style.display = "none";
+    setTimeout(() => { PG.armed = Date.now(); openLiveDash(0); }, wasOpen ? 60 : 0); } else if (n < 40) setTimeout(() => tryLive(n + 1), 500); }; setTimeout(() => tryLive(0), 800); }
 setInterval(() => { fbStart(); if (FB.pending) wdMerge(); if (FB.on && FB.db && wdCut() > FB.cut + 1800e3) fbListen(); }, 5000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) wdPoll(); });
 // ---------- Completion form: scope of work, materials, comments ----------
@@ -2901,7 +2903,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-18 m";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-18 n";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3905,7 +3907,7 @@ function openLiveDash(off, tab){
     ldMapDraw(live, all, pill, stopTxt, tm);
   };
   $("#dlgBody").classList.add("ldp");
-  $("#dlgBody").innerHTML = `<div id="ldMark" class="ldp-head"><img src="ew-logo-192.png" alt=""><h1>Live Dashboard</h1><span class="ldp-state" id="ldState"></span>
+  $("#dlgBody").innerHTML = `<div id="ldMark" class="ldp-head"><button type="button" id="ldX" class="ldp-x" aria-label="Close" title="Close">✕</button><img src="ew-logo-192.png" alt=""><h1>Live Dashboard</h1><span class="ldp-state" id="ldState"></span>
       <span class="ldp-tabs" id="ldTabs"><button data-ldt="ov">Overview</button><button data-ldt="map">Map</button><button data-ldt="ph">Photos</button><button data-ldt="pe">People</button><button data-ldt="pr">Properties</button></span>
       <button class="ldp-full" id="ldFull">📊 Full dashboard</button></div>
     <div class="ldp-bar"><span class="ldp-lbl">DATES</span><button data-ldo="0" class="${LD.off === 0 ? "on" : ""}">Today</button><button data-ldo="1" class="${LD.off === 1 ? "on" : ""}">Yesterday</button></div>
@@ -3925,6 +3927,7 @@ function openLiveDash(off, tab){
     .concat(L2.map(x => [x.at ? new Date(x.at).toLocaleString() : "", x.driver, x.helpers, ldStatus(x.status), x.run, x.stop, x.property, x.address, x.truck, x.workdone, x.notdone, x.materials, x.comments, x.photos.filter(Boolean).join(" ")]))), "text/csv"); };
   $("#ldPrint").onclick = () => window.print();
   $("#ldFull").onclick = () => { d.close(); setTimeout(openDash, 0); };
+  $("#ldX").onclick = () => { if (/^#live/.test(location.hash)) history.replaceState(null, "", location.pathname + location.search); d.close(); };
   $("#dlgBody").querySelectorAll("[data-ldo]").forEach(b => b.onclick = () => openLiveDash(+b.dataset.ldo));
   $("#dlgBody").querySelectorAll("[data-ldt]").forEach(b => b.onclick = () => { LD.tab = b.dataset.ldt; LD.draw(); if (LDG.map) setTimeout(() => LDG.map.invalidateSize(), 50); });
   if (!FB.db) fbStart();
@@ -3942,7 +3945,9 @@ function ldMapDraw(live, all, pill, stopTxt, tm){
   const wrap = $("#ldMapWrap"); if (!wrap || wrap.style.display === "none") return;
   if (!LDG.map){
     LDG.map = L.map("ldMap", {zoomControl: true, attributionControl: true}).setView([43.7, -79.4], 11);
-    L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {maxZoom: 19, attribution: "Tiles © Esri"}).addTo(LDG.map);
+    (MAPBOX_TOKEN ? L.tileLayer("https://api.mapbox.com/styles/v1/mapbox/streets-v12/tiles/512/{z}/{x}/{y}@2x?access_token=" + MAPBOX_TOKEN,
+        {tileSize: 512, zoomOffset: -1, maxZoom: 20, attribution: '© <a href="https://www.mapbox.com/about/maps/" target="_blank">Mapbox</a> © <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>'})
+      : L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {maxZoom: 19, attribution: "Tiles © Esri"})).addTo(LDG.map);
     LDG.crew = L.layerGroup().addTo(LDG.map); LDG.work = L.layerGroup().addTo(LDG.map);
     setTimeout(() => LDG.map && LDG.map.invalidateSize(), 60);
   }

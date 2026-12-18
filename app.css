@@ -256,7 +256,9 @@
   .ldp-noimg{display:flex;align-items:center;justify-content:center;height:170px;font-size:40px;background:#eef1f5}
   .ldp-main .tca-t td,.ldp-main .tca-t th{background-clip:padding-box} .ldp-main .tca-tw{background:#fff}
   @media print{ .ldp-head,.ldp-bar,.ldp-filter,#dlgHome,#dlgBurger,#ldMapWrap{display:none!important} }
-  .ldp-head{display:flex;align-items:center;gap:12px;background:linear-gradient(90deg,#1D3F8C,#16336f);color:#fff;padding:10px 18px 10px 66px;border-bottom:4px solid #d93025;min-height:64px;flex-wrap:wrap}
+  .ldp-head{display:flex;align-items:center;gap:12px;background:linear-gradient(90deg,#1D3F8C,#16336f);color:#fff;padding:10px 64px 10px 66px;border-bottom:4px solid #d93025;min-height:64px;flex-wrap:wrap;position:relative}
+  .ldp-x{position:absolute;top:max(12px,env(safe-area-inset-top));right:14px;width:40px;height:40px;border-radius:12px;border:1.5px solid rgba(255,255,255,.45);background:rgba(255,255,255,.12);color:#fff;font:700 20px system-ui;cursor:pointer;display:flex!important;align-items:center;justify-content:center;z-index:2}
+  .ldp-x:hover{background:rgba(255,255,255,.25)}
   .ldp-head img{width:46px;height:46px;border-radius:50%;background:#fff}
   .ldp-head h1{font-size:21px;margin:0;font-weight:700;letter-spacing:.2px}
   .ldp-state{font-size:13px;opacity:.95;margin-right:auto;display:inline-flex;align-items:center;gap:6px}
