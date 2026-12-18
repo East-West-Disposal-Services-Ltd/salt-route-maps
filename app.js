@@ -2875,7 +2875,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-18 b";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-18 c";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3025,8 +3025,22 @@ const pushOk = () => NATIVE ? !!((ACCESS && ACCESS.role === "crew" && (IS_DRIVER
   : !!(window.__FROM_SITE && ((ACCESS && ACCESS.role === "crew" && (IS_DRIVER || IS_HELPER)) || ADMIN) && "serviceWorker" in navigator && "Notification" in window);
 // ---------- Android app: notifications through Firebase Cloud Messaging (the website keeps using OneSignal) ----------
 // The phone gets a token from Firebase, the Apps Script files it with the same people tags as the website, and sends to it.
+// The app opens the live website, so @capacitor/core (which normally gives Capacitor.registerPlugin) isn't loaded:
+// talk to the app's built-in plugins straight through the native bridge instead.
+function capPlugin(name){
+  const C = window.Capacitor; if (!C) return null;
+  if (typeof C.registerPlugin === "function") try { return C.registerPlugin(name); } catch(e){}
+  if (C.Plugins && C.Plugins[name] && typeof C.Plugins[name].addListener === "function") return C.Plugins[name];
+  if (typeof C.nativePromise !== "function") return null;
+  return new Proxy({}, {get: (_, m) => {
+    if (m === "then") return undefined;
+    if (m === "addListener") return (ev, cb) => { const id = C.nativeCallback(name, "addListener", {eventName: ev}, cb);
+      const h = {remove: () => C.nativePromise(name, "removeListener", {callbackId: id, eventName: ev})}; const pr = Promise.resolve(h); pr.remove = h.remove; return pr; };
+    return (opts, cb) => typeof cb === "function" ? Promise.resolve(C.nativeCallback(name, String(m), opts || {}, cb)) : C.nativePromise(name, String(m), opts || {});
+  }});
+}
 const NPUSH = {p: null, perm: "default", token: null, ready: false};
-const npPlugin = () => NPUSH.p || (NATIVE && window.Capacitor.registerPlugin ? (NPUSH.p = window.Capacitor.registerPlugin("PushNotifications")) : null);
+const npPlugin = () => NPUSH.p || (NATIVE ? (NPUSH.p = capPlugin("PushNotifications")) : null);
 const npMsg = n => ({title: (n && (n.title || (n.data || {}).title)) || "East-West", body: (n && (n.body || (n.data || {}).body)) || ""});
 async function npInit(){
   const P = npPlugin(); if (!P) return null;
@@ -4495,7 +4509,7 @@ if (ACCESS && ACCESS.role === "crew" && (ACCESS.kind || "driver") !== "guest"){
 // Keeps arrivals / "Left site" and the office's live map going with the screen off, only while a shift is started.
 // Uses a foreground service (Android shows a notification while it runs), started only after the driver agrees.
 const BGEO = {id: null, on: false, busy: false, plugin: null};
-const bgPlugin = () => BGEO.plugin || (NATIVE && window.Capacitor.registerPlugin ? (BGEO.plugin = window.Capacitor.registerPlugin("BackgroundGeolocation")) : null);
+const bgPlugin = () => BGEO.plugin || (NATIVE ? (BGEO.plugin = capPlugin("BackgroundGeolocation")) : null);
 const bgWanted = () => NATIVE && ACCESS && ACCESS.role === "crew" && (ACCESS.kind || "driver") !== "guest" && !!lsGet(SHIFT);
 function bgAsk(go){
   const ov = mkOverlay("bgAsk");
