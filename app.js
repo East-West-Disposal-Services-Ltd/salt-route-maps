@@ -983,7 +983,7 @@ async function openPushSend(){
     (x.helpers || []).forEach(h => people.push({tag: "p_h" + h.id, kind: "Helper", name: h.name || "Helper", secs: x.sections || [], info: "helps " + x.name})); });
   people.sort((a, b) => a.name.localeCompare(b.name));
   const fld = "width:100%;box-sizing:border-box;font-size:16px;padding:9px 11px;border:1px solid var(--line);border-radius:10px";
-  $("#dlgBody").innerHTML = `<h3>🔔 Send notification</h3>
+  $("#dlgBody").innerHTML = `<h3>📣 New bulletin message</h3>
     <div class="row" style="justify-content:space-between;align-items:center"><b>To</b><span style="font-size:14px"><a href="#" id="pnAllD">All drivers</a> · <a href="#" id="pnAll">Everyone</a> · <a href="#" id="pnNone">None</a></span></div>
     <div style="font-size:14px;margin:4px 0">Section: <a href="#" data-pnsec="snow">❄ Snow</a> · <a href="#" data-pnsec="disposal">🚛 Disposal</a> · <a href="#" data-pnsec="commercial">🏢 Commercial</a></div>
     <input id="pnQ" type="search" placeholder="🔍 Search" style="${fld};margin:6px 0">
@@ -992,8 +992,8 @@ async function openPushSend(){
     <input id="pnTitle" type="text" maxlength="80" placeholder="Title (optional, e.g. Office update)" style="${fld};margin:8px 0">
     <textarea id="pnText" maxlength="500" placeholder="Message" style="${fld};min-height:100px;font:15px/1.4 system-ui"></textarea>
     <small id="pnCount" style="color:#6b7385;display:block"></small>
-    <small style="color:#6b7385;display:block;margin-top:4px">Only phones that turned on 🔔 Notifications in the app get it. Sent to a driver, it doesn't go to their helpers unless you tick them too.</small>
-    <footer><button class="btn" id="pnClose">Close</button><button class="btn primary" id="pnGo" disabled>🔔 Send</button></footer>`;
+    <small style="color:#6b7385;display:block;margin-top:4px">It's posted on the 📣 Bulletin for the people you pick. Phones that turned on 🔔 Notifications also get an alert. Sent to a driver, it doesn't go to their helpers unless you tick them too.</small>
+    <footer><button class="btn" id="pnClose">${BUL.back ? "← Bulletin" : "Close"}</button><button class="btn primary" id="pnGo" disabled>📣 Send</button></footer>`;
   const boxes = () => [...$("#pnList").querySelectorAll("[data-pnx]")];
   const picked = () => boxes().filter(b => b.checked).map(b => people[+b.dataset.pnx]);
   const upd = () => { const n = picked().length, t = $("#pnText").value.trim();
@@ -1004,14 +1004,18 @@ async function openPushSend(){
   const setAll = f => e => { e.preventDefault(); boxes().forEach(b => b.checked = f(people[+b.dataset.pnx])); upd(); };
   $("#pnAllD").onclick = setAll(p => p.kind === "Driver"); $("#pnAll").onclick = setAll(() => true); $("#pnNone").onclick = setAll(() => false);
   $("#dlgBody").querySelectorAll("[data-pnsec]").forEach(a => a.onclick = setAll(p => !p.secs.length || p.secs.indexOf(a.dataset.pnsec) > -1));
-  $("#pnClose").onclick = () => d.close();
+  $("#pnClose").onclick = () => { if (BUL.back){ BUL.back = false; openBulletin(); } else d.close(); };
   $("#pnGo").onclick = async () => {
     const list = picked(), body = $("#pnText").value.trim(), title = $("#pnTitle").value.trim(); if (!list.length || !body) return;
     if (list.length > 1 && !confirm(`Send this notification to ${list.length} people?`)) return;
     const go = $("#pnGo"); go.disabled = true; go.textContent = "Sending…";
+    const all = list.length === people.length, posted = await bulPost({k: "a", to: all ? ["all"] : [...new Set(list.map(p => pfKey(p.name)))].slice(0, 200),
+      tn: all ? "Everyone" : list.map(p => p.name).join(", ").slice(0, 380), title: title.slice(0, 80), msg: body.slice(0, 1000)});
     let r = null; try { r = await adminApi("push.send", {to: list.map(p => p.tag), title, body}); } catch(e){}
-    go.textContent = "🔔 Send"; upd();
-    if (r && r.ok){ toast("🔔 Notification sent", 3000); $("#pnText").value = ""; $("#pnTitle").value = ""; upd(); }
+    go.textContent = "📣 Send"; upd();
+    if (posted && !(r && r.ok)){ toast("📣 Posted to the bulletin." + (r && r.error === "nobody subscribed" ? " Nobody you picked has phone notifications on, so no alert went out." : " The phone alert didn't go out (" + apiErr(r) + ")."), 6000); }
+    if (posted || (r && r.ok)){ if (r && r.ok) toast(posted ? "📣 Posted and sent" : "🔔 Notification sent (couldn't post it to the bulletin)", 3500); $("#pnText").value = ""; $("#pnTitle").value = ""; upd();
+      if (BUL.back){ BUL.back = false; openBulletin(); } }
     else toast(r && r.error === "nobody subscribed" ? "Nobody you picked has notifications turned on yet." : r && r.error === "no key" ? "Notifications aren't set up yet: add ONESIGNAL_KEY to the Google script's Script properties." : r && r.error === "Unknown action" ? "This needs the updated Google script." : "Couldn't send: " + apiErr(r), 6000);
   };
 }
@@ -1832,7 +1836,7 @@ const CSYNC_BOOKMARKLET = `javascript:(()=>{const s=document.createElement('scri
 const SYNC_BOOKMARKLET = `javascript:(()=>{const s=document.createElement('script');s.charset='utf-8';s.src='${HOSTED}sync.js?'+Date.now();document.body.appendChild(s)})()`;
 function openSettings(){
   const c = S.config || {};
-  $("#dlgBody").innerHTML = `<h3>⚙ Settings</h3>
+  $("#dlgBody").innerHTML = `<h3>🔖 Sync Bookmarks</h3>
     <label style="display:block;font-weight:600;margin-top:6px">Completion log link (Google Apps Script)</label>
     <input id="stLog" value="${esc(c.logUrl || "")}" placeholder="https://script.google.com/macros/s/…/exec" style="width:100%;box-sizing:border-box;font-size:15px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin-top:4px">
     <p style="font-size:13.5px;color:#6b7385;margin:6px 0 14px">When set, crews signed in on their phones log each ✓ Done stop and photo to your Google Sheet. Publish after changing it.</p>
@@ -2875,7 +2879,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-18 c";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-18 d";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3462,6 +3466,68 @@ setInterval(() => { const mine = pfMine(); if (!mine || !FB.db) return; const u 
   const k = pfKey(pfMyName()); if (k && (!PF.map[k] || PF.map[k].img !== mine) && !PF.pushed){ PF.pushed = true;
     FB.db.collection("pf").doc(u.uid).set({n: String(pfMyName()).slice(0, 80), img: mine, t: Date.now()}).catch(() => { setTimeout(() => { PF.pushed = false; }, 600e3); }); } }, 15000);
 let syncPx = () => {};
+// 📣 Bulletin board (Firestore "bul"): the office posts to the crew (and also sends a phone alert); drivers / helpers read
+// what's for them and write back to the office. Newest first, grouped by day, with time, who wrote it and the message.
+const BUL = window.__BUL = {docs: {}, un: [], off: 0, onChange: null, back: false};
+const bulSeenK = "routemaps:bulSeen";
+function bulStop(){ BUL.un.forEach(f => { try { f(); } catch(e){} }); BUL.un = []; }
+function bulListen(){ if (BUL.un.length || !FB.db) return;
+  const col = FB.db.collection("bul"), since = Date.now() - 90 * 864e5, adm = isAdminNow(), u = window.firebase.auth().currentUser;
+  const take = sn => { sn.docChanges().forEach(c => { if (c.type === "removed") delete BUL.docs[c.doc.id]; else BUL.docs[c.doc.id] = Object.assign({id: c.doc.id}, c.doc.data()); });
+    try { BUL.onChange && BUL.onChange(); } catch(e){} try { syncPx(); } catch(e){} };
+  const err = e => { console.warn("[firebase bul]", e && e.code); bulStop(); if (e && e.code === "permission-denied"){ BUL.off = Date.now(); try { BUL.onChange && BUL.onChange(); } catch(_){} } };
+  if (adm) BUL.un.push(col.where("t", ">=", since).onSnapshot(take, err));
+  else { BUL.un.push(col.where("k", "==", "a").onSnapshot(take, err)); if (u) BUL.un.push(col.where("u", "==", u.uid).onSnapshot(take, err)); }
+  BUL.adm = adm;
+}
+setInterval(() => { if (BUL.un.length && BUL.adm !== isAdminNow()){ bulStop(); BUL.docs = {}; }
+  if (FB.db && FB.on && (isAdminNow() || (ACCESS && ACCESS.role === "crew")) && (!BUL.off || Date.now() - BUL.off > 600e3)) bulListen(); }, 3000);
+const bulForMe = x => { if (isAdminNow()) return true; const u = window.firebase && window.firebase.auth && window.firebase.auth().currentUser;
+  if (x.k === "c") return !!u && x.u === u.uid; const to = x.to || []; return to.includes("all") || to.includes(pfKey(pfMyName())); };
+const bulList = () => Object.values(BUL.docs).filter(x => x && x.msg && bulForMe(x) && x.t > Date.now() - 90 * 864e5).sort((a, b) => b.t - a.t);
+function bulUnread(){ const me = (window.firebase && window.firebase.auth && window.firebase.auth().currentUser || {}).uid, seen = +lsGet(bulSeenK) || 0;
+  return bulList().filter(x => x.t > seen && x.u !== me && (isAdminNow() ? x.k === "c" : x.k === "a")).length; }
+async function bulPost(x){
+  const u = window.firebase && window.firebase.auth && window.firebase.auth().currentUser; if (!FB.db || !u) return false;
+  const doc = Object.assign({u: u.uid, from: String(pfMyName() || (isAdminNow() ? "Office" : "Crew")).slice(0, 80), t: Date.now()}, x);
+  Object.keys(doc).forEach(k => { if (doc[k] === "" || doc[k] == null) delete doc[k]; });
+  try { const ref = await FB.db.collection("bul").add(doc); BUL.docs[ref.id] = Object.assign({id: ref.id}, doc); try { BUL.onChange && BUL.onChange(); } catch(e){} return true; }
+  catch(e){ console.warn("[firebase bul]", e && e.code); return false; }
+}
+function openBulletin(){
+  const d = $("#dlg"), adm = isAdminNow();
+  const fmtD = t => { const x = new Date(t), td = new Date(); const y = new Date(); y.setDate(y.getDate() - 1);
+    return x.toDateString() === td.toDateString() ? "Today" : x.toDateString() === y.toDateString() ? "Yesterday" : x.toLocaleDateString("en-US", {weekday: "long", month: "short", day: "numeric", year: x.getFullYear() === td.getFullYear() ? undefined : "numeric"}); };
+  const fmtT = t => new Date(t).toLocaleTimeString("en-US", {hour: "numeric", minute: "2-digit"});
+  const draw = () => {
+    if (!$("#bulMark")) { BUL.onChange = null; return; }
+    const L = bulList(); let day = "", h = "";
+    L.forEach(x => { const dd = fmtD(x.t); if (dd !== day){ day = dd; h += `<div class="bul-day">${esc(dd)}</div>`; }
+      const office = x.k === "a";
+      h += `<div class="bul-card${office ? " office" : ""}">
+        <div class="bul-top"><b>${esc(x.from || (office ? "Office" : "Crew"))}</b><span class="bul-tag">${office ? "Office" : "Crew"}</span><span class="bul-time">${esc(fmtT(x.t))}</span></div>
+        ${adm && office && x.tn ? `<div class="bul-to">To: ${esc(x.tn)}</div>` : !office && !adm ? `<div class="bul-to">To: the office</div>` : ""}
+        ${x.title ? `<div class="bul-title">${esc(x.title)}</div>` : ""}<div class="bul-msg">${esc(x.msg)}</div></div>`; });
+    const box = $("#bulList"); if (!box) return;
+    box.innerHTML = h || `<p style="color:#6b7385;text-align:center;margin:28px 0">${BUL.off ? "The bulletin isn't switched on yet. Ask the office." : !FB.on ? "Connecting…" : "No messages yet."}</p>`;
+    lsSet(bulSeenK, Date.now()); try { syncPx(); } catch(e){}
+  };
+  $("#dlgBody").innerHTML = `<h3 id="bulMark">📣 Bulletin board</h3>
+    ${adm ? `<button type="button" class="btn primary" id="bulNew" style="width:100%;min-height:48px;font-size:16px;margin:4px 0 10px">✏️ New message to the crew</button>`
+          : `<div class="bul-write"><textarea id="bulText" maxlength="1000" placeholder="Write a message to the office…"></textarea>
+             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px"><small id="bulMsg" style="color:#6b7385"></small><button type="button" class="btn primary" id="bulSend" disabled>📣 Send to office</button></div></div>`}
+    <div id="bulList"></div>`;
+  PG.armed = Date.now(); if (!d.open) d.showModal();
+  BUL.onChange = draw; draw();
+  if (adm) $("#bulNew").onclick = () => { BUL.back = true; openPushSend(); };
+  else { const ta = $("#bulText"), sb = $("#bulSend");
+    ta.oninput = () => { sb.disabled = !ta.value.trim(); };
+    sb.onclick = async () => { const m = ta.value.trim(); if (!m) return; sb.disabled = true; $("#bulMsg").textContent = "Sending…";
+      const ok = await bulPost({k: "c", msg: m.slice(0, 1000)});
+      $("#bulMsg").textContent = ok ? "" : "Couldn't send. Check your signal and try again.";
+      if (ok){ ta.value = ""; toast("📣 Sent to the office", 3000); } else sb.disabled = false; }; }
+}
+
 { const bar = document.createElement("div"); bar.id = "mapBar"; document.body.appendChild(bar);
   ["#hdrBurger", "#viewSeg", "#hideBtn", "#refillBtn"].forEach(q => { const e = $(q); if (e) bar.appendChild(e); });
   const hbB = bar, mw = document.querySelector(".mapwrap");
@@ -3911,7 +3977,7 @@ const PG = {armed: 0};
   const IC = {clock: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
     tc: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 10h8M8 14h8"/></svg>',
     home: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>'};
-  const bnHtml = `<button type="button" data-bn="clock">${IC.clock}<span>Clock</span></button><button type="button" data-bn="tc">${IC.tc}<span>Time Card</span></button><button type="button" data-bn="home">${IC.home}<span>Map / List</span></button>`;
+  const bnHtml = `<button type="button" data-bn="home">${IC.home}<span>Service</span></button><button type="button" data-bn="clock">${IC.clock}<span>Clock</span></button><button type="button" data-bn="tc">${IC.tc}<span>Time Card</span></button>`;
   const bar = document.createElement("nav"); bar.id = "botNav"; bar.className = "botNav"; bar.innerHTML = bnHtml; document.body.appendChild(bar);
   const inDlg = document.createElement("nav"); inDlg.className = "botNav in-dlg"; inDlg.innerHTML = bnHtml; $("#dlgHome").appendChild(inDlg);
   const bnGo = k => { if (k === "home"){ toMenu = false; if (d.open) d.close(); setTimeout(() => map.invalidateSize({pan: false}), 80); return; }
@@ -3935,14 +4001,17 @@ const PG = {armed: 0};
   d.addEventListener("close", () => { if (toMenu){ toMenu = false; setTimeout(() => window.__drawer && window.__drawer(true), 0); } });
 }
 // ☰ → Settings: its own page, built from the Menu items (they keep working exactly as before)
-const SP_SKIP = /^(truck|dumps|saltsites|contacts|notify|sms|pushsend|sections|lang|admin-out)$/;
+const SP_SKIP = /^(truck|dumps|saltsites|contacts|sms|pushsend|sections|lang|admin-out)$/;
 function openSettingsPage(){
   const fmEl = $("#fileMenu .menu-pop"), d = $("#dlg"); let html = "", i = 0; const map = [];
   [...fmEl.children].forEach(el => {
-    if (el.tagName === "HR"){ html += `<div style="height:8px"></div>`; return; }
+    if (el.tagName === "HR"){ if (html && !html.endsWith('<div class="sp-gap"></div>')) html += `<div class="sp-gap"></div>`; return; }
     if (el.tagName === "DIV"){ if (getComputedStyle(el).display !== "none" && el.textContent.trim()) html += `<div class="sp-h">${esc(el.textContent.trim())}</div>`; return; }
     if (el.tagName !== "BUTTON" || SP_SKIP.test(el.dataset.act || "") || getComputedStyle(el).display === "none") return;
-    map.push(el); html += `<button type="button" data-sp="${i++}">${el.innerHTML}</button>`;
+    let inner = el.innerHTML.trim();   // every row gets the same icon column as the ☰ menu
+    if (!/^<span class="(chk|saltico)/.test(inner)){ const m = inner.match(/^(\p{Extended_Pictographic}[\uFE0F\u200D\p{Extended_Pictographic}]*)\s*/u);
+      inner = m ? `<span class="ic">${m[1]}</span>${inner.slice(m[0].length)}` : `<span class="ic"></span>${inner}`; }
+    map.push(el); html += `<button type="button" data-sp="${i++}">${inner}</button>`;
   });
   PG.armed = Date.now();
   $("#dlgBody").innerHTML = `<h3 id="spMark">⚙️ Settings</h3><div class="sp-list">${html}</div>`;
@@ -3965,7 +4034,7 @@ function openSettingsPage(){
       px.classList.toggle("on", shown(t)); if (px.dataset.copy && t) px.innerHTML = t.innerHTML; });
     const sb = $("#shiftBtn"), sh = typeof shiftNow === "function" ? clkShift() : null, cl = $("#pxClock");
     if (cl){ cl.classList.toggle("live", !!sh); $("#pxClockL").textContent = isAdminNow() ? "⏱️ Admin Clock" : "⏱️ Clock"; $("#pxClockT").textContent = sh ? (brkGet(sh).cur ? "☕ " : "") + fmtClock(workedMs(sh)) : ""; }
-    const pn = $("#pxNotify"); if (pn) pn.textContent = isAdminNow() ? "🔔 Notifications" : "📣 Bulletin";
+    { const pn = $("#pxNotify"), n = bulUnread(), k = "b" + n; if (pn && pn.dataset.k !== k){ pn.dataset.k = k; pn.innerHTML = "📣 Bulletin" + (n ? ` <b class="bul-n">${n > 9 ? "9+" : n}</b>` : ""); } }
     const tc = $("#pxTimecard"); if (tc) tc.classList.toggle("on", !!sb || isAdminNow() || timecardList().length > 0);
     if (isAdminNow()){ ["#pxDash", "#pxClock", "#pxHome"].forEach(q => { const e = $(q); if (e) e.classList.add("on"); }); }
     { const t = $("#pxTimecard"); if (t){ const lbl = isAdminNow() ? "🗂 Admin Time Card" : "🗂 Time Card"; if (t.textContent.replace(/\s+/g, "") !== lbl.replace(/\s+/g, "")) t.textContent = lbl; } }
@@ -3986,6 +4055,7 @@ function openSettingsPage(){
     if (px.dataset.actLocal === "livedash"){ openLiveDash(0); return; }
     if (px.dataset.actLocal === "timecards"){ openTimeCards("sum", 0); return; }
     if (px.dataset.actLocal === "timecard"){ openTimecard(); return; }
+    if (px.dataset.actLocal === "bulletin"){ openBulletin(); return; }
     const t = document.querySelector(px.dataset.px); if (t) t.click();
   }));
   document.addEventListener("keydown", e => { if (e.key === "Escape" && hdr.classList.contains("tools-open")) setOpen(false); });

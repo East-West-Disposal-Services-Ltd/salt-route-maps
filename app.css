@@ -106,6 +106,17 @@
   /* opened from ☰: a full page with Home at the bottom instead of a pop-up */
   #dlgHome,#dlgBurger,#dlgTop{display:none}
   /* bottom tabs */
+  .bul-day{font:800 13px system-ui;letter-spacing:.04em;text-transform:uppercase;color:#6b7385;margin:16px 2px 6px}
+  .bul-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:11px 13px;margin:0 0 8px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+  .bul-card.office{border-left:4px solid #1a73e8}
+  .bul-top{display:flex;align-items:center;gap:8px;font-size:15px} .bul-top b{display:inline-flex;align-items:center;gap:6px}
+  .bul-tag{font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:999px;background:#eef3fd;color:#1a56c4}
+  .bul-card:not(.office) .bul-tag{background:#e9f6ee;color:#1e7a3c}
+  .bul-time{margin-left:auto;color:#6b7385;font-size:13px;white-space:nowrap}
+  .bul-to{font-size:12.5px;color:#6b7385;margin-top:3px}
+  .bul-title{font-weight:800;margin-top:6px} .bul-msg{white-space:pre-wrap;margin-top:4px;font-size:15.5px;line-height:1.45;overflow-wrap:anywhere}
+  .bul-write textarea{width:100%;box-sizing:border-box;min-height:84px;font:15px/1.4 system-ui;padding:10px 12px;border:1.5px solid #c4c9d4;border-radius:12px}
+  .bul-n{display:inline-block;min-width:20px;padding:1px 6px;margin-left:6px;border-radius:999px;background:#d93025;color:#fff;font-size:12px;text-align:center;line-height:18px}
   .botNav{display:none;align-items:stretch;justify-content:space-around;background:#fff;border-top:1px solid var(--line)}
   #botNav{position:fixed;left:0;right:0;bottom:0;z-index:1150;height:calc(62px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom)}
   body.has-bn:not(.navmode) #botNav{display:flex}
@@ -131,9 +142,15 @@
   dialog#dlg.page > .dlg{flex:1 1 auto;min-height:0;overflow-y:auto;width:100%;max-width:none;margin:0;padding-left:max(20px,calc((100vw - 1000px) / 2));padding-right:max(20px,calc((100vw - 1000px) / 2))}
   dialog#dlg.page #dlgHome{display:block;flex:none;padding:10px 16px max(10px,env(safe-area-inset-bottom));background:#fff;border-top:1px solid var(--line)}
   #dlgHome .btn{width:100%;max-width:520px;margin:0 auto;display:flex;justify-content:center;min-height:52px;font-size:17px;font-weight:700;background:#1a73e8;color:#fff;border-color:#1a73e8}
-  .sp-list{display:flex;flex-direction:column} .sp-h{font-size:12px;font-weight:700;color:#6b7385;text-transform:uppercase;margin:16px 4px 6px}
-  .sp-list > button{display:flex;align-items:center;gap:10px;text-align:left;border:none;border-bottom:1px solid var(--line);background:#fff;padding:14px 6px;font-size:16px;cursor:pointer}
-  .sp-list > button:hover{background:#f6f8fb} .sp-list .chk{width:18px;color:#1a73e8}
+  /* ⚙️ Settings page: same look as the ☰ menu (dark rows, icon column, section labels) */
+  .sp-list{display:flex;flex-direction:column;background:#1f2228;color:#e8eaed;border-radius:16px;overflow:hidden;padding:4px 0 8px;margin-top:4px}
+  .sp-h{font-size:12px;font-weight:700;color:#9aa0aa;text-transform:uppercase;letter-spacing:.05em;margin:0;padding:16px 22px 6px}
+  .sp-gap{height:1px;background:#2c3038;margin:8px 0}
+  .sp-list > button{display:flex;align-items:center;gap:18px;min-height:56px;text-align:left;border:none;background:transparent;color:#e8eaed;padding:12px 22px;font-size:16px;font-weight:500;cursor:pointer}
+  .sp-list > button:hover,.sp-list > button:active{background:#2a2e36}
+  .sp-list .ic,.sp-list .chk{display:inline-flex;justify-content:center;width:24px;flex:none;text-align:center}
+  .sp-list .chk{color:#8ab4f8;font-weight:700}
+  .sp-list small{color:#9aa0aa!important}
   dialog#dlg.wide{max-width:min(1000px,96vw);width:min(1000px,96vw)}
   dialog#dlg.page.wide{max-width:none;width:100vw}
   .tca-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:-4px 0 12px}
