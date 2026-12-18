@@ -1022,28 +1022,78 @@ const adminWho = () => { const v = String(lsGet("routemaps:adminWho") || "").tri
 // 🔍 Spot Checker: every admin, plus drivers / helpers the office ticks as Spot Checker
 const isSpot = () => isAdminNow() || !!(window.__ACCESS && window.__ACCESS.spot);
 const isAdminNow = () => !!((typeof ADMIN !== "undefined" && ADMIN) || (ACCESS && ACCESS.role === "admin"));
+// 👥 Other admins: a name typed under "Other" is saved (on this phone and for every admin phone) so it's a choice next time.
+// Only the first admins (ADMIN_NAMES) can remove one; a removed admin's phone is signed out of admin and can't use that name again.
+const ADM = window.__ADM = {extra: [], gone: [], unsub: null, off: 0};
+const admKey = n => String(n || "").trim().toLowerCase();
+const isHeadAdmin = () => ADMIN_NAMES.includes(adminWho());
+function admExtras(){
+  const seen = new Set(ADMIN_NAMES.map(admKey)), gone = new Set(ADM.gone), out = [];
+  [...ADM.extra, ...(lsGet("routemaps:admExtra") || [])].forEach(n => { const k = admKey(n); if (n && !seen.has(k) && !gone.has(k)){ seen.add(k); out.push(String(n).trim()); } });
+  return out.sort((x, y) => x.localeCompare(y));
+}
+function admCheckGone(){
+  const me = adminWho(); if (!me || ADMIN_NAMES.includes(me) || !ADM.gone.includes(admKey(me)) || ADM.kicked) return;
+  ADM.kicked = true; toast("Your admin access was removed. Signing out…", 4000); setTimeout(() => signOutSite(false), 2500);
+}
+function admListen(){ if (ADM.unsub || !FB.db || !isAdminNow()) return;
+  ADM.unsub = FB.db.collection("cfg").doc("admins").onSnapshot(dc => { const x = dc.data() || {};
+      ADM.extra = (x.extra || []).filter(n => typeof n === "string"); ADM.gone = (x.gone || []).map(admKey);
+      lsSet("routemaps:admExtra", (lsGet("routemaps:admExtra") || []).filter(n => !ADM.gone.includes(admKey(n))));
+      admCheckGone(); if ($("#awForm") && ADM.redraw) ADM.redraw(); },
+    e => { console.warn("[firebase cfg]", e && e.code); ADM.unsub = null; if (e && e.code === "permission-denied") ADM.off = Date.now(); });
+}
+setInterval(() => { if (FB.db && FB.on && isAdminNow() && (!ADM.off || Date.now() - ADM.off > 600e3)) admListen(); }, 3000);
+async function admSave(fn){   // fn(extra, gone) changes the lists; saved for every admin phone
+  if (!FB.db) throw new Error("offline");
+  const ref = FB.db.collection("cfg").doc("admins");
+  await FB.db.runTransaction(async tx => { const dc = await tx.get(ref), x = (dc.exists && dc.data()) || {};
+    const extra = (x.extra || []).filter(n => typeof n === "string"), gone = (x.gone || []).map(admKey); fn(extra, gone);
+    tx.set(ref, {extra: extra.slice(0, 60), gone: gone.slice(-200), t: Date.now()}); });
+}
 function askAdminWho(force){
   if (!isAdminNow() || (!force && adminWho())) return;
-  const d = $("#dlg"); if (d.open && !force) return setTimeout(() => askAdminWho(), 3000);   // after the current window closes
-  const cur = adminWho(), other = cur && !ADMIN_NAMES.includes(cur);
-  const opt = (v, lab) => `<label style="display:flex;gap:12px;align-items:center;padding:12px 10px;border:1px solid var(--line);border-radius:12px;margin:6px 0;font-size:17px;cursor:pointer">
-      <input type="radio" name="aw" value="${esc(v)}" ${(v === cur || (v === "__other" && other)) ? "checked" : ""} style="width:22px;height:22px;flex:none"> ${lab}</label>`;
+  const d = $("#dlg"); if (d.open && !force && !$("#awForm")) return setTimeout(() => askAdminWho(), 3000);   // after the current window closes
+  const extras = admExtras(), names = [...ADMIN_NAMES, ...extras], head = isHeadAdmin();
+  const cur = adminWho() || String(lsGet("routemaps:adminLast") || ""), curIn = names.some(n => admKey(n) === admKey(cur));
+  const other = cur && !curIn && !ADM.gone.includes(admKey(cur));
+  const opt = (v, lab, rm) => `<label style="display:flex;gap:12px;align-items:center;padding:12px 10px;border:1px solid var(--line);border-radius:12px;margin:6px 0;font-size:17px;cursor:pointer">
+      <input type="radio" name="aw" value="${esc(v)}" ${((v !== "__other" && admKey(v) === admKey(cur)) || (v === "__other" && other)) ? "checked" : ""} style="width:22px;height:22px;flex:none"> <span style="flex:1">${lab}</span>${rm ? `<button type="button" class="btn aw-rm" data-n="${esc(v)}" style="padding:6px 12px;font-size:14px;color:var(--danger)">Remove</button>` : ""}</label>`;
   $("#dlgBody").innerHTML = `<h3>👤 Who's signing in?</h3>
     <p style="margin:0 0 6px">So any work you submit shows on the dashboard under your name.</p>
-    <form id="awForm">${ADMIN_NAMES.map((n, i) => opt(n, `${i + 1}. ${esc(n)}`)).join("")}${opt("__other", (ADMIN_NAMES.length + 1) + ". Other")}
+    <form id="awForm">${names.map((n, i) => opt(n, `${i + 1}. ${esc(n)}`, head && i >= ADMIN_NAMES.length)).join("")}${opt("__other", (names.length + 1) + ". Other")}
       <input id="awOther" type="text" autocomplete="off" maxlength="40" placeholder="Your name" value="${other ? esc(cur) : ""}" style="display:${other ? "block" : "none"};width:100%;box-sizing:border-box;font-size:17px;padding:11px 13px;border:1.5px solid #c4c9d4;border-radius:12px;margin:4px 0 0">
+      ${extras.length && !head ? `<p style="color:#6b7385;font-size:13px;margin:6px 0 0">Only ${ADMIN_NAMES.join(", ")} can remove admins.</p>` : ""}
       <p id="awErr" style="color:var(--danger);min-height:18px;margin:6px 0 0"></p>
       <footer>${force ? `<button class="btn" type="button" id="awCancel">Cancel</button>` : ""}<button class="btn primary" type="submit">Continue</button></footer></form>`;
   if (!d.open) d.showModal();
+  ADM.redraw = () => { if (!$("#dlg").open || !$("#awForm") || $("#awOther").value.trim()) return; askAdminWho(force); };
   const f = $("#awForm"), oth = $("#awOther");
-  f.querySelectorAll("input[name=aw]").forEach(r => r.onchange = () => { oth.style.display = r.value === "__other" && r.checked ? "block" : "none"; $("#awErr").textContent = ""; });
+  f.querySelectorAll("input[name=aw]").forEach(r => r.onchange = () => { oth.style.display = r.value === "__other" && r.checked ? "block" : "none"; if (r.value === "__other" && r.checked) oth.focus(); $("#awErr").textContent = ""; });
   if ($("#awCancel")) $("#awCancel").onclick = () => d.close();
+  f.querySelectorAll(".aw-rm").forEach(bt => bt.onclick = async e => { e.preventDefault(); e.stopPropagation();
+    const n = bt.dataset.n; if (!isHeadAdmin()) return;
+    if (!confirm(`Remove ${n} as an admin? Their name comes off this list, and their phone is signed out of admin.`)) return;
+    bt.disabled = true; bt.textContent = "Removing…";
+    try { await admSave((ex, gone) => { for (let i = ex.length - 1; i >= 0; i--) if (admKey(ex[i]) === admKey(n)) ex.splice(i, 1); if (!gone.includes(admKey(n))) gone.push(admKey(n)); });
+      if (!ADM.gone.includes(admKey(n))) ADM.gone.push(admKey(n)); ADM.extra = ADM.extra.filter(x => admKey(x) !== admKey(n));
+      lsSet("routemaps:admExtra", (lsGet("routemaps:admExtra") || []).filter(x => admKey(x) !== admKey(n)));
+      toast("Removed " + n, 3000); askAdminWho(force); }
+    catch(_){ bt.disabled = false; bt.textContent = "Remove"; toast("Couldn't remove right now. Check the connection and try again.", 4000); } });
   f.onsubmit = e => { e.preventDefault();
     const v = (f.querySelector("input[name=aw]:checked") || {}).value;
     if (!v) return ($("#awErr").textContent = "Pick your name.");
-    const name = v === "__other" ? oth.value.trim() : v;
+    let name = v === "__other" ? oth.value.trim().replace(/\s+/g, " ") : v;
     if (!name) return ($("#awErr").textContent = "Type your name.");
-    lsSet("routemaps:adminWho", name); d.close(); toast("👤 Signed in as " + name + " (Admin)", 3000); };
+    const same = names.find(n => admKey(n) === admKey(name)); if (same) name = same;   // typed a name that's already on the list
+    const k = admKey(name), isNew = !same && !ADMIN_NAMES.includes(name);
+    if (ADM.gone.includes(k) && !isHeadAdmin()) return ($("#awErr").textContent = `${name} was removed as an admin. Ask ${ADMIN_NAMES.join(", ")} to add them back.`);
+    if (isNew || ADM.gone.includes(k)){
+      lsSet("routemaps:admExtra", [...(lsGet("routemaps:admExtra") || []).filter(x => admKey(x) !== k), name]);
+      ADM.gone = ADM.gone.filter(x => x !== k); if (!ADM.extra.some(x => admKey(x) === k)) ADM.extra.push(name);
+      admSave((ex, gone) => { if (!ex.some(x => admKey(x) === k)) ex.push(name); const gi = gone.indexOf(k); if (gi >= 0) gone.splice(gi, 1); }).catch(e => console.warn("[firebase cfg]", e && e.code));
+    }
+    lsSet("routemaps:adminWho", name); lsSet("routemaps:adminLast", name); ADM.redraw = null; d.close(); toast("👤 Signed in as " + name + " (Admin)", 3000); };
 }
 setTimeout(() => askAdminWho(), 2500);
 // ⚡ Force update (admin): every phone with the app open reloads the newest version within about a minute (a phone mid-form or in Drive waits until it's free)
@@ -2825,7 +2875,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-17 zd";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-18 a";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
