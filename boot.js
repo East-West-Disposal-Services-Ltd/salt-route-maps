@@ -71,7 +71,7 @@
       lists.push(o.list); Object.assign(sm, o.sm || {});
     }
     window.__FROM_SITE = true; window.__ACCESS = access;
-    window.EMBEDDED_MAP = {...meta, lists};
+    window.EMBEDDED_MAP = {...meta, lists}; window.__SNOW_MAP = window.EMBEDDED_MAP;
     window.EMBEDDED_SITEMAPS = sm;
     return true;
   }

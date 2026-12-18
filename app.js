@@ -160,7 +160,8 @@ function undo(){
   if (ui.openList && !getList(ui.openList)) ui.openList = null;
   render(); toast("Undone");
 }
-const getList = id => S.lists.find(l => l.id === id);
+const snowLists = () => (window.__SECTION || "snow") === "snow" ? S.lists : (window.__SNOWL || (window.__SNOWL = window.__SNOW_MAP ? normalize(window.__SNOW_MAP).lists : []));
+const getList = id => S.lists.find(l => l.id === id) || ((window.__SECTION || "snow") !== "snow" ? snowLists().find(l => l.id === id) : undefined);
 function findPlace(pid){ for (const l of S.lists){ const i = l.places.findIndex(p => p.id === pid); if (i > -1) return {list: l, place: l.places[i], index: i}; } return null; }
 
 // ---------- map ----------
@@ -1487,16 +1488,36 @@ async function openBulkSignin(G, arr){
     toast(`💬 Sign-in sent to ${sent} of ${ps.length}${bad.length ? " · failed: " + bad.join(", ") : ""}`, bad.length ? 8000 : 4000);
   };
 }
+// 👥 Drivers (admins): one place for every section, whichever section is open: ❄️ Snow · 🚛 Disposal · 🗑️ Commercial · 🎫 Others,
+// each with its drivers and, under it, assigning that section's work (Disposal orders, Commercial routes, Commercial helpers).
+let DV_SEC = null;
+function dvTabs(sec, sub){
+  const t = (k, l) => `<button type="button" class="dv-tab${sec === k ? " on" : ""}" data-dvsec="${k}">${l}</button>`;
+  const s = (k, l) => `<button type="button" class="dv-sub${sub === k ? " on" : ""}" data-dvsub="${k}">${l}</button>`;
+  const subs = sec === "disposal" ? s("drivers", "👥 Drivers") + s("assign", "🚛 Assign today's orders")
+    : sec === "commercial" ? s("drivers", "👥 Drivers") + s("assign", "🚚 Assign routes") + s("helpers", "👷 Helpers") : "";
+  return `<div class="dv-tabs">${t("snow", "❄️ Snow")}${t("disposal", "🚛 Disposal")}${t("commercial", "🗑️ Commercial")}${t("guests", "🎫 Others")}</div>${subs ? `<div class="dv-subs">${subs}</div>` : ""}`;
+}
+function dvWire(){
+  $("#dlgBody").querySelectorAll("[data-dvsec]").forEach(b => b.onclick = () => openDrivers(b.dataset.dvsec));
+  $("#dlgBody").querySelectorAll("[data-dvsub]").forEach(b => b.onclick = () => { const sec = DV_SEC, k = b.dataset.dvsub;
+    if (k === "drivers") return openSecDrivers(sec);
+    if (k === "helpers") return openHelpers(undefined, sec);
+    return sec === "disposal" ? openAssign(true) : openCommAssign(); });
+}
 async function openDrivers(tab){
   if (!ADMIN) return;
-  if (isDispLike()) return openSecDrivers();
+  if (tab === "drivers") tab = "snow";
+  if (!tab) tab = DV_SEC || (window.__SECTION === "disposal" || window.__SECTION === "commercial" ? window.__SECTION : (DV_TAB === "guests" ? "guests" : "snow"));
+  DV_SEC = tab;
+  if (tab === "disposal" || tab === "commercial") return openSecDrivers(tab);
+  tab = tab === "guests" ? "guests" : "drivers";
   if (!logUrl()) return toast("Set up the completion log first (File → ⚙ Settings). Drivers are kept in that Google Sheet.", 5000);
   if (tab && tab !== DV_TAB){ DV_TAB = tab; DV_Q = ""; }
   const G = DV_TAB === "guests";
   const tabBtn = (k, label) => `<button class="btn ${DV_TAB === k ? "primary" : ""}" data-dvtab="${k}" style="flex:1;justify-content:center">${label}</button>`;
   const fld = "box-sizing:border-box;font-size:16px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;min-height:42px";
-  $("#dlgBody").innerHTML = `<h3>👥 Drivers</h3>
-    <div class="row" style="gap:8px;margin-bottom:8px">${tabBtn("drivers", "👥 Drivers")}${tabBtn("guests", "🎫 Others")}</div>
+  $("#dlgBody").innerHTML = `<h3>👥 Drivers</h3>${dvTabs(G ? "guests" : "snow")}
     <button class="btn primary" id="dvBulk" style="width:100%;justify-content:center;min-height:44px;margin-bottom:8px">📤 Send sign-in to ${G ? "others" : "drivers"} (everyone or pick)</button>
     <div class="row" style="gap:8px;margin-bottom:4px;flex-wrap:nowrap">
       <input id="dvQ" type="search" value="${esc(DV_Q)}" placeholder="🔍 Search ${G ? "others" : "drivers"}" style="${fld};flex:1;min-width:0">
@@ -1507,7 +1528,7 @@ async function openDrivers(tab){
     <footer><button class="btn" id="dvClose">Close</button><button class="btn primary" id="dvAdd">${G ? "＋ Add other" : "＋ Add driver"}</button></footer>`;
   const d = $("#dlg"); if (!d.open) d.showModal();
   $("#dvSort").value = DV_SORT;
-  $("#dlgBody").querySelectorAll("[data-dvtab]").forEach(b => b.onclick = () => openDrivers(b.dataset.dvtab));
+  dvWire();
   $("#dvClose").onclick = () => d.close();
   $("#dvBulk").onclick = () => { const arr = G ? GUESTS : DRIVERS; if (!$("#dvBody .btn")) return toast("Still loading… try again in a second."); openBulkSignin(G, arr); };
   $("#dvAdd").onclick = () => G ? (GUEST_FREE > 0 ? editAccess("guest", null) : toast("All 100 PINs for others are in use. End one first.", 4000)) : editAccess("driver", null);
@@ -1572,39 +1593,39 @@ async function openDrivers(tab){
   draw();
 }
 // ---------- Drivers for Disposal / Commercial: each section has its own list (removing someone here keeps them in Snow) ----------
-async function openSecDrivers(){
-  const sec = window.__SECTION, SN = SEC_NAME[sec], d = $("#dlg");
-  $("#dlgBody").innerHTML = `<h3>👥 ${SN} drivers</h3><p>Loading…</p><footer><button class="btn" id="sdClose">Close</button></footer>`;
-  if (!d.open) d.showModal(); $("#sdClose").onclick = () => d.close();
-  const j = await adminApi("drivers.list", {section: sec}); if (!d.open) return;
-  if (!j || !j.ok){ $("#dlgBody").querySelector("p").textContent = "Couldn't load the drivers: " + apiErr(j); return; }
-  if (j.v < 4){ $("#dlgBody").querySelector("p").innerHTML = "Separate driver lists for Snow, Disposal and Commercial need the updated Google Sheet script. Paste the new <b>Code.gs</b> and deploy a new version, then try again."; return; }
+async function openSecDrivers(sec){
+  sec = sec || DV_SEC || window.__SECTION; DV_SEC = sec; const SN = SEC_NAME[sec], d = $("#dlg");
+  $("#dlgBody").innerHTML = `<h3>👥 Drivers</h3>${dvTabs(sec, "drivers")}<p id="sdLoad">Loading…</p><footer><button class="btn" id="sdClose">Close</button></footer>`;
+  if (!d.open) d.showModal(); $("#sdClose").onclick = () => d.close(); dvWire();
+  const j = await adminApi("drivers.list", {section: sec}); if (!d.open || DV_SEC !== sec || !$("#sdLoad")) return;
+  if (!j || !j.ok){ $("#sdLoad").textContent = "Couldn't load the drivers: " + apiErr(j); return; }
+  if (j.v < 4){ $("#sdLoad").innerHTML = "Separate driver lists for Snow, Disposal and Commercial need the updated Google Sheet script. Paste the new <b>Code.gs</b> and deploy a new version, then try again."; return; }
   const drs = (j.drivers || []).slice().sort((a, b) => a.name.localeCompare(b.name)), others = (j.others || []).slice().sort((a, b) => a.name.localeCompare(b.name));
   const card = inner => `<div style="border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0">${inner}</div>`;
-  $("#dlgBody").innerHTML = `<h3>👥 ${SN} drivers</h3>
+  $("#dlgBody").innerHTML = `<h3>👥 Drivers</h3>${dvTabs(sec, "drivers")}
     <p style="margin-top:0;color:#6b7385;font-size:14px">Only ${SN} uses this list. Removing someone here doesn't remove them from the other sections. Name, PIN and phone are the person's own, so editing them changes them everywhere they drive.</p>
     <div style="max-height:52vh;overflow:auto">${drs.length ? drs.map((x, i) => card(`
       <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b style="font-size:16px">${esc(x.name)}</b>
         <span style="font:700 15px ui-monospace,Consolas,monospace;color:#174ea6">PIN ${esc(x.pin)}</span></div>
       ${x.phone ? `<small style="color:#6b7385;display:block">📱 ${esc(x.phone)}</small>` : ""}
-      <small style="color:#6b7385;display:block;margin-bottom:8px">Also in: ${x.sections.filter(k => k !== sec).map(k => SEC_NAME[k]).join(", ") || "—"}</small>
+      <small style="color:#6b7385;display:block;margin-bottom:8px">Also in: ${(x.sections || []).filter(k => k !== sec).map(k => SEC_NAME[k]).join(", ") || "—"}</small>
       <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn" data-sdedit="${i}" style="min-height:36px">✏️ Edit</button>
         <button class="btn" data-sdsms="${i}" style="min-height:36px">📤 Text sign-in</button>
         <button class="btn danger" data-sddel="${i}" style="min-height:36px">Remove from ${SN}</button></div>`)).join("") : `<p>No ${SN} drivers yet. Tap <b>＋ Add driver</b>.</p>`}</div>
     <footer><button class="btn" id="sdClose">Close</button><button class="btn primary" id="sdAdd">＋ Add driver</button></footer>`;
-  $("#sdClose").onclick = () => d.close();
-  $("#sdAdd").onclick = () => editSecDriver(null, others);
-  $("#dlgBody").querySelectorAll("[data-sdedit]").forEach(b => b.onclick = () => editSecDriver(drs[+b.dataset.sdedit], others));
+  $("#sdClose").onclick = () => d.close(); dvWire();
+  $("#sdAdd").onclick = () => editSecDriver(null, others, sec);
+  $("#dlgBody").querySelectorAll("[data-sdedit]").forEach(b => b.onclick = () => editSecDriver(drs[+b.dataset.sdedit], others, sec));
   $("#dlgBody").querySelectorAll("[data-sdsms]").forEach(b => b.onclick = () => { const x = drs[+b.dataset.sdsms];
     officeSms(b, x.phone, `Hi ${String(x.name).split(" ")[0]}, here's your East-West ${SN} sign-in.\n\nOpen: ${HOSTED}\nYour PIN: ${x.pin}`, {name: x.name}); });
-  $("#dlgBody").querySelectorAll("[data-sddel]").forEach(b => b.onclick = () => { const x = drs[+b.dataset.sddel], rest = x.sections.filter(k => k !== sec);
+  $("#dlgBody").querySelectorAll("[data-sddel]").forEach(b => b.onclick = () => { const x = drs[+b.dataset.sddel], rest = (x.sections || []).filter(k => k !== sec);
     askYes("Remove " + x.name + " from " + SN + "?", rest.length ? `They stay a driver in ${rest.map(k => SEC_NAME[k]).join(" and ")} with the same PIN.` : `${SN} is the only section they're in, so their PIN (${x.pin}) stops working.`, "Remove", async () => {
       const r = await adminApi("drivers.delete", {id: x.id, section: sec});
       if (!r || !r.ok) toast("Couldn't remove: " + apiErr(r), 4000); else toast(x.name + " removed from " + SN);
-      openSecDrivers(); }); });
+      openSecDrivers(sec); }); });
 }
-function editSecDriver(x, others){
-  const sec = window.__SECTION, SN = SEC_NAME[sec];
+function editSecDriver(x, others, sec){
+  sec = sec || DV_SEC || window.__SECTION; const SN = SEC_NAME[sec];
   const fld = "width:100%;box-sizing:border-box;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px";
   const suggest = () => { const r = crypto.getRandomValues(new Uint8Array(4)); let p = ""; r.forEach(v => p += "0123456789"[v % 10]); return p; };
   $("#dlgBody").innerHTML = `<h3>${x ? "Edit " + esc(x.name) : "＋ Add " + SN + " driver"}</h3>
@@ -1621,12 +1642,12 @@ function editSecDriver(x, others){
     <input id="sdPhone" type="tel" inputmode="tel" value="${esc(x && x.phone || "")}" placeholder="e.g. 416 555 0123" style="${fld};margin:4px 0 12px">
     <p id="sdErr" style="color:var(--danger);margin:0;font-size:14px"></p>
     <footer><button class="btn" id="sdBack">Back</button><button class="btn primary" id="sdSave">Save</button></footer>`;
-  $("#sdBack").onclick = () => openSecDrivers();
+  $("#sdBack").onclick = () => openSecDrivers(sec);
   $("#sdGen").onclick = () => { $("#sdPin").value = suggest(); };
   const jb = $("#sdJoin"); if (jb) jb.onclick = async () => { const o = others[+$("#sdPick").value]; if (!o) return toast("Pick someone first.");
     jb.disabled = true; const r = await adminApi("drivers.join", {id: o.id, section: sec});
     if (!r || !r.ok){ jb.disabled = false; return toast("Couldn't add: " + apiErr(r), 4000); }
-    toast(o.name + " added to " + SN); openSecDrivers(); };
+    toast(o.name + " added to " + SN); openSecDrivers(sec); };
   $("#sdSave").onclick = async () => {
     const name = $("#sdName").value.trim().replace(/\s+/g, " "), pin = $("#sdPin").value.replace(/\D/g, ""), phone = $("#sdPhone").value.trim();
     if (!name) return ($("#sdErr").textContent = "Type the driver's name.");
@@ -1635,14 +1656,14 @@ function editSecDriver(x, others){
     const r = await adminApi("drivers.saveBasic", {section: sec, driver: {id: x ? x.id : "", name, pin, phone}});
     if (!r || !r.ok){ $("#sdSave").disabled = false; $("#sdSave").textContent = "Save";
       $("#sdErr").textContent = r && r.error === "pin taken" ? "Someone else already has that PIN. Tap 🎲 New (if they're already a driver in Snow, add them from the list above instead)." : r && r.error === "bad pin format" ? "PINs are 4 numbers, e.g. 4821." : apiErr(r); return; }
-    toast(name + " saved", 3000); openSecDrivers();
+    toast(name + " saved", 3000); openSecDrivers(sec);
   };
 }
 // Add / edit a driver or a guest: name, PIN (drivers) or end time (guests), and which runs or single properties they see.
 function editAccess(kind, x){
   const guest = kind === "guest";
   const sel = new Map();   // run id -> Set of stop numbers
-  S.lists.forEach(l => { if (x && x.runs.includes(l.id)) sel.set(l.id, new Set(x.stops && x.stops[l.id] ? x.stops[l.id] : runStops(l).map(s => s.num))); });
+  snowLists().forEach(l => { if (x && x.runs.includes(l.id)) sel.set(l.id, new Set(x.stops && x.stops[l.id] ? x.stops[l.id] : runStops(l).map(s => s.num))); });
   const suggest = () => { const r = crypto.getRandomValues(new Uint8Array(4)); let p = ""; r.forEach(v => p += "0123456789"[v % 10]); return p; };
   const fld = "width:100%;box-sizing:border-box;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px";
   const endOpts = [["", "Until I end it"], ["today", "End of today"], ["24h", "24 hours from now"], ["3d", "3 days from now"], ["7d", "7 days from now"]];
@@ -1680,7 +1701,7 @@ function editAccess(kind, x){
   const open = new Set();
   const draw = () => {
     const dlgEl = $("#dlg"), keepTop = dlgEl.scrollTop;
-    $("#dvRuns").innerHTML = S.lists.map(l => { const st = runStops(l), cur = sel.get(l.id) || new Set(), n = st.filter(s => cur.has(s.num)).length;
+    $("#dvRuns").innerHTML = snowLists().map(l => { const st = runStops(l), cur = sel.get(l.id) || new Set(), n = st.filter(s => cur.has(s.num)).length;
       return `<div style="border-bottom:1px solid #f0f2f5;padding:6px 0">
         <div style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" data-run="${l.id}" ${n && n === st.length ? "checked" : ""} style="width:22px;height:22px;flex:none;margin:2px 0 0">
           <span style="width:12px;height:12px;border-radius:50%;background:${l.color};flex:none;margin-top:7px"></span>
@@ -1702,7 +1723,7 @@ function editAccess(kind, x){
     dlgEl.scrollTop = keepTop;
   };
   draw();
-  $("#dvAll").onclick = e => { e.preventDefault(); S.lists.forEach(l => sel.set(l.id, new Set(runStops(l).map(s => s.num)))); draw(); };
+  $("#dvAll").onclick = e => { e.preventDefault(); snowLists().forEach(l => sel.set(l.id, new Set(runStops(l).map(s => s.num)))); draw(); };
   $("#dvNone").onclick = e => { e.preventDefault(); sel.clear(); draw(); };
   const gen = $("#dvGen"); if (gen) gen.onclick = () => { $("#dvPin").value = suggest(); };
   const ah = $("#dvAddH"); if (ah) ah.onclick = e => { e.preventDefault(); if ($("#dvHNew")) return;
@@ -1739,7 +1760,7 @@ function editAccess(kind, x){
   $("#dvName").focus();
   $("#dvSave").onclick = async () => {
     const name = $("#dvName").value.trim().replace(/\s+/g, " ");
-    const runs = S.lists.filter(l => sel.has(l.id)).map(l => l.id), stops = {};
+    const runs = snowLists().filter(l => sel.has(l.id)).map(l => l.id), stops = {};
     runs.forEach(id => { const st = runStops(getList(id)), cur = sel.get(id); if (cur.size < st.length) stops[id] = st.map(s => s.num).filter(n => cur.has(n)); });
     if (!name) return ($("#dvErr").textContent = guest ? "Type their name." : "Type the driver's name.");
     let pin = "";
@@ -2880,7 +2901,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-18 l";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-18 m";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -4477,22 +4498,23 @@ if (ADMIN) $("#crewLiveBtn").style.display = "";
 { const n = $("#liveNoteMenu"); if (n && ACCESS && ACCESS.role === "crew" && (ACCESS.kind || "driver") !== "guest") n.style.display = ""; }
 // ---------- Helpers for Disposal / Commercial: the admin adds a helper to a driver (same PIN in every section) ----------
 if (window.__SECTION === "commercial" && ADMIN){ $("#helpersBtn").style.display = ""; $("#helpersBtn").onclick = () => openHelpers(); }
-async function openHelpers(pick){
-  $("#dlgBody").innerHTML = `<h3>👷 Helpers</h3><p>Loading drivers…</p><footer><button class="btn" id="hpClose">Close</button></footer>`;
-  const d = $("#dlg"); if (!d.open) d.showModal(); $("#hpClose").onclick = () => d.close();
-  const j = await adminApi("drivers.list", {section: window.__SECTION}); if (!d.open) return;
+async function openHelpers(pick, sec){
+  sec = sec || DV_SEC || window.__SECTION; DV_SEC = sec;
+  $("#dlgBody").innerHTML = `<h3>👥 Drivers</h3>${dvTabs(sec, "helpers")}<p>Loading drivers…</p><footer><button class="btn" id="hpClose">Close</button></footer>`;
+  const d = $("#dlg"); if (!d.open) d.showModal(); $("#hpClose").onclick = () => d.close(); dvWire();
+  const j = await adminApi("drivers.list", {section: sec}); if (!d.open) return;
   if (!j || !j.ok){ $("#dlgBody").querySelector("p").textContent = "Couldn't load the drivers: " + apiErr(j); return; }
   const drs = (j.drivers || []).slice().sort((a, b) => a.name.localeCompare(b.name));
   const cur = drs.find(x => x.id === pick) || null;
   const fld = "width:100%;box-sizing:border-box;font-size:16px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;min-height:42px";
-  $("#dlgBody").innerHTML = `<h3>👷 Helpers</h3>
+  $("#dlgBody").innerHTML = `<h3>👥 Drivers</h3>${dvTabs(sec, "helpers")}
     <p style="margin-top:0;color:#6b7385;font-size:14px">A helper rides with one driver and sees that driver's work in every section (Snow, Disposal, Commercial). Their PIN is the same everywhere. The helper's phone number must already be in 👥 Drivers › 🎫 Others.</p>
     <label style="font-weight:600">Driver</label>
     <select id="hpDrv" style="${fld};margin:4px 0 10px"><option value="">— Pick a driver —</option>${drs.map(x => `<option value="${esc(x.id)}" ${cur && cur.id === x.id ? "selected" : ""}>${esc(x.name)}${(x.helpers || []).length ? " · " + x.helpers.length + " helper" + (x.helpers.length === 1 ? "" : "s") : ""}</option>`).join("")}</select>
     <div id="hpBody">${cur ? "" : `<p style="color:#6b7385">Pick a driver to see or add their helpers.</p>`}</div>
     <footer><button class="btn" id="hpClose">Close</button></footer>`;
-  $("#hpClose").onclick = () => d.close();
-  $("#hpDrv").onchange = () => openHelpers($("#hpDrv").value);
+  $("#hpClose").onclick = () => d.close(); dvWire();
+  $("#hpDrv").onchange = () => openHelpers($("#hpDrv").value, sec);
   if (!cur) return;
   const hs = cur.helpers || [];
   $("#hpBody").innerHTML = (hs.length ? hs.map(h => `<div style="border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin:6px 0">
@@ -4512,15 +4534,15 @@ async function openHelpers(pick){
     $("#hpGo").disabled = true;
     const r = await adminApi("helpers.save", {helper: {driverId: cur.id, name: nm, phone: ph, canSubmit}});
     if (!r || !r.ok){ $("#hpGo").disabled = false; return toast(r && /^(not in others|phone|already helper|helper elsewhere)$/.test(r.error) ? helperErr(r) : "Couldn't add: " + apiErr(r), 4000); }
-    sendHelperPin(r.helper, cur.name, () => openHelpers(cur.id)); };
-  $("#hpBody").querySelectorAll("[data-hsend]").forEach(b => b.onclick = () => { const h = hs.find(q => q.id === b.dataset.hsend); if (h) sendHelperPin(h, cur.name, () => openHelpers(cur.id)); });
+    sendHelperPin(r.helper, cur.name, () => openHelpers(cur.id, sec)); };
+  $("#hpBody").querySelectorAll("[data-hsend]").forEach(b => b.onclick = () => { const h = hs.find(q => q.id === b.dataset.hsend); if (h) sendHelperPin(h, cur.name, () => openHelpers(cur.id, sec)); });
   $("#hpBody").querySelectorAll("[data-hperm]").forEach(c => c.onchange = async () => { const h = hs.find(q => q.id === c.dataset.hperm); if (!h) return; c.disabled = true;
     const r = await adminApi("helpers.permission", {id: h.id, canSubmit: c.checked}); c.disabled = false;
     if (!r || !r.ok){ c.checked = !c.checked; return toast("Couldn't change: " + apiErr(r), 4000); }
     toast(`${h.name}: ${c.checked ? "can record work" : "view only"}`, 3000); });
   $("#hpBody").querySelectorAll("[data-hdel]").forEach(b => b.onclick = async () => { const h = hs.find(q => q.id === b.dataset.hdel); if (!h) return;
     b.disabled = true; const r = await adminApi("helpers.delete", {id: h.id}); if (!r || !r.ok){ b.disabled = false; return toast("Couldn't remove: " + apiErr(r), 4000); }
-    toast((h.name || "Helper") + " removed. Their PIN stops working within 2 minutes."); openHelpers(cur.id); });
+    toast((h.name || "Helper") + " removed. Their PIN stops working within 2 minutes."); openHelpers(cur.id, sec); });
 }
 // ---------- East-West Commercial: M-F and MP M-S routes from the commercial database; the admin gives each route to a driver ----------
 if (window.__SECTION === "commercial"){
@@ -4535,29 +4557,31 @@ if (window.__SECTION === "commercial"){
     S.lists = m.lists; if (ui.openList && !getList(ui.openList)) ui.openList = null; renderSide(); renderMap(); };
   setInterval(async () => { if (document.hidden || NAV.on || $("#dlg").open) return; const j = await fetchComm(); if (j && j.ok) applyComm(j); }, 5 * 60000);
   if (!ADMIN && !S.lists.length) setTimeout(() => toast("No commercial routes are given to you yet. The office assigns them.", 5000), 800);
-  $("#commAssignBtn").onclick = async () => {
-    $("#dlgBody").innerHTML = `<h3>🚚 Assign routes</h3><p>Loading…</p>`;
-    const d = $("#dlg"); if (!d.open) d.showModal();
-    const j = await fetchComm(); if (!d.open) return;
-    if (!j || !j.ok){ $("#dlgBody").innerHTML = `<h3>🚚 Assign routes</h3><p>Couldn't load the routes: ${esc(apiErr(j))}</p><footer><button class="btn" id="caClose">Close</button></footer>`; $("#caClose").onclick = () => d.close(); return; }
+  window.__applyComm = applyComm;
+}
+async function openCommAssign(){
+    DV_SEC = "commercial";
+    $("#dlgBody").innerHTML = `<h3>👥 Drivers</h3>${dvTabs("commercial", "assign")}<p>Loading…</p>`;
+    const d = $("#dlg"); if (!d.open) d.showModal(); dvWire();
+    let j = null; try { j = await adminApi("commercial.list"); } catch(e){} if (!d.open || DV_SEC !== "commercial") return;
+    if (!j || !j.ok){ $("#dlgBody").innerHTML = `<h3>👥 Drivers</h3>${dvTabs("commercial", "assign")}<p>Couldn't load the routes: ${esc(apiErr(j))}</p><footer><button class="btn" id="caClose">Close</button></footer>`; $("#caClose").onclick = () => d.close(); dvWire(); return; }
     const drs = (j.drivers || []).slice().sort((a, b) => a.name.localeCompare(b.name)), sync = j.sync;
     const opts = r => `<option value="">— No driver —</option>` + drs.map(x => `<option value="${esc(x.id)}" ${x.id === r.driverId ? "selected" : ""}>${esc(x.name)}</option>`).join("");
     const grp = g => { const rs = (j.routes || []).filter(r => r.group === g); return rs.length ? rs.map(r => `<div class="row" style="justify-content:space-between;gap:8px;margin:12px 0;align-items:center;flex-wrap:nowrap">
         <span style="min-width:0"><b style="font-size:17px">${esc(g)}</b><br><small style="color:#6b7385">Today: ${esc(r.name.replace(/^.*?·\s*/, ""))} · ${r.stops.length} stop${r.stops.length === 1 ? "" : "s"} due</small></span>
         <select data-cnum="${esc(r.num)}" style="font-size:16px;padding:8px;border:1px solid var(--line);border-radius:10px;max-width:55%">${opts(r)}</select></div>`).join("") : ""; };
-    $("#dlgBody").innerHTML = `<h3>🚚 Assign routes</h3>
+    $("#dlgBody").innerHTML = `<h3>👥 Drivers</h3>${dvTabs("commercial", "assign")}
       <p style="margin-top:0;color:#6b7385;font-size:14px">Pick who drives M-F and who drives MP M-S. It stays the same every day: each morning they (and their helpers) see that day's stops under East-West Commercial. M-F only shows what the run-sheet calendar says is due that day.</p>
       ${grp("M-F")}${grp("MP M-S")}
       <p style="font-size:13px;color:#6b7385;margin-top:14px">${sync ? "Routes last synced from the commercial database " + new Date(sync.t).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}) + "." : "No routes synced yet."} To update them, use ⟳ Sync commercial on the commercial database page (Menu › ⚙ Settings has the button).</p>
       <footer><button class="btn primary" id="caClose">Done</button></footer>`;
-    $("#caClose").onclick = () => { d.close(); applyComm(j); };
+    dvWire(); $("#caClose").onclick = () => { d.close(); if (window.__applyComm) window.__applyComm(j); };
     $("#dlgBody").querySelectorAll("[data-cnum]").forEach(sel => sel.onchange = async () => {
       const r = j.routes.find(x => x.num === sel.dataset.cnum); sel.disabled = true;
       const res = await adminApi("commercial.assign", {num: r.num, driverId: sel.value}); sel.disabled = false;
       if (!res || !res.ok){ sel.value = r.driverId || ""; return toast("Couldn't save: " + apiErr(res), 4000); }
       const dr = drs.find(x => x.id === sel.value); r.driverId = dr ? dr.id : ""; r.driver = dr ? dr.name : "";
       toast(r.group + (dr ? " → " + dr.name : ": no driver"), 2500); });
-  };
 }
 // ---------- East-West Disposal: today's sales orders, refreshed every minute; the admin assigns drivers ----------
 const DISP = {sig: "", pending: null, timer: null};
@@ -4584,13 +4608,19 @@ if (window.__SECTION === "disposal"){
     const was = (window.__DISP && window.__DISP.orders || []).length;
     DISP.sig = sig; DISP.told = false; applyDisp(j);
     if (!ADMIN) toast(j.orders.length > was ? "🚛 New order added to your list" : "🚛 Your orders were updated", 3500);
-    if ($("#dlg").open && $("#asList")) openAssign();
+    if ($("#dlg").open && $("#asList") && DV_SEC === "disposal") openAssign();
   }, 60000);
   setInterval(() => { if (!NAV.on && DISP.pending){ const j = DISP.pending; DISP.pending = null; DISP.sig = JSON.stringify(j.orders || []); DISP.told = false; applyDisp(j); } }, 5000);
 }
 function dispAgo(t){ if (!t) return "never"; const s = Math.round((Date.now() - t) / 1000); return s < 90 ? "just now" : s < 3600 ? Math.round(s / 60) + " min ago" : new Date(t).toLocaleString([], {hour: "numeric", minute: "2-digit", month: "short", day: "numeric"}); }
-function openAssign(){
-  const j = window.__DISP || {orders: [], drivers: []}, drs = (j.drivers || []).slice().sort((a, b) => a.name.localeCompare(b.name));
+async function openAssign(fromHub){
+  DV_SEC = "disposal";
+  if (window.__SECTION !== "disposal" && (fromHub || !window.__DISP_ADM)){
+    const d0 = $("#dlg"); $("#dlgBody").innerHTML = `<h3>👥 Drivers</h3>${dvTabs("disposal", "assign")}<p>Loading today's orders…</p>`; if (!d0.open) d0.showModal(); dvWire();
+    let f = null; try { f = await adminApi("disposal.list"); } catch(e){} if (!d0.open || DV_SEC !== "disposal") return;
+    if (!f || !f.ok){ $("#dlgBody").querySelector("p").textContent = "Couldn't load today's orders: " + apiErr(f); return; }
+    window.__DISP_ADM = f; }
+  const j = (window.__SECTION === "disposal" ? window.__DISP : window.__DISP_ADM) || {orders: [], drivers: []}, drs = (j.drivers || []).slice().sort((a, b) => a.name.localeCompare(b.name));
   const sync = j.sync, stale = !sync || Date.now() - sync.t > 5 * 60e3;
   const opts = sel => `<option value="">— Not assigned —</option>` + drs.map(d => `<option value="${esc(d.id)}" ${d.id === sel ? "selected" : ""}>${esc(d.name)}</option>`).join("");
   const row = o => `<div style="border:1px solid ${o.status === "check" ? "#f29900" : "var(--line)"};background:${o.status === "check" ? "#fff8e6" : "#fff"};border-radius:12px;padding:10px 12px;margin:8px 0">
@@ -4603,12 +4633,12 @@ function openAssign(){
         ${o.dispatchDriver && !/^(HOLD|TBD|NONE)\W*$/i.test(o.dispatchDriver) ? `<label style="display:flex;gap:6px;align-items:center;font-size:13px;color:#6b7385;width:100%"><input type="checkbox" data-arem="${esc(o.id)}"> Always match "${esc(o.dispatchDriver)}" to this driver</label>` : ""}
       </div></div>`;
   const chk = (j.orders || []).filter(o => o.status === "check"), ok = (j.orders || []).filter(o => o.status !== "check");
-  $("#dlgBody").innerHTML = `<h3>🚛 Assign drivers · today</h3>
+  $("#dlgBody").innerHTML = `<h3>👥 Drivers</h3>${dvTabs("disposal", "assign")}
     <p style="font-size:14px;margin-top:0;color:${stale ? "var(--danger)" : "#6b7385"}">${sync ? `Orders from dispatch updated ${dispAgo(sync.t)} · ${sync.count} orders` : "No orders received from dispatch yet."}${stale ? ` Is the dispatch sync tab open on the office computer? <a href="${esc(DSYNC_BOOKMARKLET)}" data-bm="1" style="font-weight:600">⟳ Sync dispatch</a> (drag to the bookmarks bar there)` : ""}</p>
     <div id="asList">${chk.length ? `<h4 style="margin:10px 0 0;color:#b06000">⚠️ Check these (${chk.length}). Not sent to anyone until confirmed</h4>${chk.map(row).join("")}` : ""}
     <h4 style="margin:14px 0 0">Assigned (${ok.length})</h4>${ok.map(row).join("") || `<p style="color:#6b7385">None yet.</p>`}</div>
     <footer><button class="btn primary" type="button" id="asClose">Done</button></footer>`;
-  const d = $("#dlg"); if (!d.open) d.showModal();
+  const d = $("#dlg"); if (!d.open) d.showModal(); dvWire();
   $("#asClose").onclick = () => d.close();
   d.querySelectorAll("[data-bm]").forEach(a => a.onclick = ev => { ev.preventDefault(); toast("Drag this link to the bookmarks bar on the office computer.", 3500); });
   const send = async (id, driverId, btn) => {
@@ -4616,9 +4646,10 @@ function openAssign(){
     const r = await adminApi("disposal.assign", {id, driverId, date: j.date, remember: !!(rem && rem.checked)});
     if (!r || !r.ok){ toast("Couldn't save that: " + apiErr(r), 4000); btn && (btn.disabled = false); return; }
     const o = (j.orders || []).find(x => x.id === id); if (o) Object.assign(o, r.order);
-    if (r.also){ const f = await adminApi("disposal.list", {date: j.date}); if (f && f.ok) window.__DISP = f; }
+    if (r.also){ const f = await adminApi("disposal.list", {date: j.date}); if (f && f.ok){ if (window.__SECTION === "disposal") window.__DISP = f; else window.__DISP_ADM = f; } }
     toast(driverId ? `✓ #${r.order.pin} → ${r.order.driver}${r.also ? ` (and ${r.also} more ${r.order.dispatchDriver} orders)` : ""}` : `#${r.order.pin} unassigned`, 3000);
     const st = d.querySelector("#asList").scrollTop; openAssign();
+    if (window.__SECTION !== "disposal") return;
     const S0 = window.__DISP; const n = (S0.orders || []).filter(o => o.status === "check").length, ac = $("#assignCheck"); if (ac) ac.textContent = n ? "· " + n + " to check" : "";
     const l = S.lists[0]; if (l){ l.places = window.__dispMap(S0, true).lists[0].places; renderSide(); renderMap(); }
   };

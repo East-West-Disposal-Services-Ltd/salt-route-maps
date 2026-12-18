@@ -61,10 +61,12 @@
   body:not(.viewonly) #pxTimeCards{order:14} body.viewonly #pxTimeCards{display:none!important} body.viewonly #pxNewList{display:none!important}
   #side .toolbar:has(#newList){display:none!important}   /* ＋ New list lives in the ☰ menu now; Show all removed */
   body:not(.viewonly) #pinWrap{order:63} body:not(.viewonly) #lineWrap{order:64}
-  body:not(.viewonly) #driversBtn{order:70} body:not(.viewonly) #assignBtn{order:71} body:not(.viewonly) #commAssignBtn{order:72} body:not(.viewonly) #helpersBtn{order:73}
+  body:not(.viewonly) #hdrTools > #driversBtn{order:15} #hdrTools:not(.dash-open) > #driversBtn{display:none!important}
+  #hdrTools.dash-open > #driversBtn{padding-left:44px!important;background:#191b20!important}
+  #hdrTools > #assignBtn,#hdrTools > #commAssignBtn,#hdrTools > #helpersBtn{display:none!important}
   #undoBtn{display:none!important}   /* Undo removed from the menu */ body:not(.viewonly) #pxSections{order:80} body:not(.viewonly) #pxTruck{order:85}
   body:not(.viewonly) #pxLang,body:not(.viewonly) #pxContacts{display:none!important}
-  body:not(.viewonly) #hdrTools #driversBtn{border-top:1px solid #2c3038!important;margin-top:6px}
+  body:not(.viewonly) #hdrTools #crewLiveBtn{border-top:1px solid #2c3038!important;margin-top:6px}
   body.viewonly #hdrTools #pxTruck{border-top:1px solid #2c3038!important;margin-top:6px}
   #pxClockL{display:inline-flex;align-items:center;gap:18px}
   /* ▸ / ▾ on rows that open more rows (Settings, the crew Dashboard) */
@@ -185,6 +187,12 @@
   .tcf-sel{width:100%;box-sizing:border-box;font:15px system-ui;padding:11px 12px;border:1px solid #dadce0;border-radius:6px;background:#fff;color:#9aa0a6}
   .tcf-sel.set{color:#202124}
   .tcf-go{width:100%;min-height:44px;justify-content:center;margin-top:8px} .tcf-clear{border:0;background:none;color:#1a73e8;font:600 14px system-ui;cursor:pointer;padding:6px}
+  .dv-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 8px}
+  .dv-tab{flex:1 1 auto;border:1.5px solid var(--line);background:#fff;border-radius:10px;padding:9px 10px;font:700 14.5px system-ui;color:#3c4352;cursor:pointer;white-space:nowrap}
+  .dv-tab.on{background:#1a73e8;border-color:#1a73e8;color:#fff}
+  .dv-subs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px;padding:4px;background:#f1f3f7;border-radius:12px}
+  .dv-sub{flex:1 1 auto;border:0;background:none;border-radius:9px;padding:8px 10px;font:600 14px system-ui;color:#3c4352;cursor:pointer;white-space:nowrap}
+  .dv-sub.on{background:#fff;color:#1a56c4;box-shadow:0 1px 3px rgba(0,0,0,.12)}
   .tcf-row{display:flex;flex-direction:column;align-items:stretch;gap:4px} .tcf-row span{color:#6b7385;font-size:13px;padding-left:4px} .tcf-row input{min-width:0}
   .tcp-list{display:flex;flex-direction:column;gap:6px}
   .tcp-row{display:grid;grid-template-columns:1fr 120px 120px;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
