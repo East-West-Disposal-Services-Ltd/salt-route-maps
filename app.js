@@ -917,6 +917,7 @@ async function officeSms(btn, phone, text, opts){
 }
 async function openSms(){
   if (!ADMIN) return;
+  screenIs(null, []);
   $("#dlgBody").innerHTML = `<h3>💬 Text crew</h3><p>Loading phone numbers…</p><footer><button class="btn" id="smClose">Close</button></footer>`;
   const d = $("#dlg"); if (!d.open) d.showModal(); $("#smClose").onclick = () => d.close();
   const [dj, gj] = await Promise.all([adminApi("drivers.list"), adminApi("guests.list")]); if (!d.open) return;
@@ -975,6 +976,7 @@ async function openSms(){
 // 🔔 Send notification (admin): pick drivers / helpers and write the message; it shows on phones that turned notifications on
 async function openPushSend(){
   if (!ADMIN) return;
+  screenIs(null, []);
   $("#dlgBody").innerHTML = `<h3>🔔 Send notification</h3><p>Loading the crew…</p><footer><button class="btn" id="pnClose">Close</button></footer>`;
   const d = $("#dlg"); if (!d.open) d.showModal(); $("#pnClose").onclick = () => d.close();
   const dj = await adminApi("drivers.list"); if (!d.open) return;
@@ -1409,16 +1411,70 @@ async function postText(url, text){
   if (H){ const r = await H.post({url, headers: {"Content-Type": "text/plain;charset=utf-8"}, data: text}); return typeof r.data === "string" ? JSON.parse(r.data) : r.data; }
   const r = await fetch(url, {method: "POST", headers: {"Content-Type": "text/plain;charset=utf-8"}, body: text}); return r.json();
 }
-async function apiCall(body, ms = 20000){
-  if (NATIVE && document.hidden && logUrl()) return postText(logUrl(), JSON.stringify(body));
+// ⚡ The Google Sheet script can be slow to wake up or drop a request now and then. So:
+// · lookups (lists) are retried automatically, with a longer wait each time, and never sent twice at once;
+// · admins get the last answer instantly from a saved copy while a fresh one loads, and the open screen updates itself;
+// · the lists are fetched in the background every few minutes, which also keeps the script awake.
+// Anything that changes data (save, send, delete) is sent once and never retried, so nothing happens twice.
+const API_READ = /^(drivers\.list|guests\.list|commercial\.list|disposal\.list|live\.list|push\.ids|dash\.link|login|commercial\.mine|disposal\.mine)$/;
+const API_INFLIGHT = {};
+async function apiOnce(body, ms){
   if (window.__rmApi) return window.__rmApi(body, ms);
   const url = logUrl(); if (!url) throw new Error("no server");
-  const r = await fetch(url, {method: "POST", headers: {"Content-Type": "text/plain;charset=utf-8"}, body: JSON.stringify(body)}); return r.json();
+  const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
+  try { const r = await fetch(url, {method: "POST", headers: {"Content-Type": "text/plain;charset=utf-8"}, body: JSON.stringify(body), signal: c.signal}); return await r.json(); }
+  finally { clearTimeout(t); }
 }
+async function apiCall(body, ms = 20000){
+  if (NATIVE && document.hidden && logUrl()) return postText(logUrl(), JSON.stringify(body));
+  if (!API_READ.test(body && body.action || "")) return apiOnce(body, Math.max(ms, 30000));
+  const key = JSON.stringify(body); if (API_INFLIGHT[key]) return API_INFLIGHT[key];
+  const run = (async () => { let err;
+    for (let i = 0; i < 3; i++){
+      try { const j = await apiOnce(body, Math.max(ms, 25000) + i * 15000);
+        if (j && j.ok === false && /too many|timed? ?out|service|busy|exceeded|lock/i.test(j.error || "") && i < 2){ err = new Error(j.error); }
+        else return j; }
+      catch(e){ err = e; }
+      if (!navigator.onLine) break;
+      await new Promise(r => setTimeout(r, 800 + i * 1500));
+    }
+    throw err || new Error("offline"); })();
+  API_INFLIGHT[key] = run; try { return await run; } finally { delete API_INFLIGHT[key]; }
+}
+const API_CACHE_K = "routemaps:apiCache", SCREEN = {fn: null, args: [], tok: 0};
+const apiCacheAll = () => { try { return JSON.parse(localStorage.getItem(API_CACHE_K)) || {}; } catch(e){ return {}; } };
+const apiCacheSet = (k, v) => { try { const m = apiCacheAll(); m[k] = {t: Date.now(), v}; localStorage.setItem(API_CACHE_K, JSON.stringify(m)); } catch(e){} };
+// remember which screen is showing, so it can redraw itself when fresher data comes in
+function screenIs(fn, args, sel){ SCREEN.fn = fn; SCREEN.args = [...(args || [])]; SCREEN.sel = sel || ""; SCREEN.tok++; }
 async function adminApi(action, extra = {}){
   const ak = await getAdminKeys(); if (!ak) return null;
-  try { return await apiCall({action, admin: ak.pw, ...extra}); } catch(e){ return {ok: false, error: "offline"}; }
+  const body = {action, admin: ak.pw, ...extra};
+  if (!API_READ.test(action)){
+    let j; try { j = await apiCall(body); } catch(e){ return {ok: false, error: "offline"}; }
+    if (j && j.ok) try { localStorage.removeItem(API_CACHE_K); } catch(e){}   // something changed: lists load fresh next time
+    return j;
+  }
+  const key = action + "|" + JSON.stringify(extra), hit = apiCacheAll()[key];
+  const fresh = (async () => { let j; try { j = await apiCall(body); } catch(e){ return {ok: false, error: "offline"}; } if (j && j.ok) apiCacheSet(key, j); return j; })();
+  if (hit && hit.v && hit.v.ok && Date.now() - hit.t < 7 * 864e5){
+    const tok = SCREEN.tok, fn = SCREEN.fn, args = SCREEN.args, sel = SCREEN.sel;
+    fresh.then(j => { if (!j || !j.ok || JSON.stringify(j) === JSON.stringify(hit.v)) return;
+      if (fn && tok === SCREEN.tok && $("#dlg").open && sel && $(sel) && !$("#dlg").querySelector("textarea:focus,input:focus")) try { fn(...args); } catch(e){} });
+    return hit.v;   // instant: the saved copy; the screen redraws if the fresh answer differs
+  }
+  return fresh;
 }
+// keep the admin lists (and the full dashboard) fresh in the background: opening them is instant
+async function apiWarm(){
+  if (!ADMIN || document.hidden || !logUrl() || !navigator.onLine) return;
+  const go = async (a, x) => { try { await adminApiQuiet(a, x); } catch(e){} };
+  await go("drivers.list", {section: "snow"}); await go("guests.list", {}); await go("drivers.list", {});
+  try { if (DASH_URL) await dashFetch(dashToday()); } catch(e){}
+}
+async function adminApiQuiet(action, extra){ const ak = await getAdminKeys(); if (!ak) return;
+  const j = await apiCall({action, admin: ak.pw, ...extra}); if (j && j.ok) apiCacheSet(action + "|" + JSON.stringify(extra), j); }
+setTimeout(apiWarm, 4000); setInterval(apiWarm, 4 * 60000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - (SCREEN.warmT || 0) > 60000){ SCREEN.warmT = Date.now(); apiWarm(); } });
 const runName = id => (getList(id) || {}).name || "(run not on the site)";
 const apiErr = j => !j ? "" : j.error === "offline" ? "Couldn't reach your Google Sheet. Check your connection." :
   j.error === "not admin" ? "The Google Sheet script doesn't have the new admin password yet. Update Code.gs (see instructions)." :
@@ -1507,6 +1563,7 @@ function dvWire(){
 }
 async function openDrivers(tab){
   if (!ADMIN) return;
+  screenIs(openDrivers, arguments, "#dvBody");
   if (tab === "drivers") tab = "snow";
   if (!tab) tab = DV_SEC || (window.__SECTION === "disposal" || window.__SECTION === "commercial" ? window.__SECTION : (DV_TAB === "guests" ? "guests" : "snow"));
   DV_SEC = tab;
@@ -1594,6 +1651,7 @@ async function openDrivers(tab){
 }
 // ---------- Drivers for Disposal / Commercial: each section has its own list (removing someone here keeps them in Snow) ----------
 async function openSecDrivers(sec){
+  screenIs(openSecDrivers, arguments, "#sdAdd,#sdLoad");
   sec = sec || DV_SEC || window.__SECTION; DV_SEC = sec; const SN = SEC_NAME[sec], d = $("#dlg");
   $("#dlgBody").innerHTML = `<h3>👥 Drivers</h3>${dvTabs(sec, "drivers")}<p id="sdLoad">Loading…</p><footer><button class="btn" id="sdClose">Close</button></footer>`;
   if (!d.open) d.showModal(); $("#sdClose").onclick = () => d.close(); dvWire();
@@ -2903,7 +2961,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-18 p";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-18 q";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3400,8 +3458,13 @@ function dashSave(url, html){
     localStorage.setItem(DASH_KEEP, JSON.stringify(out)); } catch(e){ try { localStorage.removeItem(DASH_KEEP); } catch(_){} }
 }
 async function dashFetch(url){
-  const r = await fetch(url + (url.includes("?") ? "&" : "?") + "raw=1", {credentials: "omit"}); const j = await r.json();
-  if (!j || !j.ok || !j.html) throw new Error("no page"); dashSave(url, j.html); return j.html;
+  let err; for (let i = 0; i < 3; i++){
+    try { const c = new AbortController(), t = setTimeout(() => c.abort(), 30000 + i * 15000);
+      const r = await fetch(url + (url.includes("?") ? "&" : "?") + "raw=1", {credentials: "omit", signal: c.signal}); const j = await r.json(); clearTimeout(t);
+      if (!j || !j.ok || !j.html) throw new Error("no page"); dashSave(url, j.html); return j.html; }
+    catch(e){ err = e; if (!navigator.onLine) break; await new Promise(r => setTimeout(r, 800 + i * 1500)); }
+  }
+  throw err;
 }
 function dashBadge(text, onTap){
   let b = $("#dashBadge");
@@ -4529,6 +4592,7 @@ if (ADMIN) $("#crewLiveBtn").style.display = "";
 // ---------- Helpers for Disposal / Commercial: the admin adds a helper to a driver (same PIN in every section) ----------
 if (window.__SECTION === "commercial" && ADMIN){ $("#helpersBtn").style.display = ""; $("#helpersBtn").onclick = () => openHelpers(); }
 async function openHelpers(pick, sec){
+  screenIs(openHelpers, arguments, "#hpDrv");
   sec = sec || DV_SEC || window.__SECTION; DV_SEC = sec;
   $("#dlgBody").innerHTML = `<h3>👥 Drivers</h3>${dvTabs(sec, "helpers")}<p>Loading drivers…</p><footer><button class="btn" id="hpClose">Close</button></footer>`;
   const d = $("#dlg"); if (!d.open) d.showModal(); $("#hpClose").onclick = () => d.close(); dvWire();
@@ -4590,6 +4654,7 @@ if (window.__SECTION === "commercial"){
   window.__applyComm = applyComm;
 }
 async function openCommAssign(){
+  screenIs(openCommAssign, arguments, "[data-cnum],#caClose");
     DV_SEC = "commercial";
     $("#dlgBody").innerHTML = `<h3>👥 Drivers</h3>${dvTabs("commercial", "assign")}<p>Loading…</p>`;
     const d = $("#dlg"); if (!d.open) d.showModal(); dvWire();
@@ -4644,6 +4709,7 @@ if (window.__SECTION === "disposal"){
 }
 function dispAgo(t){ if (!t) return "never"; const s = Math.round((Date.now() - t) / 1000); return s < 90 ? "just now" : s < 3600 ? Math.round(s / 60) + " min ago" : new Date(t).toLocaleString([], {hour: "numeric", minute: "2-digit", month: "short", day: "numeric"}); }
 async function openAssign(fromHub){
+  screenIs(openAssign, arguments, "#asList");
   DV_SEC = "disposal";
   if (window.__SECTION !== "disposal" && (fromHub || !window.__DISP_ADM)){
     const d0 = $("#dlg"); $("#dlgBody").innerHTML = `<h3>👥 Drivers</h3>${dvTabs("disposal", "assign")}<p>Loading today's orders…</p>`; if (!d0.open) d0.showModal(); dvWire();
