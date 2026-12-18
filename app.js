@@ -2880,7 +2880,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-18 e";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-18 g";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3305,7 +3305,7 @@ async function openDumps(){
 // 📇 Crew contacts: drivers with routes assigned can reach the other drivers and helpers
 async function openContacts(){
   if (!IS_DRIVER || !ACCESS || !ACCESS.pin) return;
-  $("#dlgBody").innerHTML = `<h3>📇 Crew contacts</h3><p>Loading…</p><footer><button class="btn" id="ccClose">Close</button></footer>`;
+  $("#dlgBody").innerHTML = `<h3>📞 Crew</h3><p>Loading…</p><footer><button class="btn" id="ccClose">Close</button></footer>`;
   const d = $("#dlg"); if (!d.open) d.showModal(); $("#ccClose").onclick = () => d.close();
   let j = null; try { j = await apiCall({action: "crew.directory", pin: ACCESS.pin, section: window.__SECTION || "snow"}); } catch(e){}
   if (!d.open) return;
@@ -3314,7 +3314,7 @@ async function openContacts(){
   if (!j.assigned){ body.textContent = "Crew contacts show up once the office assigns you routes."; return; }
   const ppl = j.people || [], fld = "width:100%;box-sizing:border-box;font-size:16px;padding:9px 11px;border:1px solid var(--line);border-radius:10px";
   const fmt = n => n.length === 10 ? `(${n.slice(0, 3)}) ${n.slice(3, 6)}-${n.slice(6)}` : n;
-  $("#dlgBody").innerHTML = `<h3>📇 Crew contacts</h3>
+  $("#dlgBody").innerHTML = `<h3>📞 Crew</h3>
     <input id="ccQ" type="search" placeholder="🔍 Search name or truck" style="${fld};margin-bottom:8px">
     <div id="ccList" style="max-height:55vh;overflow:auto">${ppl.map(p => `<div data-q="${esc((p.name + " " + p.kind + " " + (p.with || "") + " " + (p.truck || "") + " " + p.phone).toLowerCase())}" style="border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:6px 0;display:flex;gap:10px;align-items:center">
       <div style="flex:1;min-width:0"><b>${esc(p.name)}</b><small style="display:block;color:#6b7385">${p.kind === "Helper" ? "👷 Helper" + (p.with ? " · rides with " + esc(p.with) : "") : "🚚 Driver" + (p.truck ? " · truck " + esc(p.truck) : "")} · ${esc(fmt(p.phone))}</small></div>
