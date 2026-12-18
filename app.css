@@ -60,7 +60,7 @@
   #side .toolbar:has(#newList){display:none!important}   /* ＋ New list lives in the ☰ menu now; Show all removed */
   body:not(.viewonly) #pinWrap{order:63} body:not(.viewonly) #lineWrap{order:64}
   body:not(.viewonly) #driversBtn{order:70} body:not(.viewonly) #assignBtn{order:71} body:not(.viewonly) #commAssignBtn{order:72} body:not(.viewonly) #helpersBtn{order:73}
-  body:not(.viewonly) #undoBtn{order:74} body:not(.viewonly) #pxSections{order:80} body:not(.viewonly) #pxTruck{order:85}
+  #undoBtn{display:none!important}   /* Undo removed from the menu */ body:not(.viewonly) #pxSections{order:80} body:not(.viewonly) #pxTruck{order:85}
   body:not(.viewonly) #pxLang,body:not(.viewonly) #pxContacts{display:none!important}
   body:not(.viewonly) #hdrTools #driversBtn{border-top:1px solid #2c3038!important;margin-top:6px}
   body.viewonly #hdrTools #pxTruck{border-top:1px solid #2c3038!important;margin-top:6px}

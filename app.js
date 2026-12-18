@@ -398,7 +398,7 @@ function hideBadge(){ const n = S.lists.filter(isHid).length, b = $("#hideN"), b
   b.textContent = n ? n : ""; b.style.display = n ? "" : "none"; btn.classList.toggle("primary", !!n); btn.title = n ? n + " run" + (n === 1 ? "" : "s") + " hidden: tap to choose" : "Choose which runs to show"; }
 function openHide(){
   const d = $("#dlg"), hid = hiddenRuns();
-  $("#dlgBody").innerHTML = `<h3>🙈 Show / hide runs</h3>
+  $("#dlgBody").innerHTML = `<h3>Show / hide runs</h3>
     <p style="color:#6b7385;margin:0 0 6px">Ticked runs show on the map and list. This only changes this device.</p>
     <div style="display:flex;justify-content:space-between;margin:4px 0"><a href="#" id="hdAll">Show all</a><a href="#" id="hdNone">Hide all</a></div>
     <div style="max-height:55vh;overflow:auto">${S.lists.map((l, i) => `<label style="display:flex;gap:10px;align-items:center;padding:9px 2px;border-bottom:1px solid var(--line)">
@@ -551,7 +551,7 @@ function listsView(){
   <div class="section-title">Lists · ${S.lists.length} · ${total} calls</div>
   ${S.publishedAt ? `<div class="updated">🕒 Routes last updated ${fmtStamp(S.publishedAt)}</div>` : ""}
   ${ACCESS && ACCESS.role === "crew" ? `<div class="updated">👤 Signed in as <b>${esc(ACCESS.name)}</b>${ACCESS.offline ? " · offline, showing your saved runs" : ""}</div>` : ""}
-  ${S.lists.some(isHid) ? `<div class="updated">🙈 ${S.lists.filter(isHid).length} hidden · <a href="#" onclick="openHide();return false">change</a></div>` : ""}
+  ${S.lists.some(isHid) ? `<div class="updated">${S.lists.filter(isHid).length} hidden · <a href="#" onclick="openHide();return false">change</a></div>` : ""}
   <div id="lists">${S.lists.filter(l => !isHid(l)).map(l => `
     <div class="list-item" data-id="${l.id}">
       <span class="handle" title="Drag to reorder">⋮⋮</span>
@@ -2825,7 +2825,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-17 zb";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-17 zc";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
