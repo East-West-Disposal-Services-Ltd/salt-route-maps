@@ -182,6 +182,11 @@
   .tcf-sel{width:100%;box-sizing:border-box;font:15px system-ui;padding:11px 12px;border:1px solid #dadce0;border-radius:6px;background:#fff;color:#9aa0a6}
   .tcf-sel.set{color:#202124}
   .tcf-go{width:100%;min-height:44px;justify-content:center;margin-top:8px} .tcf-clear{border:0;background:none;color:#1a73e8;font:600 14px system-ui;cursor:pointer;padding:6px}
+  .tcf-row{display:flex;flex-direction:column;align-items:stretch;gap:4px} .tcf-row span{color:#6b7385;font-size:13px;padding-left:4px} .tcf-row input{min-width:0}
+  .tcp-list{display:flex;flex-direction:column;gap:6px}
+  .tcp-row{display:grid;grid-template-columns:1fr 120px 120px;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+  .tcp-row b{display:inline-flex;align-items:center;gap:6px;min-width:0;overflow:hidden;text-overflow:ellipsis}
+  .tcp-row select{font-size:14px;padding:7px 6px;border:1px solid #dadce0;border-radius:6px;background:#fff}
   .tcf-note{font-size:12px;color:#6b7385;margin:4px 0 0}
   .tca-nav{border:none;background:none;font-size:22px;padding:2px 8px;cursor:pointer;color:#3c4352} .tca-nav:disabled{opacity:.3}
   .tca-wk{font-size:18px;font-weight:600;margin-right:auto}
