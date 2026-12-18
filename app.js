@@ -2825,7 +2825,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-17 x";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-17 y";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -2936,6 +2936,7 @@ function setView(v){
   if (v === "map") setTimeout(() => map.invalidateSize(), 60);
 }
 function setMapHidden(h){ setView(h ? "list" : "map"); }
+try { new ResizeObserver(() => { const c = map.getContainer(); if (c.offsetWidth && c.offsetHeight) map.invalidateSize({pan: false}); }).observe(map.getContainer()); } catch(e){}
 document.querySelectorAll("#viewSeg [data-vm]").forEach(b => b.onclick = () => setView(b.dataset.vm));
 setView(lsGet("routemaps:viewMode") || "list");
 (function(){ // drag the bar under the map to make it taller or shorter (phone layout)
@@ -3791,7 +3792,23 @@ const PG = {armed: 0};
   new MutationObserver(unbox).observe($("#dlgBody"), {childList: true, subtree: true});
   new MutationObserver(() => { if (d.open){ if (Date.now() - PG.armed < 2500){ d.classList.add("page"); unbox(); } } else d.classList.remove("page"); }).observe(d, {attributes: true, attributeFilter: ["open"]});
   let toMenu = false;
-  $("#dlgHome button").onclick = () => { toMenu = false; d.close(); };
+  $("#dlgHomeBtn").onclick = () => { toMenu = false; d.close(); };
+  // bottom tabs: Clock · Time card · Map / List (in the app and on every page)
+  const IC = {clock: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+    tc: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 10h8M8 14h8"/></svg>',
+    home: '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>'};
+  const bnHtml = `<button type="button" data-bn="clock">${IC.clock}<span>Clock</span></button><button type="button" data-bn="tc">${IC.tc}<span>Time card</span></button><button type="button" data-bn="home">${IC.home}<span>Map / List</span></button>`;
+  const bar = document.createElement("nav"); bar.id = "botNav"; bar.className = "botNav"; bar.innerHTML = bnHtml; document.body.appendChild(bar);
+  const inDlg = document.createElement("nav"); inDlg.className = "botNav in-dlg"; inDlg.innerHTML = bnHtml; $("#dlgHome").appendChild(inDlg);
+  const bnGo = k => { if (k === "home"){ toMenu = false; if (d.open) d.close(); setTimeout(() => map.invalidateSize({pan: false}), 80); return; }
+    if (!d.open) PG.armed = Date.now();
+    if (k === "clock") openClock(); else { tcWho = null; openTimecard(); } bnMark(); };
+  document.querySelectorAll(".botNav [data-bn]").forEach(b => b.onclick = () => bnGo(b.dataset.bn));
+  const bnMark = () => { const k = !d.open ? "home" : $("#clkBig") ? "clock" : ($("#tcPrev") && !tcWho) ? "tc" : "";
+    document.querySelectorAll(".botNav [data-bn]").forEach(b => b.classList.toggle("on", b.dataset.bn === k)); };
+  new MutationObserver(bnMark).observe($("#dlgBody"), {childList: true}); d.addEventListener("close", () => setTimeout(bnMark, 0));
+  const bnShow = () => { let on = false; try { on = canClock(); } catch(e){} document.body.classList.toggle("has-bn", on); };
+  bnShow(); setInterval(bnShow, 2000); bnMark();
   $("#dlgBurger").onclick = () => { toMenu = true; d.close(); };
   // a Close / ✕ / Cancel on a page goes back to the ☰ menu, not all the way home
   d.addEventListener("click", e => { if (!d.classList.contains("page")) return; const b = e.target.closest("button"); if (!b || b.closest("#dlgHome")) return;

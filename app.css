@@ -101,6 +101,16 @@
   .clk .big.paused{color:#9aa0aa}
   /* opened from ☰: a full page with Home at the bottom instead of a pop-up */
   #dlgHome,#dlgBurger,#dlgTop{display:none}
+  /* bottom tabs */
+  .botNav{display:none;align-items:stretch;justify-content:space-around;background:#fff;border-top:1px solid var(--line)}
+  #botNav{position:fixed;left:0;right:0;bottom:0;z-index:1150;height:calc(62px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom)}
+  body.has-bn:not(.navmode) #botNav{display:flex}
+  body.has-bn:not(.navmode) #app{padding-bottom:calc(62px + env(safe-area-inset-bottom))}
+  .botNav button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:0;background:none;color:#80868b;font:600 12.5px system-ui;cursor:pointer;padding:6px 0;min-height:62px}
+  .botNav button.on{color:#1a73e8} .botNav button.on span{font-weight:800}
+  body.has-bn dialog#dlg.page #dlgHomeBtn{display:none!important}
+  body.has-bn dialog#dlg.page #dlgHome{padding:0 0 env(safe-area-inset-bottom)}
+  body.has-bn dialog#dlg.page .botNav.in-dlg{display:flex;border-top:0}
   dialog#dlg.page #dlgTop{display:block;order:-1;flex:none;height:calc(64px + env(safe-area-inset-top));background:#fff;border-bottom:1px solid var(--line)}
   dialog#dlg.page #dlgBurger{display:flex;align-items:center;justify-content:center;position:fixed;top:max(10px,env(safe-area-inset-top));left:10px;z-index:1200;width:44px;height:44px;
     background:#fff;color:#1f2430;border:2px solid rgba(0,0,0,.2);border-radius:6px;font-size:22px;cursor:pointer;box-shadow:0 1px 5px rgba(0,0,0,.18)}
