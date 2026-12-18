@@ -127,14 +127,16 @@
       ${sec("snow", "❄️", "East-West Snow", "Salt runs, Drive mode, site maps", true)}
       ${sec("disposal", "🚛", "East-West Disposal", "Today's sales orders", true)}
       ${sec("commercial", "🗑️", "East-West Commercial", "Garbage routes · M-F and MP M-S", true)}
-      ${sec("services", "🧰", "East-West Services", "Coming soon", false)}
+      ${sec("services", "🧰", "East-West Services", "Clock, time card, submit work", true)}
       <p id="secMsg" style="color:#5f6368;min-height:22px;margin:12px 0 0;font-size:14px"></p>${installBtn()}${langLink()}`);
     wireLang(); wireInstall();
     box.querySelectorAll("[data-sec]").forEach(b => b.onclick = () => {
       if (b.dataset.sec === "snow"){ box.remove(); run(); return; }
       if (b.dataset.sec === "disposal") return openDisposal(b);
       if (b.dataset.sec === "commercial") return openCommercial(b);
-      box.querySelector("#secMsg").textContent = "East-West Services isn't set up yet.";
+      if (b.dataset.sec === "services"){ window.__SECTION = "services"; document.body.classList.add("sec-nosalt", "sec-services");
+        window.EMBEDDED_MAP = {...meta, id: "services", title: "East-West Services", savedAt: Date.now(), publishedAt: 0, showLines: false, lists: []}; window.EMBEDDED_SITEMAPS = {};
+        box.remove(); run(); return; }
     });
     if (!box.isConnected) document.body.appendChild(box);
     window.__bootDone();
