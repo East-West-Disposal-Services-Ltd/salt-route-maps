@@ -170,6 +170,9 @@
   .sp-list small{color:#9aa0aa!important}
   dialog#dlg.wide{max-width:min(1000px,96vw);width:min(1000px,96vw)}
   dialog#dlg.page.wide{max-width:none;width:100vw}
+  dialog#dlg.page.wide > .dlg{padding-left:max(16px,env(safe-area-inset-left))!important;padding-right:max(16px,env(safe-area-inset-right))!important}
+  dialog#dlg.page.wide .tca-t{font-size:15px} dialog#dlg.page.wide .tca-t td,dialog#dlg.page.wide .tca-t th{padding-top:12px;padding-bottom:12px}
+  dialog#dlg.page.wide .tca-tw{overflow:auto}
   .tca-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:-4px 0 12px}
   .tca-top{position:relative;padding-right:112px}
   .tca-filt{position:absolute;top:0;right:0;border:1px solid var(--line);background:#fff;border-radius:10px;padding:7px 12px;font:600 14px system-ui;color:#3c4352;cursor:pointer}

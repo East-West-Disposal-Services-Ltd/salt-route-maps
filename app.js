@@ -2880,7 +2880,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-18 k";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-18 l";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3604,7 +3604,7 @@ function tmListen(){ if (TM.unsub || !FB.db) return;
 // one line per person (newest phone wins when someone has used two)
 function tmPeople(){ const by = {}; Object.entries(TM.docs).forEach(([id, x]) => { const k = String(x.n || "").trim().toLowerCase(); if (!by[k] || (x.t || 0) > (by[k].x.t || 0)) by[k] = {id, x}; }); return Object.values(by); }
 // every shift (finished + running) of one person, with worked time (breaks taken off)
-function tmShifts(x, now){ const out = (x.tc || []).map(e => ({s: e.s, e: e.e, b: e.b || 0, sec: e.sec || ""})); if (x.s) out.push({s: x.s, e: null, b: (x.bt || 0) + (x.bc ? now - x.bc : 0), brk: !!x.bc, sec: x.sc || ""});
+function tmShifts(x, now){ const out = (x.tc || []).map(e => ({s: e.s, e: e.e, b: e.b || 0, sec: e.sec || "snow"})); if (x.s) out.push({s: x.s, e: null, b: (x.bt || 0) + (x.bc ? now - x.bc : 0), brk: !!x.bc, sec: x.sc || "snow"});
   out.forEach(e => e.w = Math.max(0, (e.e || now) - e.s - e.b)); return out; }
 // ---------- Admin Time Cards: Summary (everyone, per pay week) + Entries ----------
 let TCA = {tab: "sum", wk: 0, timer: 0, f: {emp: "", grp: "", pos: "", act: "active", sec: "", type: ""}, panel: false, pt: "week", c1: "", c2: "", ppl: {}, pplUn: null};
@@ -3627,7 +3627,7 @@ function tcRange(now){
 function tcPplListen(){ if (TCA.pplUn || !FB.db) return;
   TCA.pplUn = FB.db.collection("cfg").doc("people").onSnapshot(dc => { TCA.ppl = ((dc.exists && dc.data()) || {}).m || {}; try { TM.onChange && TM.onChange(); } catch(e){} },
     e => { console.warn("[firebase cfg people]", e && e.code); TCA.pplUn = null; }); }
-const TC_SEC = {snow: "❄️ Snow", disposal: "🚛 Disposal", commercial: "🗑️ Commercial", services: "🧰 Services", "": "❔ Unknown"};
+const TC_SEC = {snow: "❄️ Snow", disposal: "🚛 Disposal", commercial: "🗑️ Commercial", services: "🧰 Services", "": "❄️ Snow"};
 const tcIsAdm = x => (x.g || "") === "admin" || /\(admin\)\s*$/i.test(x.n || "");
 const tcPos = x => ((TCA.ppl[tcKey(x)] || {}).p) || (tcIsAdm(x) ? "Admin" : "Employee");
 const tcGrp = x => ((TCA.ppl[tcKey(x)] || {}).g) || (tcIsAdm(x) ? "Office" : x.g === "helper" ? "Labour" : x.g === "guest" ? "Other" : x.g === "driver" ? "Drivers" : "Other");
@@ -3641,14 +3641,14 @@ function openTimeCards(tab, wk){
     const F = TCA.f; tcPplListen();
     const people = tmPeople().filter(({x}) => (!F.emp || String(x.n) === F.emp) && (!F.grp || tcGrp(x) === F.grp) && (!F.pos || tcPos(x) === F.pos)
         && (F.act === "all" || ((x.s || (x.t || 0) > now - 30 * 864e5) ? F.act !== "inactive" : F.act === "inactive")))
-      .map(({id, x}) => { const sh = tmShifts(x, now).filter(e => e.s >= ws && e.s < we && (!F.sec || (F.sec === "none" ? !e.sec : e.sec === F.sec))
+      .map(({id, x}) => { const sh = tmShifts(x, now).filter(e => e.s >= ws && e.s < we && (!F.sec || e.sec === F.sec)
           && (TCA.tab !== "ent" || !F.type || (F.type === "open" ? !e.e : F.type === "done" ? !!e.e : F.type === "brk" ? e.b >= 60000 || e.brk : true)));
       const bySec = {}; sh.forEach(e => { bySec[e.sec || ""] = (bySec[e.sec || ""] || 0) + e.w; });
       const days = new Array(ND).fill(0); sh.forEach(e => { days[Math.max(0, Math.min(ND - 1, Math.round((tcDay0(e.s) - ws) / 864e5)))] += e.w; });
       const pw = {}; sh.forEach(e => { const k = payWeekStart(e.s); pw[k] = (pw[k] || 0) + e.w; });   // OT: over 44 h in each Thu–Wed pay week
       const tot = sh.reduce((t, e) => t + e.w, 0), brk = sh.reduce((t, e) => t + e.b, 0), ot = Object.values(pw).reduce((t, v) => t + Math.max(0, v - 44 * 3600e3), 0);
       return {id, x, sh, days, tot, brk, ot, reg: tot - ot, bySec, live: !!x.s && x.s < we && x.s >= ws, onBrk: !!x.bc};
-    }).filter(p => !F.sec || p.tot > 0 || p.live && (F.sec === "none" ? !p.x.sc : p.x.sc === F.sec)).sort((a, b) => String(a.x.n).localeCompare(String(b.x.n)));
+    }).filter(p => !F.sec || p.tot > 0 || p.live && (p.x.sc || "snow") === F.sec).sort((a, b) => String(a.x.n).localeCompare(String(b.x.n)));
     const days = new Array(ND).fill(0); people.forEach(p => p.days.forEach((v, i) => days[i] += v));
     const total = days.reduce((a, b) => a + b, 0), showDays = ND <= 7;
     const dn = days.map((_, i) => { const t = new Date(ws); t.setDate(t.getDate() + i); return ND <= 7 ? t.toLocaleDateString("en-US", {weekday: "short"}) : String(t.getDate()); });
@@ -3665,7 +3665,7 @@ function openTimeCards(tab, wk){
       <button class="tca-x" id="tcaX" aria-label="Close">✕</button></div>`;
     let body;
     if (TCA.tab === "sum"){
-      body = `<div class="tca-band"><div><small>TOTAL HRS</small><div class="tca-big">${hm(total)}</div><small>${people.filter(p => p.tot > 0).length} people · ${({week: "pay week Thu–Wed", month: "month", day: "day", custom: "custom dates"})[TCA.pt]}${F.sec ? " · " + esc(TC_SEC[F.sec === "none" ? "" : F.sec]) + " only" : ""}</small>${secLine(secTot) ? `<div class="tca-secs">${esc(secLine(secTot))}</div>` : ""}</div>${chart}</div>
+      body = `<div class="tca-band"><div><small>TOTAL HRS</small><div class="tca-big">${hm(total)}</div><small>${people.filter(p => p.tot > 0).length} people · ${({week: "pay week Thu–Wed", month: "month", day: "day", custom: "custom dates"})[TCA.pt]}${F.sec ? " · " + esc(TC_SEC[F.sec]) + " only" : ""}</small>${secLine(secTot) ? `<div class="tca-secs">${esc(secLine(secTot))}</div>` : ""}</div>${chart}</div>
       <div class="tca-tw"><table class="tca-t"><thead><tr><th>Employee</th><th>Status</th><th>Group</th><th>Sections</th>${showDays ? dn.map(x => `<th class="n">${x}</th>`).join("") : ""}<th class="n">Breaks</th><th class="n">Reg</th><th class="n">OT</th><th class="n">Total</th></tr></thead><tbody>
       ${people.map(p => `<tr data-tm="${esc(p.id)}"><td><b>${esc(p.x.n || "Crew")}</b></td>
         <td>${p.live ? (p.onBrk ? `<span class="pill br">☕ Break</span>` : `<span class="pill on">On shift</span>`) : `<span class="pill off">Off</span>`}</td>
@@ -3702,11 +3702,11 @@ function openTimeCards(tab, wk){
       ${sel("tcfGrp", "Employee Group", TC_GRPS.map(g => opt(g, g, F.grp)).join(""), F.grp)}
       ${sel("tcfPos", "Position", TC_POSS.map(g => opt(g, g, F.pos)).join(""), F.pos)}
       <select id="tcfAct" class="tcf-sel set">${opt("active", "Active", F.act)}${opt("inactive", "Inactive", F.act)}${opt("all", "Active & inactive", F.act)}</select>
-      ${sel("tcfSec", "Section", ["snow", "disposal", "commercial", "services"].map(k => opt(k, TC_SEC[k], F.sec)).join("") + opt("none", TC_SEC[""], F.sec), F.sec)}
+      ${sel("tcfSec", "Section", ["snow", "disposal", "commercial", "services"].map(k => opt(k, TC_SEC[k], F.sec)).join(""), F.sec)}
       ${TCA.tab === "ent" ? sel("tcfType", "Type", opt("done", "Finished shifts", F.type) + opt("open", "On shift now", F.type) + opt("brk", "With breaks", F.type), F.type) : ""}
       <button type="button" class="btn primary tcf-go" id="tcfGo">Apply</button><button type="button" class="tcf-clear" id="tcfClr">Clear filters</button>
       <button type="button" class="tcf-clear" id="tcfPpl">👥 Set each person's group &amp; position</button>
-      <p class="tcf-note">Active = clocked in or opened the app in the last 30 days. Section = where they were when they clocked in (shifts before Dec 18 show as Unknown).</p></div>`;
+      <p class="tcf-note">Active = clocked in or opened the app in the last 30 days. Section = the part of the app they had open when they clocked in.</p></div>`;
     $("#dlgBody").innerHTML = head + body + panel;
     $("#tcaFilt").onclick = () => { TCA.panel = !TCA.panel; TCA.ptDraft = null; draw(); };
     if (TCA.panel){
