@@ -2961,7 +2961,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-19 a";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-20 a";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -5447,35 +5447,6 @@ document.addEventListener("visibilitychange", async () => { if (NAV.on && docume
 let toastT;
 function toast(msg, ms=2200){ const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), ms); }
 
-// Opening a share link (#map=...) loads that map as a separate copy
-window.addEventListener("hashchange", () => { if (/^#map=/.test(location.hash)) location.reload(); });
-(async function init(){
-  const m = location.hash.match(/^#map=([\w-]+)/);
-  if (m && "DecompressionStream" in window){
-    try {
-      const b = atob(m[1].replace(/-/g, "+").replace(/_/g, "/")); const u8 = Uint8Array.from(b, c => c.charCodeAt(0));
-      const ds = new Blob([u8]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
-      const shared = normalize(JSON.parse(await new Response(ds).text()));
-      const local = lsGet("routemaps:" + shared.id);
-      S = (local && (local.savedAt||0) > (shared.savedAt||0)) ? normalize(local) : shared;
-      history.replaceState(null, "", location.pathname + location.search);
-      save(); map.setView([S.view.lat, S.view.lng], S.view.z);
-    } catch(e){ toast("That share link couldn't be opened"); }
-  }
-  if (/^https?:/.test(location.protocol) && !window.EMBEDDED_MAP && !m && !lsGet("routemaps:last")){
-    S.title = "SALT Route Maps"; S.lists = []; }
-  applyLayout(); applyRole(); applyCrew();
-  if (S.lists.length === 1){ ui.openList = S.lists[0].id; }
-  render();
-  if (S.lists.length === 1) fitList(S.lists[0]);
-  if (navigator.geolocation){
-    const st = await locState(), later = lsGet("routemaps:locLater") || 0;
-    if (st !== "granted" && Date.now() - later > 864e5 && window.__SECTION !== "services") setTimeout(() => {
-      if ($("#dlg").open) return;
-      if (st === "denied"){ lsSet("routemaps:locLater", Date.now()); locHelp(); } else askLocation(false);
-    }, 700);
-  }
-  initCrew(); if (ADMIN && logUrl() && Date.now() - (lsGet("routemaps:runsSheetAt") || 0) > 12 * 36e5) setTimeout(() => updateRunsSheet(true), 20000);   // keep the sheet's Runs tab fresh
 // 🔧 Equipment (☰ menu, every section, crew and admins): notes on vehicles / equipment that need servicing or maintenance.
 // Firestore "eq": {u, by, name: unit, desc: notes, t, sec, pri}. Crew see the notes they wrote; admins see everyone's, every section,
 // and mark them done (which removes them). Needs a Firestore rule for "eq" (same as the one for "svc").
@@ -5564,6 +5535,35 @@ function openEquipment(){
   if (!FB.db) fbStart(); else if (eqReady()) eqListen();
   eqDraw();
 }
+// Opening a share link (#map=...) loads that map as a separate copy
+window.addEventListener("hashchange", () => { if (/^#map=/.test(location.hash)) location.reload(); });
+(async function init(){
+  const m = location.hash.match(/^#map=([\w-]+)/);
+  if (m && "DecompressionStream" in window){
+    try {
+      const b = atob(m[1].replace(/-/g, "+").replace(/_/g, "/")); const u8 = Uint8Array.from(b, c => c.charCodeAt(0));
+      const ds = new Blob([u8]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+      const shared = normalize(JSON.parse(await new Response(ds).text()));
+      const local = lsGet("routemaps:" + shared.id);
+      S = (local && (local.savedAt||0) > (shared.savedAt||0)) ? normalize(local) : shared;
+      history.replaceState(null, "", location.pathname + location.search);
+      save(); map.setView([S.view.lat, S.view.lng], S.view.z);
+    } catch(e){ toast("That share link couldn't be opened"); }
+  }
+  if (/^https?:/.test(location.protocol) && !window.EMBEDDED_MAP && !m && !lsGet("routemaps:last")){
+    S.title = "SALT Route Maps"; S.lists = []; }
+  applyLayout(); applyRole(); applyCrew();
+  if (S.lists.length === 1){ ui.openList = S.lists[0].id; }
+  render();
+  if (S.lists.length === 1) fitList(S.lists[0]);
+  if (navigator.geolocation){
+    const st = await locState(), later = lsGet("routemaps:locLater") || 0;
+    if (st !== "granted" && Date.now() - later > 864e5 && window.__SECTION !== "services") setTimeout(() => {
+      if ($("#dlg").open) return;
+      if (st === "denied"){ lsSet("routemaps:locLater", Date.now()); locHelp(); } else askLocation(false);
+    }, 700);
+  }
+  initCrew(); if (ADMIN && logUrl() && Date.now() - (lsGet("routemaps:runsSheetAt") || 0) > 12 * 36e5) setTimeout(() => updateRunsSheet(true), 20000);   // keep the sheet's Runs tab fresh
 // 🧰 East-West Services → Service: a plain "submit work" page instead of the map (Firestore "svc").
 // Crew see what they've sent; admins see everyone's, newest first, grouped by day.
 const SVC = {docs: {}, un: [], off: 0};
