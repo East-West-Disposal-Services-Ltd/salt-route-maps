@@ -381,21 +381,57 @@ function showSiteMap(p){
   const d = $("#dlg");
   $("#dlgBody").innerHTML = `<h3 style="margin-bottom:6px">📄 Site map · ${esc(p.name)}</h3>
     <div class="row" style="flex-wrap:wrap;gap:8px;margin-bottom:8px">
-      <button class="btn" id="smFit">Fit</button><button class="btn" id="smZoom">Zoom in</button>
+      <button class="btn" id="smFit">Fit</button><button class="btn" id="smOut" aria-label="Zoom out">－</button><button class="btn" id="smZoom" aria-label="Zoom in">＋</button>
       <button class="btn" id="smSave">⬇ Save image</button>
       ${p.sitemap ? `<a class="btn" href="${esc(p.sitemap)}" target="_blank" rel="noopener">PDF (office network)</a>` : ""}
     </div>
-    <div id="smBox" style="max-height:72vh;overflow:auto;border:1px solid var(--line);border-radius:10px;background:#fafafa;-webkit-overflow-scrolling:touch">
-      <img id="smImg" src="${src}" alt="Site map for ${esc(p.name)}" style="display:block;width:100%;height:auto;cursor:zoom-in"></div>
+    <div id="smBox" style="position:relative;height:min(72vh,72dvh);overflow:hidden;border:1px solid var(--line);border-radius:10px;background:#fafafa;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab">
+      <img id="smImg" src="${src}" alt="Site map for ${esc(p.name)}" draggable="false" style="position:absolute;left:0;top:0;width:100%;height:auto;transform-origin:0 0;will-change:transform;pointer-events:none"></div>
+    <p style="margin:6px 0 0;font-size:13px;color:#6b7385">Spread two fingers to zoom in, pinch to zoom out, drag to move. Double-tap to zoom in or back out.</p>
     <footer><button class="btn primary" id="smClose">Close</button></footer>`;
   d.style.maxWidth = "min(980px,96vw)"; d.showModal();
-  const img = $("#smImg"); let z = 1;
-  const setZ = v => { z = v; img.style.width = (100 * z) + "%"; img.style.cursor = z > 1 ? "zoom-out" : "zoom-in"; };
-  $("#smFit").onclick = () => setZ(1); $("#smZoom").onclick = () => setZ(Math.min(z + 1, 4));
-  img.onclick = () => setZ(z > 1 ? 1 : 2.5);
+  // 🔍 pinch / spread to zoom, drag to move, double-tap, mouse wheel, and the ＋ / － / Fit buttons
+  const box = $("#smBox"), img = $("#smImg"), MAXZ = 8;
+  let z = 1, tx = 0, ty = 0;
+  const W = () => box.clientWidth, H = () => box.clientHeight, ih = () => img.offsetHeight || W();   // picture height at zoom 1
+  const clamp = () => {
+    const w = W() * z, h = ih() * z;
+    tx = w <= W() ? (W() - w) / 2 : Math.min(0, Math.max(W() - w, tx));
+    ty = h <= H() ? (H() - h) / 2 : Math.min(0, Math.max(H() - h, ty));
+  };
+  const paint = () => { clamp(); img.style.transform = `translate(${tx}px,${ty}px) scale(${z})`; box.style.cursor = z > 1.01 || ih() > H() ? "grab" : "default"; };
+  const zoomAt = (nz, cx, cy) => { nz = Math.max(1, Math.min(MAXZ, nz)); tx = cx - (cx - tx) * nz / z; ty = cy - (cy - ty) * nz / z; z = nz; paint(); };
+  const fit = () => { z = 1; tx = 0; ty = 0; paint(); };
+  img.onload = fit; if (img.complete) setTimeout(fit, 0);
+  const rel = e => { const r = box.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const pts = new Map(); let last = null, pinch = null, lastTap = 0, moved = false;
+  box.addEventListener("pointerdown", e => { box.setPointerCapture(e.pointerId); pts.set(e.pointerId, rel(e)); moved = false;
+    if (pts.size === 2){ const [a, b] = [...pts.values()]; pinch = {dist: Math.hypot(a[0] - b[0], a[1] - b[1]), z, mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]}; }
+    last = rel(e); });
+  box.addEventListener("pointermove", e => { if (!pts.has(e.pointerId)) return; const pt = rel(e); pts.set(e.pointerId, pt);
+    if (pts.size >= 2 && pinch){
+      const [a, b] = [...pts.values()], dist = Math.hypot(a[0] - b[0], a[1] - b[1]), mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      tx += mid[0] - pinch.mid[0]; ty += mid[1] - pinch.mid[1]; pinch.mid = mid;   // two fingers also move the picture
+      zoomAt(pinch.z * dist / Math.max(1, pinch.dist), mid[0], mid[1]); moved = true;
+    } else if (pts.size === 1 && last){
+      const dx = pt[0] - last[0], dy = pt[1] - last[1]; if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
+      tx += dx; ty += dy; last = pt; paint(); box.style.cursor = "grabbing";
+    } });
+  const up = e => { pts.delete(e.pointerId);
+    if (pts.size < 2) pinch = null;
+    if (pts.size === 1){ last = [...pts.values()][0]; }
+    if (!pts.size){ last = null; paint();
+      if (!moved && e.type === "pointerup"){ const now = Date.now(), [cx, cy] = rel(e);
+        if (now - lastTap < 320){ lastTap = 0; z > 1.2 ? fit() : zoomAt(2.5, cx, cy); } else lastTap = now; } } };
+  box.addEventListener("pointerup", up); box.addEventListener("pointercancel", up);
+  box.addEventListener("wheel", e => { e.preventDefault(); const [cx, cy] = rel(e); zoomAt(z * Math.exp(-e.deltaY * 0.0022), cx, cy); }, {passive: false});
+  $("#smFit").onclick = fit;
+  $("#smZoom").onclick = () => zoomAt(z * 1.6, W() / 2, H() / 2);
+  $("#smOut").onclick = () => zoomAt(z / 1.6, W() / 2, H() / 2);
+  const onResize = () => paint(); window.addEventListener("resize", onResize);
   $("#smSave").onclick = () => { const a = document.createElement("a"); a.href = src; a.download = "Site map - " + slug(p.name) + ".jpg"; document.body.appendChild(a); a.click(); a.remove(); };
   $("#smClose").onclick = () => d.close();
-  d.addEventListener("close", () => { d.style.maxWidth = ""; }, {once: true});
+  d.addEventListener("close", () => { d.style.maxWidth = ""; window.removeEventListener("resize", onResize); }, {once: true});
 }
 document.addEventListener("click", e => { const a = e.target.closest && e.target.closest("[data-sm]"); if (!a) return;
   e.preventDefault(); e.stopPropagation(); const f = findPlace(a.dataset.sm); if (f) showSiteMap(f.place); }, true);
@@ -3012,7 +3048,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-20 e";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-20 f";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
