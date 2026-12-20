@@ -27,6 +27,13 @@ const callCount = l => new Set((l.places || []).map((p, i) => stopNum(p, i))).si
 const callsTxt = l => { const n = callCount(l); return n + (n === 1 ? " Call" : " Calls"); };
 const stopNum = (p, i) => { const m = /^#\s*(\d+)/.exec(p.note || ""); return m ? m[1] : (p.stopNo || String(i + 1)); };
 const SM = window.EMBEDDED_SITEMAPS || {};
+window.__smRefresh = () => { try { render(); } catch(e){} };
+window.__routesUpdated = () => {   // the routes changed since this phone opened them: offer a reload (never interrupts)
+  if (document.getElementById("rtUpd")) return;
+  const b = document.createElement("button"); b.id = "rtUpd"; b.type = "button"; b.textContent = "🔄 Routes were updated: tap to load them";
+  b.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:99999;border:0;border-radius:999px;padding:11px 18px;font:700 15px system-ui;background:#1a73e8;color:#fff;box-shadow:0 4px 16px rgba(0,0,0,.25);cursor:pointer";
+  b.onclick = () => location.reload(); document.body.appendChild(b);
+};
 const hasSM = p => !!(p.smimg && SM[p.smimg]) || !!p.sitemap;
 const smChip = (p, extra="") => hasSM(p) ? `<a class="smchip" href="${esc(p.smimg && SM[p.smimg] ? "#" : p.sitemap)}" ${p.smimg && SM[p.smimg] ? `data-sm="${p.id}"` : `target="_blank" rel="noopener"`} ${extra}>📄 Site map</a>` : "";
 const hasLoc = p => typeof p.lat === "number" && typeof p.lng === "number" && !isNaN(p.lat) && !isNaN(p.lng);
@@ -1354,7 +1361,18 @@ async function publishSite(){
   if (isDispLike()) return publishPins();
   if (!window.__FROM_SITE && !confirmLocalPublish()) return;
   const ak = await getAdminKeys(); if (!ak) return;
+  if (window.__smReady){ toast("Loading the site maps first…", 3000); try { await window.__smReady; } catch(e){} }
   toast("Locking the runs…", 2000);
+  // site-map pictures go in sitemaps.bin; each picture's key is its own SHA-256, and travels inside the locked stop that uses it
+  const smSeal = {}, b64e = u8 => { let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+  const seal = async id => { if (smSeal[id]) return smSeal[id]; const v = SM[id]; if (!v) return null;
+    const m = /^data:([^;,]+);base64,(.*)$/s.exec(v); let mime, body;
+    if (m){ mime = m[1]; body = Uint8Array.from(atob(m[2]), c => c.charCodeAt(0)); } else { mime = "text/x-raw"; body = new TextEncoder().encode(v); }
+    const head = new TextEncoder().encode(mime + "\n"), pt = new Uint8Array(head.length + body.length); pt.set(head); pt.set(body, head.length);
+    const kRaw = new Uint8Array(await crypto.subtle.digest("SHA-256", pt));
+    const key = await crypto.subtle.importKey("raw", kRaw, "AES-GCM", false, ["encrypt"]);
+    const ct = new Uint8Array(await crypto.subtle.encrypt({name: "AES-GCM", iv: new Uint8Array(12)}, key, pt));
+    return (smSeal[id] = {k: b64e(kRaw), ct}); };
   // Each run: a header plus one locked piece per stop, so single properties can be shared with a driver.
   const runs = {v: 2, order: [], runs: {}};
   for (const l of S.lists){
@@ -1364,8 +1382,8 @@ async function publishSite(){
     l.places.forEach((p, i) => { const num = stopNum(p, i), q = {...p, note: noteOf(p), stopNo: num}; if (!groups.has(num)) groups.set(num, []); groups.get(num).push(q); });
     const pieces = [];
     for (const [num, places] of groups){
-      const sm = {}; places.forEach(p => { if (p.smimg && SM[p.smimg]) sm[p.smimg] = SM[p.smimg]; });
-      pieces.push([num, await encRaw({places, sm}, await subKey(ak.keys[l.id], "stop:" + num))]);
+      const smk = {}; for (const p of places) if (p.smimg && SM[p.smimg]){ const sl = await seal(p.smimg); if (sl) smk[p.smimg] = sl.k; }
+      pieces.push([num, await encRaw(Object.keys(smk).length ? {places, smk} : {places}, await subKey(ak.keys[l.id], "stop:" + num))]);
     }
     runs.order.push(l.id); runs.runs[l.id] = {h: await encRaw({list: head}, await subKey(ak.keys[l.id], "head")), s: pieces};
   }
@@ -1373,6 +1391,14 @@ async function publishSite(){
   const meta = {id: S.id, title: S.title, publishedAt: now, savedAt: now, layout: S.layout, view: S.view, showLines: S.showLines, config: S.config || {}};
   const files = [["runs.enc", JSON.stringify(runs), "application/json"], ["meta.json", JSON.stringify(meta), "application/json"]];
   if (KEYS_DIRTY) files.push(["keys.enc", await encPack({keys: ak.keys, logKey: ak.logKey}, ak.pw), "application/octet-stream"]);
+  { const ids = Object.keys(smSeal).sort(), idx = {}; let off = 0; ids.forEach(id => { idx[id] = [off, smSeal[id].ct.length]; off += smSeal[id].ct.length; });
+    const hj = new TextEncoder().encode(JSON.stringify(idx)), bin = new Uint8Array(9 + hj.length + off);
+    bin.set(new TextEncoder().encode("RMSM1")); new DataView(bin.buffer).setUint32(5, hj.length, true); bin.set(hj, 9);
+    let o = 9 + hj.length; ids.forEach(id => { bin.set(smSeal[id].ct, o); o += smSeal[id].ct.length; });
+    // only hand it over when the pictures changed (the file is the same every time otherwise)
+    let live = null; try { const r = await fetch("sitemaps.bin", {cache: "no-cache"}); if (r.ok) live = new Uint8Array(await r.arrayBuffer()); } catch(e){}
+    const same = live && live.length === bin.length && live.every((v, i) => v === bin[i]);
+    if (ids.length && !same) files.push(["sitemaps.bin", bin, "application/octet-stream"]); }
   setTimeout(() => updateRunsSheet(true, now), 4000);   // also tells drivers whose run changed, once the new files are live
   files.forEach(([n, data, type], i) => setTimeout(() => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([data], {type})); a.download = n; document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 1000); }, i * 700));
   const names = files.map(f => f[0]);
@@ -2961,7 +2987,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-20 a";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-20 b";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;

@@ -23,12 +23,35 @@
     } catch(e){ return null; }
   }
   const getJSON = async f => { const r = await fetch(f, {cache: "no-cache"}); if (!r.ok) throw new Error(f); return r.json(); };
-  let meta, runs;
-  try { [meta, runs] = await Promise.all([getJSON("meta.json"), getJSON("runs.enc")]); }
-  catch(e){
-    try { const d = await getJSON("routes.json"); window.__FROM_SITE = true; window.EMBEDDED_MAP = d.map; window.EMBEDDED_SITEMAPS = d.sm || {}; } catch(e2){}
-    return run();
+  // ⚡ Fast start: the passcode screen shows right away. The routes (runs.enc) come from the copy saved on this phone and
+  // are checked for a newer version in the background; the first time, they download while the passcode is being typed.
+  // Site-map pictures are a separate file (sitemaps.bin) that loads after the map is up.
+  const DC = "rm-data-v1";
+  const cGet = async (n, bin) => { try { const r = await (await caches.open(DC)).match(n, {ignoreSearch: true}); return r ? (bin ? await r.arrayBuffer() : await r.text()) : null; } catch(e){ return null; } };
+  const cPut = async (n, body) => { try { await (await caches.open(DC)).put(n, new Response(body)); } catch(e){} };
+  const netText = n => fetch(n, {cache: "no-cache"}).then(r => { if (!r.ok) throw new Error(n); return r.text(); });
+  let meta, runs = null, runsUsed = false;
+  {
+    const mc = await cGet("meta.json"), mn = netText("meta.json").then(t => { cPut("meta.json", t); return t; });
+    try { meta = JSON.parse(mc || await mn); if (mc) mn.catch(() => {}); }
+    catch(e){
+      try { const d = await getJSON("routes.json"); window.__FROM_SITE = true; window.EMBEDDED_MAP = d.map; window.EMBEDDED_SITEMAPS = d.sm || {}; } catch(e2){}
+      return run();
+    }
   }
+  const runsReady = (async () => {
+    const rc = await cGet("runs.enc"), rn = netText("runs.enc");
+    if (rc){
+      try { runs = JSON.parse(rc); } catch(e){ runs = null; }
+      if (runs){
+        rn.then(t => { if (t === rc) return; cPut("runs.enc", t);
+          if (!runsUsed){ try { runs = JSON.parse(t); } catch(e){} } else if (window.__routesUpdated) window.__routesUpdated(); }).catch(() => {});
+        return;
+      }
+    }
+    const t = await rn; runs = JSON.parse(t); cPut("runs.enc", t);
+  })();
+  runsReady.catch(() => {});
   const api = window.__rmApi = async (body, ms = 15000) => {
     const url = meta.config && meta.config.logUrl; if (!url) throw new Error("no server");
     const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
@@ -54,26 +77,58 @@
     if (typeof r === "string") return typeof k === "string" ? decRaw(r, k) : null;           // v1 file (whole run, one key)
     const full = typeof k === "string";
     const head = await decRaw(r.h, full ? await subKey(k, "head") : k.h); if (!head) return null;
-    const list = head.list, sm = {}; list.places = [];
+    const list = head.list, sm = {}, smk = {}; list.places = [];
     const parts = await Promise.all(r.s.map(async ([num, blob]) => {
       const sk = full ? await subKey(k, "stop:" + num) : (k.s || {})[num];
       return sk ? decRaw(blob, sk) : null;
     }));
-    parts.forEach((o, i) => { if (!o) return; o.places.forEach(p => { if (admin) delete p.stopNo; list.places.push(p); }); Object.assign(sm, o.sm || {}); });
+    parts.forEach((o, i) => { if (!o) return; o.places.forEach(p => { if (admin) delete p.stopNo; list.places.push(p); }); Object.assign(sm, o.sm || {}); Object.assign(smk, o.smk || {}); });
     if (!full && !list.places.length) return null;
-    return {list, sm};
+    return {list, sm, smk};
   }
   async function openWith(access){
-    const lists = [], sm = {};
+    if (!runs){ const st = document.querySelector("#unlock #ulErr"); if (st){ st.style.color = "#5f6368"; st.textContent = "Loading the routes… The first time on a phone this can take a little while."; } }
+    try { await runsReady; } catch(e){}
+    if (!runs){ try { runs = JSON.parse(await netText("runs.enc")); } catch(e){ runs = {v: 2, order: [], runs: {}}; } }
+    runsUsed = true;
+    const lists = [], sm = {}, smk = {};
     window.__RUNS_V = runs.v || 1;
     for (const id of runs.order){
       const o = await openRun(id, access.keys[id], access.role === "admin"); if (!o) continue;
-      lists.push(o.list); Object.assign(sm, o.sm || {});
+      lists.push(o.list); Object.assign(sm, o.sm || {}); Object.assign(smk, o.smk || {});
     }
     window.__FROM_SITE = true; window.__ACCESS = access;
     window.EMBEDDED_MAP = {...meta, lists}; window.__SNOW_MAP = window.EMBEDDED_MAP;
     window.EMBEDDED_SITEMAPS = sm;
+    window.__smReady = Object.keys(smk).length ? loadSiteMaps(smk, sm) : Promise.resolve(true);
     return true;
+  }
+  // 📄 sitemaps.bin: "RMSM1" + header length (4 bytes) + header {id: [offset, length]} + the pictures, each locked with its own key.
+  // A picture's key sits inside the locked stop that uses it, so people only see site maps for stops they were given.
+  async function loadSiteMaps(smk, into){
+    const apply = async buf => {
+      try {
+        const u8 = new Uint8Array(buf); if (new TextDecoder().decode(u8.slice(0, 5)) !== "RMSM1") return false;
+        const hl = new DataView(buf).getUint32(5, true), idx = JSON.parse(new TextDecoder().decode(u8.slice(9, 9 + hl))), base = 9 + hl;
+        await Promise.all(Object.entries(smk).map(async ([id, kb]) => { const e = idx[id]; if (!e) return;
+          try {
+            const key = await crypto.subtle.importKey("raw", b64d(kb), "AES-GCM", false, ["decrypt"]);
+            const pt = new Uint8Array(await crypto.subtle.decrypt({name: "AES-GCM", iv: new Uint8Array(12)}, key, u8.slice(base + e[0], base + e[0] + e[1])));
+            const nl = pt.indexOf(10), mime = new TextDecoder().decode(pt.slice(0, nl)), body = pt.slice(nl + 1);
+            into[id] = mime === "text/x-raw" ? new TextDecoder().decode(body)
+              : await new Promise(res => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => res(""); fr.readAsDataURL(new Blob([body], {type: mime})); });
+          } catch(e){} }));
+        if (window.__smRefresh) try { window.__smRefresh(); } catch(e){}
+        return true;
+      } catch(e){ return false; }
+    };
+    const same = async (a, b) => { if (!a || !b || a.byteLength !== b.byteLength) return false;
+      const [x, y] = await Promise.all([crypto.subtle.digest("SHA-256", a), crypto.subtle.digest("SHA-256", b)]);
+      return new Uint8Array(x).every((v, i) => v === new Uint8Array(y)[i]); };
+    const cached = await cGet("sitemaps.bin", true);
+    const net = fetch("sitemaps.bin", {cache: "no-cache"}).then(r => r.ok ? r.arrayBuffer() : null).catch(() => null);
+    if (cached){ const ok = await apply(cached); net.then(async b => { if (b && !(await same(b, cached))){ cPut("sitemaps.bin", b); apply(b); } }); return ok; }
+    const b = await net; if (!b) return false; cPut("sitemaps.bin", b); return apply(b);
   }
   async function adminOpen(pw){
     try {
