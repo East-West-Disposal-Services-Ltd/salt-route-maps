@@ -28,12 +28,19 @@ const callsTxt = l => { const n = callCount(l); return n + (n === 1 ? " Call" : 
 const stopNum = (p, i) => { const m = /^#\s*(\d+)/.exec(p.note || ""); return m ? m[1] : (p.stopNo || String(i + 1)); };
 const SM = window.EMBEDDED_SITEMAPS || {};
 window.__smRefresh = () => { try { render(); } catch(e){} };
-window.__routesUpdated = () => {   // the routes changed since this phone opened them: offer a reload (never interrupts)
-  if (document.getElementById("rtUpd")) return;
-  const b = document.createElement("button"); b.id = "rtUpd"; b.type = "button"; b.textContent = "🔄 Routes were updated: tap to load them";
-  b.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:99999;border:0;border-radius:999px;padding:11px 18px;font:700 15px system-ui;background:#1a73e8;color:#fff;box-shadow:0 4px 16px rgba(0,0,0,.25);cursor:pointer";
-  b.onclick = () => location.reload(); document.body.appendChild(b);
+// 🔄 The routes changed since this phone opened them: load them by themselves, but only when the person isn't in the middle of
+// something (logging a property, typing, driving, taking a photo, or touched the screen in the last few seconds).
+window.__routesUpdated = () => {
+  if (window.__rtPending) return; window.__rtPending = true;
+  const busy = () => document.hidden || (document.getElementById("dlg") || {}).open || document.body.classList.contains("navmode")
+    || (document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) || Date.now() - (window.__lastTouch || 0) < 5000;
+  const go = () => { if (busy()) return setTimeout(go, 3000); try { localStorage.setItem("routemaps:rtUpd", String(Date.now())); } catch(e){} location.reload(); };
+  setTimeout(go, 1500);
 };
+document.addEventListener("pointerdown", () => { window.__lastTouch = Date.now(); }, true);
+if (window.__routesPending){ window.__routesPending = false; window.__routesUpdated(); }   // they came in while the section picker was showing
+document.addEventListener("keydown", () => { window.__lastTouch = Date.now(); }, true);
+try { if (Date.now() - (+localStorage.getItem("routemaps:rtUpd") || 0) < 60000){ localStorage.removeItem("routemaps:rtUpd"); setTimeout(() => { try { toast("🔄 Routes updated", 3000); } catch(e){} }, 1800); } } catch(e){}
 const hasSM = p => !!(p.smimg && SM[p.smimg]) || !!p.sitemap;
 const smChip = (p, extra="") => hasSM(p) ? `<a class="smchip" href="${esc(p.smimg && SM[p.smimg] ? "#" : p.sitemap)}" ${p.smimg && SM[p.smimg] ? `data-sm="${p.id}"` : `target="_blank" rel="noopener"`} ${extra}>📄 Site map</a>` : "";
 const hasLoc = p => typeof p.lat === "number" && typeof p.lng === "number" && !isNaN(p.lat) && !isNaN(p.lng);
@@ -1205,12 +1212,21 @@ function wireShift(){
       <p>Started at <b>${fmtClockT(sh.t)}</b>, <b>${svcDur(Date.now() - sh.t).replace(/ \d+ sec$/, "")}</b> ago.</p>
       <p style="font-size:14px;color:#6b7385">Where you start and end your shift is saved to the office log.</p>
       <footer><button class="btn" id="seNo">Keep working</button><button class="btn danger" id="seYes">End shift</button></footer>`;
-    const d = $("#dlg"); if (!d.open) d.showModal(); $("#seNo").onclick = () => d.close();
-    $("#seYes").onclick = async () => { $("#seYes").disabled = true; $("#seYes").textContent = "Ending…";
-      await logEvent("shiftend", null, null, "", "", {shift: sh});
-      try { const br = brkGet(sh); timecardAdd(sh.t, Date.now(), brkMs(sh), sh.sec); if (br.cur || br.tot) localStorage.removeItem(BRK); } catch(e){}
-      setTimeout(() => { try { tmPush(); } catch(e){} }, 50);
-      localStorage.removeItem(SHIFT); shiftAwake(); d.close(); toast("■ Shift ended", 3000); redraw(); };
+    const d = $("#dlg"); if (!d.open) d.showModal();
+    const back = () => { if (window.__fromClock){ window.__fromClock = false; openClock(); } else d.close(); };   // from the Clock page: back to it
+    $("#seNo").onclick = back;
+    $("#seYes").onclick = () => {
+      // ⏱️ The shift ends the moment End shift is tapped: the time card, the office's live Crew Time and the phone's background GPS
+      // update at once. The office log entry goes out straight away with the last known location (it never holds up the screen).
+      const tEnd = Date.now(), pos0 = LIVEME.last && tEnd - (LIVEME.lastT || 0) < 120e3 ? LIVEME.last : null;
+      try { const br = brkGet(sh); timecardAdd(sh.t, tEnd, brkMs(sh), sh.sec); if (br.cur || br.tot) localStorage.removeItem(BRK); } catch(e){}
+      localStorage.removeItem(SHIFT);
+      try { tmPush(); } catch(e){}
+      try { if (window.__bgSync) window.__bgSync(); } catch(e){}
+      shiftAwake(); back(); toast("■ Shift ended", 3000); redraw();
+      (async () => { const pos = pos0 || await Promise.race([gpsNow().catch(() => null), new Promise(r => setTimeout(() => r(null), 4000))]);
+        await logEvent("shiftend", null, null, "", "", {shift: sh, t: tEnd, ...(pos ? {pos} : {noGps: true})}); })();
+    };
   };
 }
 // ---------- Salt refill counter (per shift; each refill goes to the log with GPS) ----------
@@ -1290,18 +1306,25 @@ async function getAdminKeys(){
   }
 }
 async function signOutSite(toAdmin){
-  try { await Promise.race([pushUntag(), new Promise(r => setTimeout(r, 2500))]); } catch(e){}   // a shared phone stops getting this driver's notifications
-  if (ACCESS && ACCESS.role === "crew" && logUrl()){          // record where they signed out
-    toast("Signing out…", 4000);
-    const until = Date.now() + 9000;
-    const open = lsGet(SHIFT); if (open){ await logEvent("shiftend", null, null, "", "", {shift: open}); localStorage.removeItem(SHIFT); }
-    await logEvent("signout", null, null, "", "", {});
-    await Promise.race([livePing(true), new Promise(r => setTimeout(r, 4000))]);
-    while (Date.now() < until && (lsGet(LOGQ) || []).length){ await flushLog(); await new Promise(r => setTimeout(r, 400)); }
+  // ⚡ Quick sign-out: the office gets the sign-out (and shift end) with "keepalive" requests that finish even after the page
+  // reloads, so nobody waits for the Google Sheet. Anything not confirmed stays queued on the phone and is sent again
+  // next time (the office script ignores repeats).
+  const keep = body => { try { if (logUrl()) fetch(logUrl(), {method: "POST", headers: {"Content-Type": "text/plain;charset=utf-8"}, body: JSON.stringify(body), keepalive: true}).catch(() => {}); } catch(e){} };
+  if (NATIVE && NPUSH && NPUSH.token){ keep({action: "fcm.unreg", token: NPUSH.token}); localStorage.removeItem("routemaps:pushOn"); }
+  else try { await Promise.race([pushUntag(), new Promise(r => setTimeout(r, 800))]); } catch(e){}   // a shared phone stops getting this driver's notifications
+  if (ACCESS && ACCESS.role === "crew" && logUrl()){
+    toast("Signing out…", 2500);
+    const pos = LIVEME.last && Date.now() - (LIVEME.lastT || 0) < 120e3 ? LIVEME.last
+      : await Promise.race([gpsNow().catch(() => null), new Promise(r => setTimeout(() => r(null), 1500))]);
+    const ex = pos ? {pos} : {noGps: true};
+    const open = lsGet(SHIFT); if (open){ await logEvent("shiftend", null, null, "", "", {...ex, shift: open}); localStorage.removeItem(SHIFT); }
+    await logEvent("signout", null, null, "", "", ex);
+    (lsGet(LOGQ) || []).slice(-25).forEach(e => keep({...e, key: CREW_PW}));
+    if (ACCESS.pin && (ACCESS.kind || "driver") !== "guest") keep({action: "crew.ping", pin: ACCESS.pin, off: true, lat: "", lng: "", acc: "", shift: false, truck: "", nav: ""});
     try { localStorage.removeItem("routemaps:signinPos"); localStorage.removeItem("routemaps:timerPos"); } catch(e){}
   }
   try { localStorage.removeItem("routemaps:access"); localStorage.removeItem("routemaps:admin"); localStorage.removeItem("routemaps:crew"); localStorage.removeItem("routemaps:adminWho"); localStorage.removeItem("routemaps:bgOn"); } catch(e){}
-  if (typeof bgStop === "function") try { await bgStop(); } catch(e){}   // Android app: signing out is what turns background GPS off
+  if (typeof bgStop === "function") try { await Promise.race([bgStop(), new Promise(r => setTimeout(r, 1500))]); } catch(e){}   // Android app: signing out is what turns background GPS off
   location.hash = toAdmin ? "admin" : ""; location.reload();
 }
 
@@ -1455,14 +1478,15 @@ async function apiCall(body, ms = 20000){
   if (NATIVE && document.hidden && logUrl()) return postText(logUrl(), JSON.stringify(body));
   if (!API_READ.test(body && body.action || "")) return apiOnce(body, Math.max(ms, 30000));
   const key = JSON.stringify(body); if (API_INFLIGHT[key]) return API_INFLIGHT[key];
-  const run = (async () => { let err;
+  const run = (async () => { let err; const end = Date.now() + 30000;   // retries, but never more than ~30 s in all
     for (let i = 0; i < 3; i++){
-      try { const j = await apiOnce(body, Math.max(ms, 25000) + i * 15000);
+      const left = end - Date.now(); if (left < 3000) break;
+      try { const j = await apiOnce(body, Math.min(left, i ? 15000 : 18000));
         if (j && j.ok === false && /too many|timed? ?out|service|busy|exceeded|lock/i.test(j.error || "") && i < 2){ err = new Error(j.error); }
         else return j; }
       catch(e){ err = e; }
       if (!navigator.onLine) break;
-      await new Promise(r => setTimeout(r, 800 + i * 1500));
+      await new Promise(r => setTimeout(r, 700 + i * 800));
     }
     throw err || new Error("offline"); })();
   API_INFLIGHT[key] = run; try { return await run; } finally { delete API_INFLIGHT[key]; }
@@ -2139,7 +2163,8 @@ async function flushLog(){
   let failed = false;
   for (const e of q){ try { await sendLog(e); const rest = (lsGet(LOGQ) || []).filter(x => x.id !== e.id); lsSet(LOGQ, rest); } catch(err){ failed = true; break; } }
   FLUSHING = false;
-  if (failed) setTimeout(flushLog, 8000);   // the office script was busy: try again in a few seconds, not a minute
+  if (failed) setTimeout(flushLog, 8000);
+  else if ((lsGet(LOGQ) || []).length) setTimeout(flushLog, 200);   // more came in while sending: send those now too   // the office script was busy: try again in a few seconds, not a minute
   const left = (lsGet(LOGQ) || []).length; if (!left && q.length) toast(`Sent ${q.length} update${q.length === 1 ? "" : "s"} to the office log`);
 }
 window.addEventListener("online", flushLog); setInterval(flushLog, 60000);
@@ -2987,7 +3012,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-20 b";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-20 d";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3484,8 +3509,9 @@ function dashSave(url, html){
     localStorage.setItem(DASH_KEEP, JSON.stringify(out)); } catch(e){ try { localStorage.removeItem(DASH_KEEP); } catch(_){} }
 }
 async function dashFetch(url){
-  let err; for (let i = 0; i < 3; i++){
-    try { const c = new AbortController(), t = setTimeout(() => c.abort(), 30000 + i * 15000);
+  let err; const end = Date.now() + 30000; for (let i = 0; i < 3; i++){
+    const left = end - Date.now(); if (left < 3000) break;
+    try { const c = new AbortController(), t = setTimeout(() => c.abort(), Math.min(left, 18000));
       const r = await fetch(url + (url.includes("?") ? "&" : "?") + "raw=1", {credentials: "omit", signal: c.signal}); const j = await r.json(); clearTimeout(t);
       if (!j || !j.ok || !j.html) throw new Error("no page"); dashSave(url, j.html); return j.html; }
     catch(e){ err = e; if (!navigator.onLine) break; await new Promise(r => setTimeout(r, 800 + i * 1500)); }
@@ -4186,7 +4212,7 @@ function openClock(){
       if (adm){ clearInterval(clkTimer); if (on && brkGet(clkShift()).cur) brkToggle(); return adminClockToggle(); }
       if (on && brkGet(clkShift()).cur) brkToggle();   // clocking out ends the break first
       clearInterval(clkTimer); g.disabled = true; g.textContent = on ? "…" : "Starting…";
-      $("#shiftBtn").click(); if (!on) setTimeout(function wait(){ if (clkShift()) { if (d.open) openClock(); } else if (d.open) setTimeout(wait, 400); }, 400); };
+      window.__fromClock = on; $("#shiftBtn").click(); if (!on) setTimeout(function wait(){ if (clkShift()) { if (d.open) openClock(); } else if (d.open) setTimeout(wait, 400); }, 400); };
     const k = $("#clkBrk"); if (k) k.onclick = () => { if (tooSoon()) return; brkToggle(); draw(); };
     d.dataset.shiftWas = sh ? "1" : "";
   };
@@ -4870,7 +4896,7 @@ async function bgStop(){
 }
 if (NATIVE){
   document.body.classList.add("native-app");
-  const bgSync = () => { const w = bgWanted(); if (w && !BGEO.on) bgStart(); else if (!w && BGEO.on) bgStop(); };
+  const bgSync = window.__bgSync = () => { const w = bgWanted(); if (w && !BGEO.on) bgStart(); else if (!w && BGEO.on) bgStop(); };
   setInterval(bgSync, 4000); setTimeout(bgSync, 2500); document.addEventListener("visibilitychange", bgSync);
 }
 function openShareDialog(){

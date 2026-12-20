@@ -44,8 +44,8 @@
     if (rc){
       try { runs = JSON.parse(rc); } catch(e){ runs = null; }
       if (runs){
-        rn.then(t => { if (t === rc) return; cPut("runs.enc", t);
-          if (!runsUsed){ try { runs = JSON.parse(t); } catch(e){} } else if (window.__routesUpdated) window.__routesUpdated(); }).catch(() => {});
+        rn.then(async t => { if (t === rc) return; await cPut("runs.enc", t);   // saved first, so the reload opens the new routes
+          if (!runsUsed){ try { runs = JSON.parse(t); } catch(e){} } else if (window.__routesUpdated) window.__routesUpdated(); else window.__routesPending = true; }).catch(() => {});
         return;
       }
     }
