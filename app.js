@@ -2961,7 +2961,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-20 b";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-20 c";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3432,6 +3432,7 @@ async function openDash(){
           lv.style.marginLeft = "6px"; lv.onclick = () => { pane.style.display = "none"; PG.armed = Date.now(); openLiveDash(0); }; c.after(lv); }
         ok = !!(doc && doc.getElementById("ewClose")); } catch(e){}
       $("#dashClose").style.display = ok ? "none" : ""; $("#dashLive").style.display = ok ? "none" : "";
+      try { dashEqPaint(); } catch(e){}
     });
   }
   pane.style.display = "flex";
@@ -5472,6 +5473,7 @@ setInterval(() => { if (EQ.un.length && EQ.adm !== isAdminNow()){ eqStop(); EQ.d
   if (!FB.db) fbStart();
   if (eqReady() && (!EQ.off || Date.now() - EQ.off > 60e3)) eqListen(); }, 2000);
 function eqDraw(){
+  try { dashEqPaint(); } catch(e){}
   const box = $("#eqList"); if (!box) return;
   const adm = isAdminNow(), q = (($("#eqQ") || {}).value || "").trim().toLowerCase(), f = EQ.filt || "all";
   const all = Object.values(EQ.docs).filter(x => x && x.t);
@@ -5538,6 +5540,35 @@ function openEquipment(){
   if (!FB.db) fbStart(); else if (eqReady()) eqListen();
   eqDraw();
 }
+// 🔧 Equipment in the full dashboard (admins): a section on its Overview, right after "Needs attention". Follows the dashboard's
+// ALL / SALT / Disposal / Commercial picker. Painted into the dashboard page from here, like its Close and Live buttons.
+function dashEqPaint(){
+  const pane = $("#dashPane"), fr = $("#dashFrame"); if (!pane || pane.style.display === "none" || !fr || !isAdminNow()) return;
+  let doc; try { doc = fr.contentDocument; } catch(e){ return; }
+  const att = doc && doc.getElementById("s-attention"); if (!att) return;
+  let sec = doc.getElementById("s-equip");
+  if (!sec){ sec = doc.createElement("section"); sec.id = "s-equip"; sec.className = "sec"; att.after(sec);
+    sec.addEventListener("click", async e => { const b = e.target.closest("[data-eqdone]"); if (!b) return; const x = EQ.docs[b.dataset.eqdone]; if (!x) return;
+      if (!confirm(`Mark "${x.name}" as serviced and remove this note?`)) return;
+      try { await FB.db.collection("eq").doc(x.id).delete(); delete EQ.docs[x.id]; eqDraw(); dashEqPaint(); toast("✓ Marked serviced", 2500); }
+      catch(_){ toast("Couldn't remove it. Check your signal.", 3500); } }); }
+  const bc = doc.body.className, pick = /\bsvc-salt\b/.test(bc) ? "snow" : /\bsvc-disposal\b/.test(bc) ? "disposal" : /\bsvc-commercial\b/.test(bc) ? "commercial" : /\bsvc-services\b/.test(bc) ? "services" : "all";
+  const L = Object.values(EQ.docs).filter(x => x && x.t && (pick === "all" || (x.sec || "snow") === pick))
+    .sort((a, b) => ((b.pri === "urgent") - (a.pri === "urgent")) || b.t - a.t);
+  const col = {urgent: ["#fce8e6", "#b3261e"], soon: ["#fef3e0", "#9a4d00"], low: ["#e6f4ea", "#137333"]};
+  const when = t => new Date(t).toLocaleString("en-US", {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
+  const html = `<div class="sec-h"><h2>🔧 Equipment needs servicing</h2><small style="color:var(--muted)">${L.length ? L.length + " open" : ""}</small></div>
+    <div class="sec">${L.map(x => { const c = col[x.pri] || col.soon; return `<div class="flag" style="cursor:default">
+      <span class="ic" style="background:${c[0]};font-size:20px">🔧</span>
+      <div style="flex:1;min-width:0"><b>${esc(x.name || "")} <span style="font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;background:${c[0]};color:${c[1]};vertical-align:middle">${esc(eqPriName(x.pri || "soon"))}</span></b>
+        <div style="white-space:pre-wrap">${esc(x.desc || "")}</div>
+        <small>${esc(eqSecName(x.sec || "snow"))} · ${esc(x.by || "Crew")} · ${esc(when(x.t))}</small></div>
+      <button type="button" data-eqdone="${esc(x.id)}" style="flex:none;align-self:center;font:600 14px Inter,sans-serif;padding:8px 12px;border-radius:10px;border:1px solid #188038;color:#188038;background:var(--card);cursor:pointer">✓ Serviced</button></div>`; }).join("")
+      || `<div class="flag" style="cursor:default"><span class="ic" style="background:#e6f4ea;font-size:20px">👍</span><div><b>${EQ.off ? "Equipment notes aren't switched on yet" : !eqReady() ? "Connecting…" : "No equipment needs servicing"}</b></div></div>`}</div>`;
+  if (sec._h !== html){ sec.innerHTML = html; sec._h = html; }
+}
+setInterval(() => { const p = $("#dashPane"); if (p && p.style.display !== "none" && isAdminNow()){ FB.want = true; if (!FB.db) fbStart();
+  if (eqReady() && !EQ.un.length && (!EQ.off || Date.now() - EQ.off > 60e3)) eqListen(); dashEqPaint(); } }, 2000);
 // Opening a share link (#map=...) loads that map as a separate copy
 window.addEventListener("hashchange", () => { if (/^#map=/.test(location.hash)) location.reload(); });
 (async function init(){
