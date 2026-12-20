@@ -2295,7 +2295,7 @@ function fbLoad(){
   return FB.loading = new Promise((ok, no) => { const sc = document.createElement("script"); sc.src = "firebase.js?v=13.5.1"; sc.onload = ok; sc.onerror = () => { FB.loading = null; no(new Error("load")); }; document.head.appendChild(sc); });
 }
 async function fbStart(){
-  if (FB.on || FB.lite || FB.busy || (isDispLike() && !FB.want) || !logUrl() || !(CREW_PW || (ACCESS && ACCESS.pin) || isAdminNow())) return;
+  if (FB.on || FB.busy || isDispLike() || !logUrl() || !(CREW_PW || (ACCESS && ACCESS.pin) || isAdminNow())) return;
   if (Date.now() - FB.tried < 60000) return;
   FB.tried = Date.now(); FB.busy = true;
   try {
@@ -2311,7 +2311,7 @@ async function fbStart(){
       if (!r || !r.ok) throw new Error((r && r.error) || "join");
       lsSet(jk, {uid: u.uid, exp: r.exp});
     }
-    FB.db = fb.firestore(); if (isDispLike()) FB.lite = true; else fbListen();   // disposal / commercial: Firebase only for 🔧 Equipment
+    FB.db = fb.firestore(); fbListen();
   } catch(e){ console.warn("[firebase]", e && (e.code || e.message || e)); }
   finally { FB.busy = false; }
 }
@@ -2503,7 +2503,7 @@ function dispForm(l, places, num, onSave){
   const phKey = tKey(l, num); let photos = (lsGet("routemaps:dphotos") || {})[phKey] || 0;   // photos already taken for this stop count too
   $("#dlgBody").innerHTML = `<style>.dchip{position:relative;cursor:pointer}.dchip input{position:absolute;opacity:0;pointer-events:none}
       .dchip span{display:inline-block;min-width:44px;text-align:center;padding:10px 14px;border:1.5px solid var(--line);border-radius:12px;font-weight:600;font-size:15px;background:#fff}
-      .dchip input:checked+span{background:#1F4FB4;border-color:#1F4FB4;color:#fff}.dreq{color:var(--danger)}</style>
+      .dchip input:checked+span{background:#1a73e8;border-color:#1a73e8;color:#fff}.dreq{color:var(--danger)}</style>
     <h3>✓ Submit Work · #${esc(num)}</h3><p style="margin-top:0"><b>${esc(p0.name)}</b><br><small style="color:#6b7385">${esc(p0.address || "")}</small></p>
     ${t0 ? `<p style="background:#e6f4ea;border:1px solid #b7e1c1;border-radius:10px;padding:8px 10px;margin:0 0 8px">⏱ Service run: <b><span data-tclock="${t0}">${fmtClock(Date.now() - t0)}</span></b> (started ${fmtClockT(t0)}). Submitting stops the timer.</p>` : ""}
     <form id="dfForm">
@@ -2638,7 +2638,7 @@ function doneForm(l, places, num, onSave, opts = {}){
     b.onchange = () => { if (!b.checked){ delete QTY[i]; lab.textContent = MATERIALS[i]; return; }
       askQty(MATERIALS[i], QTY[i] || "", q => {
         if (q === null){ b.checked = false; delete QTY[i]; lab.textContent = MATERIALS[i]; return; }   // Cancel: not used
-        if (q){ QTY[i] = q; lab.innerHTML = esc(MATERIALS[i]) + ` <b style="color:#1F4FB4">· ${esc(q)}</b>`; }   // OK with an amount
+        if (q){ QTY[i] = q; lab.innerHTML = esc(MATERIALS[i]) + ` <b style="color:#1a73e8">· ${esc(q)}</b>`; }   // OK with an amount
         else { delete QTY[i]; lab.textContent = MATERIALS[i]; } }); };                                            // OK, left blank: still used
   });
   // Work already done this storm: ticked, greyed out and locked so nobody records it twice
@@ -2732,7 +2732,7 @@ function takePhoto(l, p, num, onAdded, kind){
   const B = "display:block;width:100%;font:600 18px system-ui,sans-serif;padding:16px;border-radius:14px;border:0;margin-top:10px;cursor:pointer";
   ov.innerHTML = `<div style="background:#fff;border-radius:18px;padding:14px;width:min(420px,100%);box-shadow:0 8px 30px rgba(0,0,0,.3)">
     <div style="font:600 15px system-ui,sans-serif;color:#5f6368;text-align:center;padding:4px 0 2px">${kind === "ticket" ? "🧾 Dump ticket" : "Photo"} for stop ${esc(String(num))}</div>
-    <button type="button" data-pa="cam" style="${B};background:#1F4FB4;color:#fff">📷 Take a Picture</button>
+    <button type="button" data-pa="cam" style="${B};background:#1a73e8;color:#fff">📷 Take a Picture</button>
     <button type="button" data-pa="gal" style="${B};background:#e8f0fe;color:#174ea6">🖼️ Upload From Gallery</button>
     <button type="button" data-pa="x" style="${B};background:#f1f3f4;color:#3c4043">Cancel</button></div>`;
   ov.onclick = e => { const b = e.target.closest("[data-pa]"); if (!b && e.target !== ov) return; ov.remove();
@@ -2961,7 +2961,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-20 e";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-20 a";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3339,7 +3339,7 @@ async function openSaltSites(){
       <div style="color:#3c4043;margin:4px 0 0">${esc(x.a)}</div>
       ${x.note ? `<div style="font-size:14px;color:#7a4f01;margin-top:4px">ℹ️ ${esc(x.note)}</div>` : ""}
       <div style="font-size:14px;line-height:1.45;margin-top:4px">🕒 Winter: 24/7 switchboard · call for this yard's hours</div>
-      <a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(x.a)}" target="_blank" rel="noopener" style="margin-top:10px;width:100%;box-sizing:border-box;justify-content:center;min-height:46px;background:#1F4FB4;border-color:#1F4FB4;color:#fff;font-weight:700;text-decoration:none">🚗 Drive</a>
+      <a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(x.a)}" target="_blank" rel="noopener" style="margin-top:10px;width:100%;box-sizing:border-box;justify-content:center;min-height:46px;background:#1a73e8;border-color:#1a73e8;color:#fff;font-weight:700;text-decoration:none">🚗 Drive</a>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${call(x.p, x.pn)}${x.p2 ? call(x.p2, x.pn ? "Salt Depot" : "") : ""}</div>
     </div>`;
   $("#dlgBody").innerHTML = `<h3><span class="saltico" style="vertical-align:-3px"></span>Salt Depot</h3>
@@ -3360,7 +3360,7 @@ async function openDumps(){
         ${x.h.length ? `<div style="font-size:14px;line-height:1.45">${x.h.map(t => `🕒 ${esc(t)}`).join("<br>")}</div>` : ""}
         ${x.w ? `<div style="font-size:13px;color:#b06000;margin-top:4px">⚠️ ${esc(x.w)}</div>` : ""}
         <div style="display:flex;gap:8px;margin-top:10px">
-          <a class="btn" href="${esc(dumpDrive(x))}" target="_blank" rel="noopener" style="flex:1;justify-content:center;min-height:46px;background:#1F4FB4;border-color:#1F4FB4;color:#fff;font-weight:700;text-decoration:none">🚗 Drive</a>
+          <a class="btn" href="${esc(dumpDrive(x))}" target="_blank" rel="noopener" style="flex:1;justify-content:center;min-height:46px;background:#1a73e8;border-color:#1a73e8;color:#fff;font-weight:700;text-decoration:none">🚗 Drive</a>
           <a class="btn" href="tel:${esc(x.p.replace(/\s*x.*$/i, "").replace(/[^\d+]/g, ""))}" style="min-height:46px;text-decoration:none">📞 ${esc(x.p)}</a></div>
         ${x.s ? `<small style="display:block;color:#9aa0a6;margin-top:6px">Hours from ${esc(x.s)}, checked Dec 11, 2026</small>` : ""}
       </div></div>`; };
@@ -3432,7 +3432,6 @@ async function openDash(){
           lv.style.marginLeft = "6px"; lv.onclick = () => { pane.style.display = "none"; PG.armed = Date.now(); openLiveDash(0); }; c.after(lv); }
         ok = !!(doc && doc.getElementById("ewClose")); } catch(e){}
       $("#dashClose").style.display = ok ? "none" : ""; $("#dashLive").style.display = ok ? "none" : "";
-      try { dashEqPaint(); } catch(e){}
     });
   }
   pane.style.display = "flex";
@@ -4263,7 +4262,6 @@ function openSettingsPage(){
     if (px.dataset.actLocal === "timecards"){ openTimeCards("sum", 0); return; }
     if (px.dataset.actLocal === "timecard"){ openTimecard(); return; }
     if (px.dataset.actLocal === "bulletin"){ openBulletin(); return; }
-    if (px.dataset.actLocal === "equipment"){ openEquipment(); return; }
     const t = document.querySelector(px.dataset.px); if (t) t.click();
   }));
   document.addEventListener("keydown", e => { if (e.key === "Escape" && hdr.classList.contains("tools-open")) setOpen(false); });
@@ -4311,11 +4309,13 @@ fm.querySelectorAll("[data-act]").forEach(b => b.onclick = () => { fm.classList.
   if (a === "notify"){ openNotify(); return; }
   if (a === "dumps"){ openDumps(); return; }
   if (a === "saltsites"){ openSaltSites(); return; }
-  if (a === "admin-in"){ if (window.__FROM_SITE) signOutSite(true); else adminSignIn(); }
+  // on the website / app, signing out (admin or not) always goes back to the passcode screen, which takes PINs and the admin password
+  const onSite = !!(window.__FROM_SITE || window.__ACCESS || NATIVE || /github\.io$/.test(location.hostname));
+  if (a === "admin-in"){ if (onSite) signOutSite(false); else adminSignIn(); }
   if (a === "signout") signOutSite(false);
   if (a === "sections"){ location.reload(); return; }
   if (a === "admin-out"){ try { localStorage.removeItem("routemaps:dashurl"); localStorage.removeItem(DASH_KEEP); } catch(e){} DASH_URL = null; DASH_CUR = null; }
-  if (a === "admin-out" && window.__FROM_SITE) return signOutSite(false);
+  if (a === "admin-out" && onSite) return signOutSite(false);
   if (a === "admin-out"){ ADMIN = false; try { localStorage.removeItem("routemaps:admin"); localStorage.removeItem("routemaps:adminWho"); } catch(e){} undoStack = []; applyRole(); render(); toast("Signed out. View only."); }
   if (a === "publish") publishSite();
   if (a === "settings") openSettings();
@@ -4969,7 +4969,7 @@ function openShareDialog(){
   $("#shCopyMail").onclick = async () => {
     const lines = ta.value.split("\n").map(line => {
       const m = /^(.*)Please press on the blue link:\s*(https?:\/\/\S+)(.*)$/.exec(line);
-      if (m) return `${esc(m[1])}<a href="${esc(m[2])}" style="color:#1F4FB4;font-weight:bold">Please press on the blue link</a>${esc(m[3])}`;
+      if (m) return `${esc(m[1])}<a href="${esc(m[2])}" style="color:#1a73e8;font-weight:bold">Please press on the blue link</a>${esc(m[3])}`;
       return esc(line).replace(/(https?:\/\/[^\s<]+)/g, u => `<a href="${u}">${/google\.com\/maps/.test(u) ? "Open in Google Maps" : u}</a>`);
     });
     const html = `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5">${lines.join("<br>")}</div>`;
@@ -5448,127 +5448,6 @@ document.addEventListener("visibilitychange", async () => { if (NAV.on && docume
 let toastT;
 function toast(msg, ms=2200){ const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), ms); }
 
-// 🔧 Equipment (☰ menu, every section, crew and admins): notes on vehicles / equipment that need servicing or maintenance.
-// Firestore "eq": {u, by, name: unit, desc: notes, t, sec, pri}. Crew see the notes they wrote; admins see everyone's, every section,
-// and mark them done (which removes them). Needs a Firestore rule for "eq" (same as the one for "svc").
-const EQ = {docs: {}, un: [], off: 0, adm: null};
-const EQ_SECS = [["snow", "❄️ Snow"], ["disposal", "🚛 Disposal"], ["commercial", "🗑️ Commercial"], ["services", "🧰 Services"]];
-const EQ_PRI = [["low", "🟢 When there's time"], ["soon", "🟠 Needs service soon"], ["urgent", "🔴 Urgent · don't use"]];
-const eqSecName = s => (EQ_SECS.find(x => x[0] === s) || [0, ""])[1];
-const eqPriName = p => (EQ_PRI.find(x => x[0] === p) || [0, ""])[1];
-const eqSecNow = () => EQ_SECS.some(x => x[0] === window.__SECTION) ? window.__SECTION : "snow";
-const eqReady = () => !!(FB.db && (FB.on || FB.lite) && window.firebase && window.firebase.auth && window.firebase.auth().currentUser);
-// The "eq" rule accepts only u, by, name, desc, t, so section and urgency ride at the start of desc as "[[sec:pri]] ".
-function eqParse(x){ const m = /^\[\[(\w+):(\w+)\]\] ?/.exec(x.desc || ""); if (m){ x.sec = x.sec || m[1]; x.pri = x.pri || m[2]; x.desc = x.desc.slice(m[0].length); } return x; }
-function eqStop(){ EQ.un.forEach(f => { try { f(); } catch(e){} }); EQ.un = []; }
-function eqListen(){ if (EQ.un.length || !eqReady()) return;
-  const col = FB.db.collection("eq"), u = window.firebase.auth().currentUser, adm = isAdminNow();
-  const take = sn => { sn.docChanges().forEach(c => { if (c.type === "removed") delete EQ.docs[c.doc.id]; else EQ.docs[c.doc.id] = eqParse(Object.assign({id: c.doc.id}, c.doc.data())); }); EQ.off = 0; eqDraw(); };
-  const err = e => { console.warn("[firebase eq]", e && e.code); eqStop(); if (e && e.code === "permission-denied"){ EQ.off = Date.now(); eqDraw(); } };
-  EQ.un.push(adm ? col.where("t", ">=", Date.now() - 365 * 864e5).onSnapshot(take, err) : col.where("u", "==", u.uid).onSnapshot(take, err));
-  EQ.adm = adm;
-}
-setInterval(() => { if (EQ.un.length && EQ.adm !== isAdminNow()){ eqStop(); EQ.docs = {}; }
-  if (!$("#eqMark")) return;
-  if (!FB.db) fbStart();
-  if (eqReady() && (!EQ.off || Date.now() - EQ.off > 60e3)) eqListen(); }, 2000);
-function eqDraw(){
-  try { dashEqPaint(); } catch(e){}
-  const box = $("#eqList"); if (!box) return;
-  const adm = isAdminNow(), q = (($("#eqQ") || {}).value || "").trim().toLowerCase(), f = EQ.filt || "all";
-  const all = Object.values(EQ.docs).filter(x => x && x.t);
-  const L = all.filter(x => (f === "all" || (x.sec || "snow") === f) && (!q || ((x.name || "") + " " + (x.desc || "") + " " + (x.by || "")).toLowerCase().includes(q)))
-    .sort((a, b) => ((b.pri === "urgent") - (a.pri === "urgent")) || b.t - a.t);
-  const chips = $("#eqChips");
-  if (chips) chips.querySelectorAll("[data-eqf]").forEach(b => { const k = b.dataset.eqf, n = all.filter(x => k === "all" || (x.sec || "snow") === k).length;
-    b.classList.toggle("on", k === f); b.querySelector("b").textContent = n ? n : ""; });
-  const fmtD = t => { const x = new Date(t), td = new Date(), y = new Date(); y.setDate(y.getDate() - 1);
-    return x.toDateString() === td.toDateString() ? "Today" : x.toDateString() === y.toDateString() ? "Yesterday" : x.toLocaleDateString("en-US", {weekday: "short", month: "short", day: "numeric", year: x.getFullYear() === td.getFullYear() ? undefined : "numeric"}); };
-  const fmtT = t => new Date(t).toLocaleTimeString("en-US", {hour: "numeric", minute: "2-digit"});
-  box.innerHTML = L.map(x => `<div class="bul-card eq-card eq-${esc(x.pri || "soon")}">
-      <div class="bul-top"><b class="pf-skip">🔧 ${esc(x.name || "")}</b>${x.pri ? `<span class="eq-pri">${esc(eqPriName(x.pri))}</span>` : ""}</div>
-      <div class="bul-msg">${esc(x.desc || "")}</div>
-      <div class="eq-meta">${esc(eqSecName(x.sec || "snow"))} · ${esc(x.by || "Crew")} · ${esc(fmtD(x.t))} ${esc(fmtT(x.t))}</div>
-      ${adm ? `<div style="text-align:right;margin-top:8px"><button type="button" class="btn" data-eqdone="${esc(x.id)}" style="font-size:14px;padding:6px 12px;color:#188038;border-color:#188038">✓ Serviced · remove</button></div>` : ""}</div>`).join("")
-    || `<p style="color:#6b7385;text-align:center;margin:20px 0">${EQ.off ? "Equipment notes aren't switched on yet. Ask the office." : !eqReady() ? "Connecting…" : q || f !== "all" ? "Nothing here." : adm ? "No equipment needs servicing. 👍" : "Notes you send show here until the office marks them serviced."}</p>`;
-  box.querySelectorAll("[data-eqdone]").forEach(b => b.onclick = async () => { const x = EQ.docs[b.dataset.eqdone]; if (!x) return;
-    if (!confirm(`Mark "${x.name}" as serviced and remove this note?`)) return;
-    try { await FB.db.collection("eq").doc(x.id).delete(); delete EQ.docs[x.id]; eqDraw(); toast("✓ Marked serviced", 2500); }
-    catch(e){ toast("Couldn't remove it. Check your signal.", 3500); } });
-}
-function openEquipment(){
-  const d = $("#dlg"), adm = isAdminNow(), sec = eqSecNow(), dv = lsGet("routemaps:driver") || {};
-  const units = [...new Set(Object.values(EQ.docs).map(x => x.name).filter(Boolean))].slice(0, 50);
-  EQ.filt = "all"; FB.want = true;
-  $("#dlgBody").innerHTML = `<h3 id="eqMark">🔧 Equipment</h3>
-    <div class="svc-card eq-form">
-      <label for="eqUnit">Vehicle / equipment</label>
-      <input id="eqUnit" maxlength="80" autocomplete="off" list="eqUnits" placeholder="e.g. Truck 12, Plow 3, Salter, Skid steer" value="${esc(adm ? "" : dv.truck ? "Truck " + String(dv.truck).replace(/^truck\s*/i, "") : "")}">
-      <datalist id="eqUnits">${units.map(u => `<option value="${esc(u)}">`).join("")}</datalist>
-      <label for="eqSec">Section</label>
-      <select id="eqSec">${EQ_SECS.map(([k, n]) => `<option value="${k}"${k === sec ? " selected" : ""}>${n}</option>`).join("")}</select>
-      <label>How soon?</label>
-      <div class="eq-pris">${EQ_PRI.map(([k, n], i) => `<label class="eq-p"><input type="radio" name="eqPri" value="${k}"${i === 1 ? " checked" : ""}> ${n}</label>`).join("")}</div>
-      <label for="eqDesc">What needs servicing?</label>
-      <textarea id="eqDesc" maxlength="2000" placeholder="e.g. Brakes grinding, oil change due, hydraulic leak on the plow"></textarea>
-      <button type="button" class="btn primary svc-go" id="eqGo" disabled>＋ Add note</button>
-      <p id="eqMsg" style="min-height:18px;margin:8px 0 0;color:#6b7385;font-size:14px"></p>
-    </div>
-    <h4 style="margin:16px 2px 6px">${adm ? "📋 Needs servicing" : "📋 Your notes"}</h4>
-    ${adm ? `<div id="eqChips" class="eq-chips">${[["all", "All"], ...EQ_SECS].map(([k, n]) => `<button type="button" data-eqf="${k}">${n} <b></b></button>`).join("")}</div>
-      <input id="eqQ" type="search" placeholder="🔍 Search vehicle, note or name" style="width:100%;box-sizing:border-box;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;margin:6px 0">` : ""}
-    <div id="eqList"></div>
-    <footer><button class="btn" id="eqClose">Close</button></footer>`;
-  if (!d.open) d.showModal(); $("#eqClose").onclick = () => d.close();
-  const un = $("#eqUnit"), ds = $("#eqDesc"), go = $("#eqGo");
-  const upd = () => { go.disabled = !un.value.trim() || !ds.value.trim(); };
-  un.oninput = upd; ds.oninput = upd; upd();
-  if ($("#eqQ")) $("#eqQ").oninput = eqDraw;
-  if ($("#eqChips")) $("#eqChips").querySelectorAll("[data-eqf]").forEach(b => b.onclick = () => { EQ.filt = b.dataset.eqf; eqDraw(); });
-  go.onclick = async () => {
-    if (!eqReady()){ fbStart(); $("#eqMsg").textContent = "Not connected yet. Check your signal and try again in a moment."; return; }
-    const u = window.firebase.auth().currentUser;
-    go.disabled = true; $("#eqMsg").textContent = "Sending…";
-    const doc = {u: u.uid, by: String(pfMyName() || (adm ? "Office" : "Crew")).slice(0, 80), name: un.value.trim().slice(0, 80), desc: ds.value.trim().slice(0, 2000), t: Date.now(),
-      sec: $("#eqSec").value, pri: (document.querySelector('input[name="eqPri"]:checked') || {}).value || "soon"};
-    const row = {u: doc.u, by: doc.by, name: doc.name, desc: ("[[" + doc.sec + ":" + doc.pri + "]] " + doc.desc).slice(0, 2000), t: doc.t};
-    try { const ref = await FB.db.collection("eq").add(row); EQ.docs[ref.id] = Object.assign({id: ref.id}, doc);
-      ds.value = ""; if (adm) un.value = ""; $("#eqMsg").textContent = ""; toast("🔧 Equipment note sent", 3000); eqDraw(); }
-    catch(e){ $("#eqMsg").textContent = e && e.code === "permission-denied" ? "Equipment notes aren't switched on yet. Ask the office." : "Couldn't send. Check your signal and try again."; }
-    upd();
-  };
-  if (!FB.db) fbStart(); else if (eqReady()) eqListen();
-  eqDraw();
-}
-// 🔧 Equipment in the full dashboard (admins): a section on its Overview, right after "Needs attention". Follows the dashboard's
-// ALL / SALT / Disposal / Commercial picker. Painted into the dashboard page from here, like its Close and Live buttons.
-function dashEqPaint(){
-  const pane = $("#dashPane"), fr = $("#dashFrame"); if (!pane || pane.style.display === "none" || !fr || !isAdminNow()) return;
-  let doc; try { doc = fr.contentDocument; } catch(e){ return; }
-  const att = doc && doc.getElementById("s-attention"); if (!att) return;
-  let sec = doc.getElementById("s-equip");
-  if (!sec){ sec = doc.createElement("section"); sec.id = "s-equip"; sec.className = "sec"; att.after(sec);
-    sec.addEventListener("click", async e => { const b = e.target.closest("[data-eqdone]"); if (!b) return; const x = EQ.docs[b.dataset.eqdone]; if (!x) return;
-      if (!confirm(`Mark "${x.name}" as serviced and remove this note?`)) return;
-      try { await FB.db.collection("eq").doc(x.id).delete(); delete EQ.docs[x.id]; eqDraw(); dashEqPaint(); toast("✓ Marked serviced", 2500); }
-      catch(_){ toast("Couldn't remove it. Check your signal.", 3500); } }); }
-  const bc = doc.body.className, pick = /\bsvc-salt\b/.test(bc) ? "snow" : /\bsvc-disposal\b/.test(bc) ? "disposal" : /\bsvc-commercial\b/.test(bc) ? "commercial" : /\bsvc-services\b/.test(bc) ? "services" : "all";
-  const L = Object.values(EQ.docs).filter(x => x && x.t && (pick === "all" || (x.sec || "snow") === pick))
-    .sort((a, b) => ((b.pri === "urgent") - (a.pri === "urgent")) || b.t - a.t);
-  const col = {urgent: ["#fce8e6", "#b3261e"], soon: ["#fef3e0", "#9a4d00"], low: ["#e6f4ea", "#137333"]};
-  const when = t => new Date(t).toLocaleString("en-US", {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
-  const html = `<div class="sec-h"><h2>🔧 Equipment needs servicing</h2><small style="color:var(--muted)">${L.length ? L.length + " open" : ""}</small></div>
-    <div class="sec">${L.map(x => { const c = col[x.pri] || col.soon; return `<div class="flag" style="cursor:default">
-      <span class="ic" style="background:${c[0]};font-size:20px">🔧</span>
-      <div style="flex:1;min-width:0"><b>${esc(x.name || "")} <span style="font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;background:${c[0]};color:${c[1]};vertical-align:middle">${esc(eqPriName(x.pri || "soon"))}</span></b>
-        <div style="white-space:pre-wrap">${esc(x.desc || "")}</div>
-        <small>${esc(eqSecName(x.sec || "snow"))} · ${esc(x.by || "Crew")} · ${esc(when(x.t))}</small></div>
-      <button type="button" data-eqdone="${esc(x.id)}" style="flex:none;align-self:center;font:600 14px Inter,sans-serif;padding:8px 12px;border-radius:10px;border:1px solid #188038;color:#188038;background:var(--card);cursor:pointer">✓ Serviced</button></div>`; }).join("")
-      || `<div class="flag" style="cursor:default"><span class="ic" style="background:#e6f4ea;font-size:20px">👍</span><div><b>${EQ.off ? "Equipment notes aren't switched on yet" : !eqReady() ? "Connecting…" : "No equipment needs servicing"}</b></div></div>`}</div>`;
-  if (sec._h !== html){ sec.innerHTML = html; sec._h = html; }
-}
-setInterval(() => { const p = $("#dashPane"); if (p && p.style.display !== "none" && isAdminNow()){ FB.want = true; if (!FB.db) fbStart();
-  if (eqReady() && !EQ.un.length && (!EQ.off || Date.now() - EQ.off > 60e3)) eqListen(); dashEqPaint(); } }, 2000);
 // Opening a share link (#map=...) loads that map as a separate copy
 window.addEventListener("hashchange", () => { if (/^#map=/.test(location.hash)) location.reload(); });
 (async function init(){
