@@ -38,21 +38,64 @@
   const norm = s => String(s || "").toLowerCase().replace(/crescent/g, "cres").replace(/avenue/g, "ave").replace(/street/g, "st").replace(/road/g, "rd").replace(/[^a-z0-9]/g, "");
   const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
+  // ---------- site-map pictures: sitemaps.bin (same format as the app) ----------
+  // "RMSM1" + header length (4 bytes, little-endian) + header JSON {id: [offset, length]} + the pictures.
+  // Each picture is "mime\n" + its bytes, locked with AES-GCM (zero IV) using the SHA-256 of that plaintext as the key.
+  // The key travels inside the locked stop that uses the picture ("smk"), so only people given that stop can open it.
+  // Same pictures -> byte-for-byte the same file, so it's only uploaded when a picture changes.
+  async function smSeal(dataUrl){
+    const m = /^data:([^;,]+);base64,([\s\S]*)$/.exec(dataUrl); let mime, body;
+    if (m){ mime = m[1]; body = b64d(m[2]); } else { mime = "text/x-raw"; body = new TextEncoder().encode(dataUrl); }
+    const head = new TextEncoder().encode(mime + "\n"), pt = new Uint8Array(head.length + body.length); pt.set(head); pt.set(body, head.length);
+    const kRaw = new Uint8Array(await crypto.subtle.digest("SHA-256", pt));
+    const key = await crypto.subtle.importKey("raw", kRaw, "AES-GCM", false, ["encrypt"]);
+    return {k: b64e(kRaw), ct: new Uint8Array(await crypto.subtle.encrypt({name: "AES-GCM", iv: new Uint8Array(12)}, key, pt))};
+  }
+  async function smOpen(bin, smk){
+    const out = {}, u8 = bin instanceof Uint8Array ? bin : new Uint8Array(bin);
+    if (new TextDecoder().decode(u8.slice(0, 5)) !== "RMSM1") throw new Error("sitemaps.bin isn't a site-map file.");
+    const hl = new DataView(u8.buffer, u8.byteOffset).getUint32(5, true), idx = JSON.parse(new TextDecoder().decode(u8.slice(9, 9 + hl))), base = 9 + hl;
+    for (const [id, kb] of Object.entries(smk)){ const e = idx[id]; if (!e) continue;
+      const key = await crypto.subtle.importKey("raw", b64d(kb), "AES-GCM", false, ["decrypt"]);
+      const pt = new Uint8Array(await crypto.subtle.decrypt({name: "AES-GCM", iv: new Uint8Array(12)}, key, u8.slice(base + e[0], base + e[0] + e[1])));
+      const nl = pt.indexOf(10), mime = new TextDecoder().decode(pt.slice(0, nl)), body = pt.slice(nl + 1);
+      out[id] = mime === "text/x-raw" ? new TextDecoder().decode(body) : "data:" + mime + ";base64," + b64e(body); }
+    return out;
+  }
+  async function smBuild(sealed){
+    const ids = Object.keys(sealed).sort(), idx = {}; let off = 0;
+    ids.forEach(id => { idx[id] = [off, sealed[id].ct.length]; off += sealed[id].ct.length; });
+    const hj = new TextEncoder().encode(JSON.stringify(idx)), bin = new Uint8Array(9 + hj.length + off);
+    bin.set(new TextEncoder().encode("RMSM1")); new DataView(bin.buffer).setUint32(5, hj.length, true); bin.set(hj, 9);
+    let o = 9 + hj.length; ids.forEach(id => { bin.set(sealed[id].ct, o); o += sealed[id].ct.length; });
+    return bin;
+  }
+  const sameBytes = (a, b) => !!a && !!b && a.length === b.length && a.every((v, i) => v === b[i]);
+
   // ---------- open the published site ----------
-  // keysBuf: keys.enc bytes; meta: parsed meta.json; runs: parsed runs.enc (v1 or v2); pw: admin password
-  async function openSite({keysBuf, meta, runs, pw}){
+  // keysBuf: keys.enc bytes; meta: parsed meta.json; runs: parsed runs.enc (v1 or v2); pw: admin password;
+  // smBin: sitemaps.bin bytes (needed when the site was published with site maps in their own file)
+  async function openSite({keysBuf, meta, runs, pw, smBin}){
     const K = keysBuf ? await decPack(keysBuf, pw) : null;
     if (!K) throw new Error("The admin password didn't open the site's keys.");
     async function openRun(id, key){
       const r = runs.runs[id];
       if (typeof r === "string") return decRaw(r, key);                              // v1: whole run in one piece
-      const head = await decRaw(r.h, await subKey(key, "head")), list = head.list, sm = {}; list.places = [];
-      for (const [num, blob] of r.s){ const o = await decRaw(blob, await subKey(key, "stop:" + num)); o.places.forEach(p => { delete p.stopNo; list.places.push(p); }); Object.assign(sm, o.sm || {}); }
-      return {list, sm};
+      const head = await decRaw(r.h, await subKey(key, "head")), list = head.list, sm = {}, smk = {}; list.places = [];
+      for (const [num, blob] of r.s){ const o = await decRaw(blob, await subKey(key, "stop:" + num)); o.places.forEach(p => { delete p.stopNo; list.places.push(p); }); Object.assign(sm, o.sm || {}); Object.assign(smk, o.smk || {}); }
+      return {list, sm, smk};
     }
-    const lists = [], SMALL = {};
-    for (const id of runs.order){ if (!K.keys[id]) continue; const o = await openRun(id, K.keys[id]); lists.push(o.list); Object.assign(SMALL, o.sm || {}); }
-    return {K, meta, runs, lists, SMALL};
+    const lists = [], SMALL = {}, SMK = {};
+    for (const id of runs.order){ if (!K.keys[id]) continue; const o = await openRun(id, K.keys[id]); lists.push(o.list); Object.assign(SMALL, o.sm || {}); Object.assign(SMK, o.smk || {}); }
+    const smIn = smBin ? (smBin instanceof Uint8Array ? smBin : new Uint8Array(smBin)) : null;
+    if (Object.keys(SMK).length){
+      // safety: never publish without the pictures. If they can't be read, stop here.
+      if (!smIn) throw new Error("Couldn't load sitemaps.bin (the site-map pictures). Stopped so no site maps are lost. Try again in a minute.");
+      Object.assign(SMALL, await smOpen(smIn, SMK));
+      const missing = Object.keys(SMK).filter(id => !SMALL[id]);
+      if (missing.length) throw new Error(`sitemaps.bin is missing ${missing.length} site map(s). Stopped so no site maps are lost.`);
+    }
+    return {K, meta, runs, lists, SMALL, SMBIN: smIn};
   }
 
   // ---------- database stops -> map pins (ported from the original import) ----------
@@ -217,7 +260,7 @@
 
   // ---------- build the files to publish (v2, the same format the app's Publish uses) ----------
   async function buildFiles(res, site, pw){
-    const {K, meta, SMALL} = site;
+    const {K, meta, SMALL} = site, sealed = {};
     let newRun = false; const runsOut = {v: 2, order: [], runs: {}};
     for (const l of res.newLists){
       if (!K.keys[l.id]){ K.keys[l.id] = newKey(); newRun = true; }
@@ -226,15 +269,19 @@
       l.places.forEach((p, i) => { const num = stopNum(p, i); if (!groups.has(num)) groups.set(num, []); groups.get(num).push({...p, stopNo: num}); });
       const pieces = [];
       for (const [num, places] of groups){
-        const sm = {}; places.forEach(p => { if (p.smimg && SMALL[p.smimg]) sm[p.smimg] = SMALL[p.smimg]; });
-        pieces.push([num, await encRaw({places, sm}, await subKey(K.keys[l.id], "stop:" + num))]);
+        const smk = {};
+        for (const p of places) if (p.smimg && SMALL[p.smimg]){ if (!sealed[p.smimg]) sealed[p.smimg] = await smSeal(SMALL[p.smimg]); smk[p.smimg] = sealed[p.smimg].k; }
+        pieces.push([num, await encRaw(Object.keys(smk).length ? {places, smk} : {places}, await subKey(K.keys[l.id], "stop:" + num))]);
       }
       runsOut.order.push(l.id); runsOut.runs[l.id] = {h: await encRaw({list: head}, await subKey(K.keys[l.id], "head")), s: pieces};
     }
     const now = Date.now();
     const files = [["runs.enc", JSON.stringify(runsOut)], ["meta.json", JSON.stringify({...meta, publishedAt: now, savedAt: now})]];
     if (newRun) files.push(["keys.enc", await encPack({keys: K.keys, logKey: K.logKey}, pw)]);
-    return {files, newRun};
+    // site maps: their own file, only included when a picture actually changed
+    let smChanged = false;
+    if (Object.keys(sealed).length){ const bin = await smBuild(sealed); if (!sameBytes(bin, site.SMBIN)){ files.push(["sitemaps.bin", bin]); smChanged = true; } }
+    return {files, newRun, smChanged};
   }
 
   // ---------- text for logs, commits and pull requests ----------
@@ -259,7 +306,7 @@
   const fingerprint = (res, baseId) => sha256hex(JSON.stringify([baseId || "", res.changed.map(s => [s.name, s.added, s.removed, s.reordered, s.noteCh, s.isNew]), res.removedRuns,
     res.newLists.map(l => [l.name, l.places.map(p => [p.name, p.note])])]));
 
-  const api = {b64d, b64e, newKey, encPack, decPack, decRaw, encRaw, subKey, sha256hex, stopNum, norm, uid,
+  const api = {b64d, b64e, newKey, encPack, decPack, decRaw, encRaw, subKey, sha256hex, stopNum, norm, uid, smSeal, smOpen, smBuild,
     openSite, stopPins, rowToStop, photon, diff, DEFAULT_RULES, mergeRules, classify, buildFiles, describe, detailMarkdown, fingerprint};
   root.RMCore = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;

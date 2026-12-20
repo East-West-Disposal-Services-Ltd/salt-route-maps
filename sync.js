@@ -213,7 +213,9 @@
       runs = await (await fetch(SITE + "runs.enc?" + Date.now(), {cache: "no-store"})).json();
     }
     await loadRules(rulesBytes);
-    const site = await C.openSite({keysBuf, meta, runs, pw: PW});
+    // the site-map pictures (sitemaps.bin) are read from the site so they're carried over to the new files
+    let smBin = null; try { const sr = await fetch(SITE + "sitemaps.bin?" + Date.now(), {cache: "no-store"}); if (sr.ok) smBin = new Uint8Array(await sr.arrayBuffer()); } catch(e){}
+    const site = await C.openSite({keysBuf, meta, runs, pw: PW, smBin});
 
     say("Reading the list of SALT runs\u{2026}");
     const home = new DOMParser().parseFromString(await (await fetch("HomeBase.php", {credentials: "include", cache: "no-store"})).text(), "text/html");
@@ -280,7 +282,7 @@
       ${res.any ? (TOKEN
         ? `<button id="rsPub" style="${BTN};background:#188038;color:#fff">\u{2B06} Publish to site</button> <a href="#" id="rsDl" style="margin-left:10px;font-size:14px">or download the files</a>`
         : `<button id="rsDl" style="${BTN};background:#188038;color:#fff">\u{2B07} Download the files</button>
-           <p style="font-size:14px">Then upload the downloaded files (<b>runs.enc</b>, <b>meta.json</b>, and <b>keys.enc</b> if there's a new run) on the <a href="https://github.com/${OWNER}/${REPO}/upload/${BRANCH}" target="_blank" rel="noopener">GitHub upload page</a> and click Commit changes. Add a GitHub token above to skip this step next time.</p>`) : ""}`;
+           <p style="font-size:14px">Then upload the downloaded files (<b>runs.enc</b>, <b>meta.json</b>, plus <b>keys.enc</b> if there's a new run and <b>sitemaps.bin</b> if a site map changed) on the <a href="https://github.com/${OWNER}/${REPO}/upload/${BRANCH}" target="_blank" rel="noopener">GitHub upload page</a> and click Commit changes. Add a GitHub token above to skip this step next time.</p>`) : ""}`;
     const pb = $("#rsPub");
     if (pb) pb.onclick = async () => {
       if (busy) return; busy = true; pb.disabled = true; pb.textContent = "Publishing\u{2026}";
