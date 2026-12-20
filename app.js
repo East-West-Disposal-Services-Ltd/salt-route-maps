@@ -2961,7 +2961,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-20 a";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-20 b";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -5457,10 +5457,12 @@ const eqSecName = s => (EQ_SECS.find(x => x[0] === s) || [0, ""])[1];
 const eqPriName = p => (EQ_PRI.find(x => x[0] === p) || [0, ""])[1];
 const eqSecNow = () => EQ_SECS.some(x => x[0] === window.__SECTION) ? window.__SECTION : "snow";
 const eqReady = () => !!(FB.db && (FB.on || FB.lite) && window.firebase && window.firebase.auth && window.firebase.auth().currentUser);
+// The "eq" rule accepts only u, by, name, desc, t, so section and urgency ride at the start of desc as "[[sec:pri]] ".
+function eqParse(x){ const m = /^\[\[(\w+):(\w+)\]\] ?/.exec(x.desc || ""); if (m){ x.sec = x.sec || m[1]; x.pri = x.pri || m[2]; x.desc = x.desc.slice(m[0].length); } return x; }
 function eqStop(){ EQ.un.forEach(f => { try { f(); } catch(e){} }); EQ.un = []; }
 function eqListen(){ if (EQ.un.length || !eqReady()) return;
   const col = FB.db.collection("eq"), u = window.firebase.auth().currentUser, adm = isAdminNow();
-  const take = sn => { sn.docChanges().forEach(c => { if (c.type === "removed") delete EQ.docs[c.doc.id]; else EQ.docs[c.doc.id] = Object.assign({id: c.doc.id}, c.doc.data()); }); EQ.off = 0; eqDraw(); };
+  const take = sn => { sn.docChanges().forEach(c => { if (c.type === "removed") delete EQ.docs[c.doc.id]; else EQ.docs[c.doc.id] = eqParse(Object.assign({id: c.doc.id}, c.doc.data())); }); EQ.off = 0; eqDraw(); };
   const err = e => { console.warn("[firebase eq]", e && e.code); eqStop(); if (e && e.code === "permission-denied"){ EQ.off = Date.now(); eqDraw(); } };
   EQ.un.push(adm ? col.where("t", ">=", Date.now() - 365 * 864e5).onSnapshot(take, err) : col.where("u", "==", u.uid).onSnapshot(take, err));
   EQ.adm = adm;
@@ -5527,7 +5529,8 @@ function openEquipment(){
     go.disabled = true; $("#eqMsg").textContent = "Sending…";
     const doc = {u: u.uid, by: String(pfMyName() || (adm ? "Office" : "Crew")).slice(0, 80), name: un.value.trim().slice(0, 80), desc: ds.value.trim().slice(0, 2000), t: Date.now(),
       sec: $("#eqSec").value, pri: (document.querySelector('input[name="eqPri"]:checked') || {}).value || "soon"};
-    try { const ref = await FB.db.collection("eq").add(doc); EQ.docs[ref.id] = Object.assign({id: ref.id}, doc);
+    const row = {u: doc.u, by: doc.by, name: doc.name, desc: ("[[" + doc.sec + ":" + doc.pri + "]] " + doc.desc).slice(0, 2000), t: doc.t};
+    try { const ref = await FB.db.collection("eq").add(row); EQ.docs[ref.id] = Object.assign({id: ref.id}, doc);
       ds.value = ""; if (adm) un.value = ""; $("#eqMsg").textContent = ""; toast("🔧 Equipment note sent", 3000); eqDraw(); }
     catch(e){ $("#eqMsg").textContent = e && e.code === "permission-denied" ? "Equipment notes aren't switched on yet. Ask the office." : "Couldn't send. Check your signal and try again."; }
     upd();
