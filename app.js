@@ -2503,7 +2503,7 @@ function dispForm(l, places, num, onSave){
   const phKey = tKey(l, num); let photos = (lsGet("routemaps:dphotos") || {})[phKey] || 0;   // photos already taken for this stop count too
   $("#dlgBody").innerHTML = `<style>.dchip{position:relative;cursor:pointer}.dchip input{position:absolute;opacity:0;pointer-events:none}
       .dchip span{display:inline-block;min-width:44px;text-align:center;padding:10px 14px;border:1.5px solid var(--line);border-radius:12px;font-weight:600;font-size:15px;background:#fff}
-      .dchip input:checked+span{background:#1a73e8;border-color:#1a73e8;color:#fff}.dreq{color:var(--danger)}</style>
+      .dchip input:checked+span{background:#1F4FB4;border-color:#1F4FB4;color:#fff}.dreq{color:var(--danger)}</style>
     <h3>✓ Submit Work · #${esc(num)}</h3><p style="margin-top:0"><b>${esc(p0.name)}</b><br><small style="color:#6b7385">${esc(p0.address || "")}</small></p>
     ${t0 ? `<p style="background:#e6f4ea;border:1px solid #b7e1c1;border-radius:10px;padding:8px 10px;margin:0 0 8px">⏱ Service run: <b><span data-tclock="${t0}">${fmtClock(Date.now() - t0)}</span></b> (started ${fmtClockT(t0)}). Submitting stops the timer.</p>` : ""}
     <form id="dfForm">
@@ -2638,7 +2638,7 @@ function doneForm(l, places, num, onSave, opts = {}){
     b.onchange = () => { if (!b.checked){ delete QTY[i]; lab.textContent = MATERIALS[i]; return; }
       askQty(MATERIALS[i], QTY[i] || "", q => {
         if (q === null){ b.checked = false; delete QTY[i]; lab.textContent = MATERIALS[i]; return; }   // Cancel: not used
-        if (q){ QTY[i] = q; lab.innerHTML = esc(MATERIALS[i]) + ` <b style="color:#1a73e8">· ${esc(q)}</b>`; }   // OK with an amount
+        if (q){ QTY[i] = q; lab.innerHTML = esc(MATERIALS[i]) + ` <b style="color:#1F4FB4">· ${esc(q)}</b>`; }   // OK with an amount
         else { delete QTY[i]; lab.textContent = MATERIALS[i]; } }); };                                            // OK, left blank: still used
   });
   // Work already done this storm: ticked, greyed out and locked so nobody records it twice
@@ -2732,7 +2732,7 @@ function takePhoto(l, p, num, onAdded, kind){
   const B = "display:block;width:100%;font:600 18px system-ui,sans-serif;padding:16px;border-radius:14px;border:0;margin-top:10px;cursor:pointer";
   ov.innerHTML = `<div style="background:#fff;border-radius:18px;padding:14px;width:min(420px,100%);box-shadow:0 8px 30px rgba(0,0,0,.3)">
     <div style="font:600 15px system-ui,sans-serif;color:#5f6368;text-align:center;padding:4px 0 2px">${kind === "ticket" ? "🧾 Dump ticket" : "Photo"} for stop ${esc(String(num))}</div>
-    <button type="button" data-pa="cam" style="${B};background:#1a73e8;color:#fff">📷 Take a Picture</button>
+    <button type="button" data-pa="cam" style="${B};background:#1F4FB4;color:#fff">📷 Take a Picture</button>
     <button type="button" data-pa="gal" style="${B};background:#e8f0fe;color:#174ea6">🖼️ Upload From Gallery</button>
     <button type="button" data-pa="x" style="${B};background:#f1f3f4;color:#3c4043">Cancel</button></div>`;
   ov.onclick = e => { const b = e.target.closest("[data-pa]"); if (!b && e.target !== ov) return; ov.remove();
@@ -2961,7 +2961,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-20 c";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-20 e";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3339,7 +3339,7 @@ async function openSaltSites(){
       <div style="color:#3c4043;margin:4px 0 0">${esc(x.a)}</div>
       ${x.note ? `<div style="font-size:14px;color:#7a4f01;margin-top:4px">ℹ️ ${esc(x.note)}</div>` : ""}
       <div style="font-size:14px;line-height:1.45;margin-top:4px">🕒 Winter: 24/7 switchboard · call for this yard's hours</div>
-      <a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(x.a)}" target="_blank" rel="noopener" style="margin-top:10px;width:100%;box-sizing:border-box;justify-content:center;min-height:46px;background:#1a73e8;border-color:#1a73e8;color:#fff;font-weight:700;text-decoration:none">🚗 Drive</a>
+      <a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(x.a)}" target="_blank" rel="noopener" style="margin-top:10px;width:100%;box-sizing:border-box;justify-content:center;min-height:46px;background:#1F4FB4;border-color:#1F4FB4;color:#fff;font-weight:700;text-decoration:none">🚗 Drive</a>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${call(x.p, x.pn)}${x.p2 ? call(x.p2, x.pn ? "Salt Depot" : "") : ""}</div>
     </div>`;
   $("#dlgBody").innerHTML = `<h3><span class="saltico" style="vertical-align:-3px"></span>Salt Depot</h3>
@@ -3360,7 +3360,7 @@ async function openDumps(){
         ${x.h.length ? `<div style="font-size:14px;line-height:1.45">${x.h.map(t => `🕒 ${esc(t)}`).join("<br>")}</div>` : ""}
         ${x.w ? `<div style="font-size:13px;color:#b06000;margin-top:4px">⚠️ ${esc(x.w)}</div>` : ""}
         <div style="display:flex;gap:8px;margin-top:10px">
-          <a class="btn" href="${esc(dumpDrive(x))}" target="_blank" rel="noopener" style="flex:1;justify-content:center;min-height:46px;background:#1a73e8;border-color:#1a73e8;color:#fff;font-weight:700;text-decoration:none">🚗 Drive</a>
+          <a class="btn" href="${esc(dumpDrive(x))}" target="_blank" rel="noopener" style="flex:1;justify-content:center;min-height:46px;background:#1F4FB4;border-color:#1F4FB4;color:#fff;font-weight:700;text-decoration:none">🚗 Drive</a>
           <a class="btn" href="tel:${esc(x.p.replace(/\s*x.*$/i, "").replace(/[^\d+]/g, ""))}" style="min-height:46px;text-decoration:none">📞 ${esc(x.p)}</a></div>
         ${x.s ? `<small style="display:block;color:#9aa0a6;margin-top:6px">Hours from ${esc(x.s)}, checked Dec 11, 2026</small>` : ""}
       </div></div>`; };
@@ -4969,7 +4969,7 @@ function openShareDialog(){
   $("#shCopyMail").onclick = async () => {
     const lines = ta.value.split("\n").map(line => {
       const m = /^(.*)Please press on the blue link:\s*(https?:\/\/\S+)(.*)$/.exec(line);
-      if (m) return `${esc(m[1])}<a href="${esc(m[2])}" style="color:#1a73e8;font-weight:bold">Please press on the blue link</a>${esc(m[3])}`;
+      if (m) return `${esc(m[1])}<a href="${esc(m[2])}" style="color:#1F4FB4;font-weight:bold">Please press on the blue link</a>${esc(m[3])}`;
       return esc(line).replace(/(https?:\/\/[^\s<]+)/g, u => `<a href="${u}">${/google\.com\/maps/.test(u) ? "Open in Google Maps" : u}</a>`);
     });
     const html = `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5">${lines.join("<br>")}</div>`;
