@@ -100,7 +100,15 @@
     "Undo (Ctrl+Z)": "Deshacer (Ctrl+Z)", "Show or hide the map": "Mostrar u ocultar el mapa", "Draw lines between stops in order": "Dibujar líneas entre las paradas en orden",
     "Drag to resize the map": "Arrastre para cambiar el tamaño del mapa", "Take or upload a photo": "Tomar o subir una foto", "Mark done": "Marcar como hecha", "Start service": "Iniciar servicio", "Stop and record progress": "Detener y registrar avance", "Mark not done": "Marcar como no hecha",
     "Move up": "Subir", "Move down": "Bajar", "Zoom in": "Acercar", "Zoom out": "Alejar", "Layers": "Capas", "Open": "Abrir",
-    "Hide on map": "Ocultar en el mapa", "Drag to reorder": "Arrastre para reordenar", "Reset bearing and pitch": "Volver al norte"
+    "Hide on map": "Ocultar en el mapa", "Drag to reorder": "Arrastre para reordenar", "Reset bearing and pitch": "Volver al norte",
+    "🔧 Equipment": "🔧 Equipo y vehículos", "Equipment": "Equipo y vehículos", "Vehicle / equipment": "Vehículo / equipo", "Section": "Sección", "How soon?": "¿Qué tan pronto?",
+    "🟢 When there's time": "🟢 Cuando haya tiempo", "🟠 Needs service soon": "🟠 Necesita servicio pronto", "🔴 Urgent · don't use": "🔴 Urgente · no usar",
+    "What needs servicing?": "¿Qué necesita servicio?", "＋ Add note": "＋ Agregar nota", "📋 Your notes": "📋 Sus notas", "📋 Needs servicing": "📋 Necesita servicio",
+    "✓ Serviced · remove": "✓ Reparado · quitar", "🔧 Equipment note sent": "🔧 Nota de equipo enviada", "✓ Marked serviced": "✓ Marcado como reparado",
+    "Equipment notes aren't switched on yet. Ask the office.": "Las notas de equipo aún no están activadas. Pregunte a la oficina.",
+    "Notes you send show here until the office marks them serviced.": "Las notas que envíe aparecen aquí hasta que la oficina las marque como reparadas.",
+    "No equipment needs servicing. 👍": "Ningún equipo necesita servicio. 👍", "Nothing here.": "No hay nada aquí.",
+    "❄️ Snow": "❄️ Nieve", "🚛 Disposal": "🚛 Disposal", "🗑️ Commercial": "🗑️ Comercial", "🧰 Services": "🧰 Servicios"
   };
   var P = [
     [/^Stop (\S+) of (\d+) · (\d+) done$/, "Parada $1 de $2 · $3 hechas"],

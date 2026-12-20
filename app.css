@@ -49,7 +49,7 @@
   body:not(.viewonly) #pxLangHead.on{display:inline-flex!important}
   body.viewonly #fileMenu{order:10} body.viewonly #viewSeg{order:20} body.viewonly #hideBtn{order:21} body.viewonly #lineWrap{order:22}
   body.viewonly #pxDash{order:5} body.viewonly #pxClock{order:6} body.viewonly #pxTimecard{order:7} body.viewonly #pxHome{order:7} body.viewonly #pxRefill{order:8} body.viewonly #pxHelperOut{order:95}
-  body.viewonly #pxContacts{order:30} body.viewonly #pxNotify{order:40}
+  body.viewonly #pxContacts{order:30} body.viewonly #pxNotify{order:40} body.viewonly #pxEquip{order:45} body:not(.viewonly) #pxEquip{order:32}
   body.viewonly #pxTruck{order:60} body.viewonly #pxSalt{order:70} body.viewonly #pxDumps{order:71} body.viewonly #pxSections{order:80} body.viewonly #pxLang{order:90}
   body.viewonly #pxSms,body.viewonly #pxPush,body.viewonly #pxAdminOut{display:none!important}
   body:not(.viewonly) #pxDash{order:9} body:not(.viewonly) #dashBtn{order:10} body:not(.viewonly) #pxClock{order:11} body:not(.viewonly) #pxTimecard{order:12} body:not(.viewonly) #pxHome{order:12} body:not(.viewonly) #fileMenu{order:20}
@@ -751,3 +751,19 @@
     #app{display:block}
     .mapwrap,#map{height:100vh!important}
   }
+/* 🔧 Equipment (☰ menu) */
+.eq-form select{width:100%;box-sizing:border-box;font:16px system-ui;padding:11px 13px;border:1.5px solid #c4c9d4;border-radius:12px;background:#fff}
+.eq-pris{display:flex;flex-direction:column;gap:6px}
+.svc-card label.eq-p{display:flex;align-items:center;gap:10px;margin:0;font-weight:600;font-size:15px;color:#1f2430;padding:10px 12px;border:1.5px solid #c4c9d4;border-radius:12px;cursor:pointer}
+.svc-card label.eq-p:has(input:checked){border-color:#1a73e8;background:#eef3fd}
+.eq-p input{width:20px;height:20px;margin:0;flex:none;accent-color:#1a73e8}
+.eq-chips{display:flex;gap:6px;flex-wrap:wrap}
+.eq-chips button{border:1.5px solid #c4c9d4;background:#fff;border-radius:999px;padding:7px 12px;font:600 14px system-ui;color:#3c4352;cursor:pointer}
+.eq-chips button.on{background:#1a73e8;border-color:#1a73e8;color:#fff}
+.eq-chips button b{font-weight:800;margin-left:2px}
+.eq-card{border-left:4px solid #e8710a}
+.eq-card.eq-urgent{border-left-color:#d93025;background:#fff6f5}
+.eq-card.eq-low{border-left-color:#188038}
+.eq-pri{font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;background:#fef3e0;color:#9a4d00;margin-left:auto;white-space:nowrap}
+.eq-urgent .eq-pri{background:#fce8e6;color:#b3261e} .eq-low .eq-pri{background:#e6f4ea;color:#137333}
+.eq-meta{font-size:13px;color:#6b7385;margin-top:6px}

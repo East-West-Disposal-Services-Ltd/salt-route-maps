@@ -2295,7 +2295,7 @@ function fbLoad(){
   return FB.loading = new Promise((ok, no) => { const sc = document.createElement("script"); sc.src = "firebase.js?v=13.5.1"; sc.onload = ok; sc.onerror = () => { FB.loading = null; no(new Error("load")); }; document.head.appendChild(sc); });
 }
 async function fbStart(){
-  if (FB.on || FB.busy || isDispLike() || !logUrl() || !(CREW_PW || (ACCESS && ACCESS.pin) || isAdminNow())) return;
+  if (FB.on || FB.lite || FB.busy || (isDispLike() && !FB.want) || !logUrl() || !(CREW_PW || (ACCESS && ACCESS.pin) || isAdminNow())) return;
   if (Date.now() - FB.tried < 60000) return;
   FB.tried = Date.now(); FB.busy = true;
   try {
@@ -2311,7 +2311,7 @@ async function fbStart(){
       if (!r || !r.ok) throw new Error((r && r.error) || "join");
       lsSet(jk, {uid: u.uid, exp: r.exp});
     }
-    FB.db = fb.firestore(); fbListen();
+    FB.db = fb.firestore(); if (isDispLike()) FB.lite = true; else fbListen();   // disposal / commercial: Firebase only for 🔧 Equipment
   } catch(e){ console.warn("[firebase]", e && (e.code || e.message || e)); }
   finally { FB.busy = false; }
 }
@@ -2961,7 +2961,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-18 q";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-19 a";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -4262,6 +4262,7 @@ function openSettingsPage(){
     if (px.dataset.actLocal === "timecards"){ openTimeCards("sum", 0); return; }
     if (px.dataset.actLocal === "timecard"){ openTimecard(); return; }
     if (px.dataset.actLocal === "bulletin"){ openBulletin(); return; }
+    if (px.dataset.actLocal === "equipment"){ openEquipment(); return; }
     const t = document.querySelector(px.dataset.px); if (t) t.click();
   }));
   document.addEventListener("keydown", e => { if (e.key === "Escape" && hdr.classList.contains("tools-open")) setOpen(false); });
@@ -5475,6 +5476,94 @@ window.addEventListener("hashchange", () => { if (/^#map=/.test(location.hash)) 
     }, 700);
   }
   initCrew(); if (ADMIN && logUrl() && Date.now() - (lsGet("routemaps:runsSheetAt") || 0) > 12 * 36e5) setTimeout(() => updateRunsSheet(true), 20000);   // keep the sheet's Runs tab fresh
+// 🔧 Equipment (☰ menu, every section, crew and admins): notes on vehicles / equipment that need servicing or maintenance.
+// Firestore "eq": {u, by, name: unit, desc: notes, t, sec, pri}. Crew see the notes they wrote; admins see everyone's, every section,
+// and mark them done (which removes them). Needs a Firestore rule for "eq" (same as the one for "svc").
+const EQ = {docs: {}, un: [], off: 0, adm: null};
+const EQ_SECS = [["snow", "❄️ Snow"], ["disposal", "🚛 Disposal"], ["commercial", "🗑️ Commercial"], ["services", "🧰 Services"]];
+const EQ_PRI = [["low", "🟢 When there's time"], ["soon", "🟠 Needs service soon"], ["urgent", "🔴 Urgent · don't use"]];
+const eqSecName = s => (EQ_SECS.find(x => x[0] === s) || [0, ""])[1];
+const eqPriName = p => (EQ_PRI.find(x => x[0] === p) || [0, ""])[1];
+const eqSecNow = () => EQ_SECS.some(x => x[0] === window.__SECTION) ? window.__SECTION : "snow";
+const eqReady = () => !!(FB.db && (FB.on || FB.lite) && window.firebase && window.firebase.auth && window.firebase.auth().currentUser);
+function eqStop(){ EQ.un.forEach(f => { try { f(); } catch(e){} }); EQ.un = []; }
+function eqListen(){ if (EQ.un.length || !eqReady()) return;
+  const col = FB.db.collection("eq"), u = window.firebase.auth().currentUser, adm = isAdminNow();
+  const take = sn => { sn.docChanges().forEach(c => { if (c.type === "removed") delete EQ.docs[c.doc.id]; else EQ.docs[c.doc.id] = Object.assign({id: c.doc.id}, c.doc.data()); }); EQ.off = 0; eqDraw(); };
+  const err = e => { console.warn("[firebase eq]", e && e.code); eqStop(); if (e && e.code === "permission-denied"){ EQ.off = Date.now(); eqDraw(); } };
+  EQ.un.push(adm ? col.where("t", ">=", Date.now() - 365 * 864e5).onSnapshot(take, err) : col.where("u", "==", u.uid).onSnapshot(take, err));
+  EQ.adm = adm;
+}
+setInterval(() => { if (EQ.un.length && EQ.adm !== isAdminNow()){ eqStop(); EQ.docs = {}; }
+  if (!$("#eqMark")) return;
+  if (!FB.db) fbStart();
+  if (eqReady() && (!EQ.off || Date.now() - EQ.off > 60e3)) eqListen(); }, 2000);
+function eqDraw(){
+  const box = $("#eqList"); if (!box) return;
+  const adm = isAdminNow(), q = (($("#eqQ") || {}).value || "").trim().toLowerCase(), f = EQ.filt || "all";
+  const all = Object.values(EQ.docs).filter(x => x && x.t);
+  const L = all.filter(x => (f === "all" || (x.sec || "snow") === f) && (!q || ((x.name || "") + " " + (x.desc || "") + " " + (x.by || "")).toLowerCase().includes(q)))
+    .sort((a, b) => ((b.pri === "urgent") - (a.pri === "urgent")) || b.t - a.t);
+  const chips = $("#eqChips");
+  if (chips) chips.querySelectorAll("[data-eqf]").forEach(b => { const k = b.dataset.eqf, n = all.filter(x => k === "all" || (x.sec || "snow") === k).length;
+    b.classList.toggle("on", k === f); b.querySelector("b").textContent = n ? n : ""; });
+  const fmtD = t => { const x = new Date(t), td = new Date(), y = new Date(); y.setDate(y.getDate() - 1);
+    return x.toDateString() === td.toDateString() ? "Today" : x.toDateString() === y.toDateString() ? "Yesterday" : x.toLocaleDateString("en-US", {weekday: "short", month: "short", day: "numeric", year: x.getFullYear() === td.getFullYear() ? undefined : "numeric"}); };
+  const fmtT = t => new Date(t).toLocaleTimeString("en-US", {hour: "numeric", minute: "2-digit"});
+  box.innerHTML = L.map(x => `<div class="bul-card eq-card eq-${esc(x.pri || "soon")}">
+      <div class="bul-top"><b class="pf-skip">🔧 ${esc(x.name || "")}</b>${x.pri ? `<span class="eq-pri">${esc(eqPriName(x.pri))}</span>` : ""}</div>
+      <div class="bul-msg">${esc(x.desc || "")}</div>
+      <div class="eq-meta">${esc(eqSecName(x.sec || "snow"))} · ${esc(x.by || "Crew")} · ${esc(fmtD(x.t))} ${esc(fmtT(x.t))}</div>
+      ${adm ? `<div style="text-align:right;margin-top:8px"><button type="button" class="btn" data-eqdone="${esc(x.id)}" style="font-size:14px;padding:6px 12px;color:#188038;border-color:#188038">✓ Serviced · remove</button></div>` : ""}</div>`).join("")
+    || `<p style="color:#6b7385;text-align:center;margin:20px 0">${EQ.off ? "Equipment notes aren't switched on yet. Ask the office." : !eqReady() ? "Connecting…" : q || f !== "all" ? "Nothing here." : adm ? "No equipment needs servicing. 👍" : "Notes you send show here until the office marks them serviced."}</p>`;
+  box.querySelectorAll("[data-eqdone]").forEach(b => b.onclick = async () => { const x = EQ.docs[b.dataset.eqdone]; if (!x) return;
+    if (!confirm(`Mark "${x.name}" as serviced and remove this note?`)) return;
+    try { await FB.db.collection("eq").doc(x.id).delete(); delete EQ.docs[x.id]; eqDraw(); toast("✓ Marked serviced", 2500); }
+    catch(e){ toast("Couldn't remove it. Check your signal.", 3500); } });
+}
+function openEquipment(){
+  const d = $("#dlg"), adm = isAdminNow(), sec = eqSecNow(), dv = lsGet("routemaps:driver") || {};
+  const units = [...new Set(Object.values(EQ.docs).map(x => x.name).filter(Boolean))].slice(0, 50);
+  EQ.filt = "all"; FB.want = true;
+  $("#dlgBody").innerHTML = `<h3 id="eqMark">🔧 Equipment</h3>
+    <div class="svc-card eq-form">
+      <label for="eqUnit">Vehicle / equipment</label>
+      <input id="eqUnit" maxlength="80" autocomplete="off" list="eqUnits" placeholder="e.g. Truck 12, Plow 3, Salter, Skid steer" value="${esc(adm ? "" : dv.truck ? "Truck " + String(dv.truck).replace(/^truck\s*/i, "") : "")}">
+      <datalist id="eqUnits">${units.map(u => `<option value="${esc(u)}">`).join("")}</datalist>
+      <label for="eqSec">Section</label>
+      <select id="eqSec">${EQ_SECS.map(([k, n]) => `<option value="${k}"${k === sec ? " selected" : ""}>${n}</option>`).join("")}</select>
+      <label>How soon?</label>
+      <div class="eq-pris">${EQ_PRI.map(([k, n], i) => `<label class="eq-p"><input type="radio" name="eqPri" value="${k}"${i === 1 ? " checked" : ""}> ${n}</label>`).join("")}</div>
+      <label for="eqDesc">What needs servicing?</label>
+      <textarea id="eqDesc" maxlength="2000" placeholder="e.g. Brakes grinding, oil change due, hydraulic leak on the plow"></textarea>
+      <button type="button" class="btn primary svc-go" id="eqGo" disabled>＋ Add note</button>
+      <p id="eqMsg" style="min-height:18px;margin:8px 0 0;color:#6b7385;font-size:14px"></p>
+    </div>
+    <h4 style="margin:16px 2px 6px">${adm ? "📋 Needs servicing" : "📋 Your notes"}</h4>
+    ${adm ? `<div id="eqChips" class="eq-chips">${[["all", "All"], ...EQ_SECS].map(([k, n]) => `<button type="button" data-eqf="${k}">${n} <b></b></button>`).join("")}</div>
+      <input id="eqQ" type="search" placeholder="🔍 Search vehicle, note or name" style="width:100%;box-sizing:border-box;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;margin:6px 0">` : ""}
+    <div id="eqList"></div>
+    <footer><button class="btn" id="eqClose">Close</button></footer>`;
+  if (!d.open) d.showModal(); $("#eqClose").onclick = () => d.close();
+  const un = $("#eqUnit"), ds = $("#eqDesc"), go = $("#eqGo");
+  const upd = () => { go.disabled = !un.value.trim() || !ds.value.trim(); };
+  un.oninput = upd; ds.oninput = upd; upd();
+  if ($("#eqQ")) $("#eqQ").oninput = eqDraw;
+  if ($("#eqChips")) $("#eqChips").querySelectorAll("[data-eqf]").forEach(b => b.onclick = () => { EQ.filt = b.dataset.eqf; eqDraw(); });
+  go.onclick = async () => {
+    if (!eqReady()){ fbStart(); $("#eqMsg").textContent = "Not connected yet. Check your signal and try again in a moment."; return; }
+    const u = window.firebase.auth().currentUser;
+    go.disabled = true; $("#eqMsg").textContent = "Sending…";
+    const doc = {u: u.uid, by: String(pfMyName() || (adm ? "Office" : "Crew")).slice(0, 80), name: un.value.trim().slice(0, 80), desc: ds.value.trim().slice(0, 2000), t: Date.now(),
+      sec: $("#eqSec").value, pri: (document.querySelector('input[name="eqPri"]:checked') || {}).value || "soon"};
+    try { const ref = await FB.db.collection("eq").add(doc); EQ.docs[ref.id] = Object.assign({id: ref.id}, doc);
+      ds.value = ""; if (adm) un.value = ""; $("#eqMsg").textContent = ""; toast("🔧 Equipment note sent", 3000); eqDraw(); }
+    catch(e){ $("#eqMsg").textContent = e && e.code === "permission-denied" ? "Equipment notes aren't switched on yet. Ask the office." : "Couldn't send. Check your signal and try again."; }
+    upd();
+  };
+  if (!FB.db) fbStart(); else if (eqReady()) eqListen();
+  eqDraw();
+}
 // 🧰 East-West Services → Service: a plain "submit work" page instead of the map (Firestore "svc").
 // Crew see what they've sent; admins see everyone's, newest first, grouped by day.
 const SVC = {docs: {}, un: [], off: 0};
