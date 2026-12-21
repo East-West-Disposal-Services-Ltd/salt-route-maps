@@ -960,6 +960,35 @@ async function officeSms(btn, phone, text, opts){
   const err = r && (r.error || (r.results && r.results[0] && r.results[0].error));
   fallback("Couldn't send from the office number" + (err ? " (" + err + ")." : "."));
 }
+// 💬 Crew (admins): the same phone list the drivers see (name, driver / helper / other, truck, number, 📞 and 💬), for everyone.
+// Texting several people at once from the office number is one tap away at the top.
+async function openCrewAdmin(){
+  if (!ADMIN) return;
+  screenIs(null, []);
+  const d = $("#dlg");
+  $("#dlgBody").innerHTML = `<h3>📞 Crew</h3><p>Loading…</p><footer><button class="btn" id="ccClose">Close</button></footer>`;
+  if (!d.open) d.showModal(); $("#ccClose").onclick = () => d.close();
+  const [dj, gj] = await Promise.all([adminApi("drivers.list"), adminApi("guests.list")]); if (!d.open) return;
+  if (!dj || !dj.ok){ $("#dlgBody").querySelector("p").textContent = "Couldn't load the crew: " + apiErr(dj); return; }
+  const norm = x => String(x || "").replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
+  const ppl = [];
+  (dj.drivers || []).forEach(x => { ppl.push({kind: "Driver", name: x.name, truck: x.truck || "", phone: norm(x.phone)});
+    (x.helpers || []).forEach(h => ppl.push({kind: "Helper", name: h.name || "Helper", with: x.name, phone: norm(h.phone)})); });
+  ((gj && gj.guests) || []).forEach(g => ppl.push({kind: "Other", name: g.name, phone: norm(g.phone)}));
+  const list = ppl.filter(p => p.phone.length === 10).sort((a, b) => a.name.localeCompare(b.name));
+  const fld = "width:100%;box-sizing:border-box;font-size:16px;padding:9px 11px;border:1px solid var(--line);border-radius:10px";
+  const fmt = n => `(${n.slice(0, 3)}) ${n.slice(3, 6)}-${n.slice(6)}`;
+  const kindTxt = p => p.kind === "Helper" ? "👷 Helper" + (p.with ? " · rides with " + esc(p.with) : "") : p.kind === "Other" ? "🎫 Other" : "🚚 Driver" + (p.truck ? " · truck " + esc(p.truck) : "");
+  $("#dlgBody").innerHTML = `<h3>📞 Crew</h3>
+    <div style="display:flex;gap:8px;margin-bottom:8px"><input id="ccQ" type="search" placeholder="🔍 Search name or truck" style="${fld};flex:1"><button type="button" class="btn" id="ccMany" style="white-space:nowrap">💬 Text several</button></div>
+    <div id="ccList" style="max-height:62vh;overflow:auto">${list.map(p => `<div data-q="${esc((p.name + " " + p.kind + " " + (p.with || "") + " " + (p.truck || "") + " " + p.phone).toLowerCase())}" style="border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:6px 0;display:flex;gap:8px;align-items:center">
+      <div style="flex:1;min-width:0"><b>${esc(p.name)}</b><small style="display:block;color:#6b7385">${kindTxt(p)} · ${esc(fmt(p.phone))}</small></div>
+      <a class="btn" href="tel:+1${esc(p.phone)}" style="min-height:40px;text-decoration:none">📞</a><a class="btn" href="sms:+1${esc(p.phone)}" style="min-height:40px;text-decoration:none">💬</a></div>`).join("") || `<p style="color:#6b7385">No phone numbers saved yet.</p>`}</div>
+    <footer><button class="btn" id="ccClose">Close</button></footer>`;
+  $("#ccClose").onclick = () => d.close();
+  $("#ccMany").onclick = () => openSms();
+  $("#ccQ").oninput = () => { const q = $("#ccQ").value.trim().toLowerCase(); $("#ccList").querySelectorAll("[data-q]").forEach(x => x.style.display = !q || x.dataset.q.includes(q) ? "" : "none"); };
+}
 async function openSms(){
   if (!ADMIN) return;
   screenIs(null, []);
@@ -3054,7 +3083,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-21 n";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-21 o";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3500,7 +3529,7 @@ async function openContacts(){
     <input id="ccQ" type="search" placeholder="🔍 Search name or truck" style="${fld};margin-bottom:8px">
     <div id="ccList" style="max-height:55vh;overflow:auto">${ppl.map(p => `<div data-q="${esc((p.name + " " + p.kind + " " + (p.with || "") + " " + (p.truck || "") + " " + p.phone).toLowerCase())}" style="border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:6px 0;display:flex;gap:10px;align-items:center">
       <div style="flex:1;min-width:0"><b>${esc(p.name)}</b><small style="display:block;color:#6b7385">${p.kind === "Helper" ? "👷 Helper" + (p.with ? " · rides with " + esc(p.with) : "") : "🚚 Driver" + (p.truck ? " · truck " + esc(p.truck) : "")} · ${esc(fmt(p.phone))}</small></div>
-      <a class="btn" href="tel:+1${esc(p.phone)}" style="min-height:40px">📞</a><a class="btn" href="sms:+1${esc(p.phone)}" style="min-height:40px">💬</a></div>`).join("") || `<p style="color:#6b7385">No phone numbers saved yet.</p>`}</div>
+      <a class="btn" href="tel:+1${esc(p.phone)}" style="min-height:40px;text-decoration:none">📞</a><a class="btn" href="sms:+1${esc(p.phone)}" style="min-height:40px;text-decoration:none">💬</a></div>`).join("") || `<p style="color:#6b7385">No phone numbers saved yet.</p>`}</div>
     <footer><button class="btn" id="ccClose">Close</button></footer>`;
   $("#ccClose").onclick = () => d.close();
   $("#ccQ").oninput = () => { const q = $("#ccQ").value.trim().toLowerCase(); $("#ccList").querySelectorAll("[data-q]").forEach(x => x.style.display = !q || x.dataset.q.includes(q) ? "" : "none"); };
@@ -4536,7 +4565,7 @@ fm.querySelectorAll("[data-act]").forEach(b => b.onclick = () => { fm.classList.
   if (a === "runs-sheet"){ updateRunsSheet(false); return; }
   if (a === "lang"){ window.__setLang(window.__LANG === "es" ? "en" : "es"); return; }
   if (a === "truck"){ askDriver(() => toast("Saved on this phone")); return; }
-  if (a === "sms"){ openSms(); return; }
+  if (a === "sms"){ openCrewAdmin(); return; }
   if (a === "pushsend"){ openPushSend(); return; }
   if (a === "forceupd"){ openForceUpdate(); return; }
   if (a === "adminwho"){ askAdminWho(true); return; }
@@ -5791,7 +5820,7 @@ async function callAssign(id){
         if (r && r.ok){ d.runs = r2; d.stops = st; } else bad.push(d.name);
       }
       const ok = d => !bad.includes(d.name), A = added.filter(ok), R = removed.filter(ok);
-      const msgFor = on => on ? `You now have ${x.prop} (stop #${num} on ${rn}) for a call${x.cust ? " from " + x.cust : ""}.\n\nDescription: ${x.desc}` : `${x.prop} (stop #${num} on ${rn}) has been taken off your list.`;
+      const msgFor = on => on ? `You now have ${x.prop} (stop #${num} on ${rn}) for a call${x.cust ? " from Customer: " + x.cust : ""}.\n\nDescription: ${x.desc}` : `${x.prop} (stop #${num} on ${rn}) has been taken off your list.`;
       let sent = [];
       if (how && how.length){
         for (const [grp, on] of [[A, true], [R, false]]) if (grp.length){
