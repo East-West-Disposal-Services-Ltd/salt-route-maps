@@ -1615,7 +1615,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && Da
 const runName = id => (getList(id) || {}).name || "(run not on the site)";
 const apiErr = j => !j ? "" : j.error === "offline" ? "Couldn't reach your Google Sheet. Check your connection." :
   j.error === "not admin" ? "The Google Sheet script doesn't have the new admin password yet. Update Code.gs (see instructions)." :
-  j.error === "pin taken" ? "Another driver already uses that PIN." : j.error === "bad pin format" ? "PINs need at least 6 letters or numbers." :
+  j.error === "pin taken" ? "Another employee already uses that PIN." : j.error === "bad pin format" ? "PINs need at least 6 letters or numbers." :
   /Unknown action|undefined/.test(j.error || "") ? "Your Google Sheet script is out of date. Paste in the new Code.gs and deploy a new version." : (j.error || "Something went wrong.");
 let DRIVERS = [], GUESTS = [], GUEST_FREE = 0, DV_TAB = "drivers", SHEET_V = 0;   // SHEET_V 2 = Google Sheet script with guest passes + single properties
 // Stops of a run in order: [{num, name}]
@@ -1639,7 +1639,7 @@ async function openBulkSignin(G, arr){
   const def = `🔑 {name}, here's the ${app}.\n\nPlease press on the blue link: {link}\n\nSign in with your PIN: {pin}\nYou'll see the runs the office assigns you, and they update automatically.`;
   const saved = lsGet("routemaps:bulkmsg");
   const fld = "width:100%;box-sizing:border-box;font-size:16px;padding:9px 11px;border:1px solid var(--line);border-radius:10px";
-  $("#dlgBody").innerHTML = `<h3>📤 Send sign-in to ${G ? "others" : "drivers"}</h3>
+  $("#dlgBody").innerHTML = `<h3>📤 Send sign-in to employees</h3>
     <div class="row" style="justify-content:space-between;align-items:center"><b>Who</b><span style="font-size:14px"><a href="#" id="bsAll">Everyone</a> · <a href="#" id="bsNone">None</a></span></div>
     <div id="bsList" style="max-height:30vh;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:4px 8px;margin-top:6px">${people.map((p, i) => `<label style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid #f1f3f4;${can(p) ? "" : "opacity:.5"}">
       <input type="checkbox" data-bsx="${i}" ${can(p) ? "checked" : "disabled"}><span style="min-width:0"><b>${esc(p.name)}</b> <small style="color:#6b7385">PIN ${esc(p.pin)} · ${p.ended ? "access ended" : p.phone.length === 10 ? esc(p.phone) : "no phone number"}</small></span></label>`).join("") || `<p style="color:#6b7385">Nobody here yet.</p>`}</div>
@@ -1712,14 +1712,14 @@ async function openDrivers(tab){
   const tabBtn = (k, label) => `<button class="btn ${DV_TAB === k ? "primary" : ""}" data-dvtab="${k}" style="flex:1;justify-content:center">${label}</button>`;
   const fld = "box-sizing:border-box;font-size:16px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;min-height:42px";
   $("#dlgBody").innerHTML = `<h3>👥 Employees</h3>${dvTabs(G ? "guests" : "snow")}
-    <button class="btn primary" id="dvBulk" style="width:100%;justify-content:center;min-height:44px;margin-bottom:8px">📤 Send sign-in to ${G ? "others" : "drivers"} (everyone or pick)</button>
+    <button class="btn primary" id="dvBulk" style="width:100%;justify-content:center;min-height:44px;margin-bottom:8px">📤 Send sign-in to employees (everyone or pick)</button>
     <div class="row" style="gap:8px;margin-bottom:4px;flex-wrap:nowrap">
-      <input id="dvQ" type="search" value="${esc(DV_Q)}" placeholder="🔍 Search ${G ? "others" : "drivers"}" style="${fld};flex:1;min-width:0">
+      <input id="dvQ" type="search" value="${esc(DV_Q)}" placeholder="🔍 Search employees" style="${fld};flex:1;min-width:0">
       <select id="dvSort" title="Sort" style="${fld};flex:none;max-width:42%">
         <option value="az">A → Z</option><option value="za">Z → A</option><option value="new">Newest</option><option value="old">Oldest</option>
       </select></div>
     <div id="dvBody"><p>Loading…</p></div>
-    <footer><button class="btn" id="dvClose">Close</button><button class="btn primary" id="dvAdd">${G ? "＋ Add other" : "＋ Add driver"}</button></footer>`;
+    <footer><button class="btn" id="dvClose">Close</button><button class="btn primary" id="dvAdd">${G ? "＋ Add other" : "＋ Add employee"}</button></footer>`;
   const d = $("#dlg"); if (!d.open) d.showModal();
   $("#dvSort").value = DV_SORT;
   dvWire();
@@ -1768,7 +1768,7 @@ async function openDrivers(tab){
   DRIVERS = j.drivers || []; SHEET_V = j.v || 1;
   draw = () => {
     const v = shown(DRIVERS, x => x.pin, o => o.i);   // sheet order = order they were added
-    $("#dvBody").innerHTML = !DRIVERS.length ? `<p>No drivers yet. Tap <b>＋ Add driver</b> to create one with their own PIN.</p>` : !v.length ? none("drivers")
+    $("#dvBody").innerHTML = !DRIVERS.length ? `<p>No employees yet. Tap <b>＋ Add employee</b> to create one with their own PIN.</p>` : !v.length ? none("employees")
       : `<div style="max-height:48vh;overflow:auto">${v.map(({x, i}) => card(`
         <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b style="font-size:16px">${esc(x.name)}${x.spot ? ` <small style="color:#c5221f;font-weight:700">🔍 Spot Checker</small>` : ""}</b>
           <span style="font:700 15px ui-monospace,Consolas,monospace;color:#174ea6">PIN ${esc(x.pin)}</span></div>
@@ -1778,7 +1778,7 @@ async function openDrivers(tab){
         <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn" data-dvedit="${i}" style="min-height:36px">✏️ Edit</button>
           <button class="btn" data-dvsend="${i}" style="min-height:36px">📤 Send sign-in</button>
           <button class="btn danger" data-dvdel="${i}" style="min-height:36px">🗑 Delete</button></div>`)).join("")}</div>
-      <p style="font-size:13.5px;color:#6b7385">${v.length < DRIVERS.length ? `Showing ${v.length} of ${DRIVERS.length}. ` : ""}Changes apply right away. A driver's phone picks them up the next time the app opens, or within 2 minutes.</p>`;
+      <p style="font-size:13.5px;color:#6b7385">${v.length < DRIVERS.length ? `Showing ${v.length} of ${DRIVERS.length}. ` : ""}Changes apply right away. An employee's phone picks them up the next time the app opens, or within 2 minutes.</p>`;
     $("#dvBody").querySelectorAll("[data-dvedit]").forEach(b => b.onclick = () => editAccess("driver", DRIVERS[+b.dataset.dvedit]));
     $("#dvBody").querySelectorAll("[data-dvdel]").forEach(b => b.onclick = () => deleteDriver(DRIVERS[+b.dataset.dvdel]));
     $("#dvBody").querySelectorAll("[data-dvsend]").forEach(b => b.onclick = () => { const x = DRIVERS[+b.dataset.dvsend];
@@ -1794,7 +1794,7 @@ async function openSecDrivers(sec){
   if (!d.open) d.showModal(); $("#sdClose").onclick = () => d.close(); dvWire();
   const j = await adminApi("drivers.list", {section: sec}); if (!d.open || DV_SEC !== sec || !$("#sdLoad")) return;
   if (!j || !j.ok){ $("#sdLoad").textContent = "Couldn't load the drivers: " + apiErr(j); return; }
-  if (sec === "services" && j.section !== "services"){ $("#sdLoad").innerHTML = "East-West Services drivers need the updated office script (one small change to Code.gs). Everything else works now."; return; }
+  if (sec === "services" && j.section !== "services"){ $("#sdLoad").innerHTML = "East-West Services employees need the updated office script (one small change to Code.gs). Everything else works now."; return; }
   if (j.v < 4){ $("#sdLoad").innerHTML = "Separate driver lists for Snow, Disposal and Commercial need the updated Google Sheet script. Paste the new <b>Code.gs</b> and deploy a new version, then try again."; return; }
   const drs = (j.drivers || []).slice().sort((a, b) => a.name.localeCompare(b.name)), others = (j.others || []).slice().sort((a, b) => a.name.localeCompare(b.name));
   const card = inner => `<div style="border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0">${inner}</div>`;
@@ -1807,15 +1807,15 @@ async function openSecDrivers(sec){
       <small style="color:#6b7385;display:block;margin-bottom:8px">Also in: ${(x.sections || []).filter(k => k !== sec).map(k => SEC_NAME[k]).join(", ") || "—"}</small>
       <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn" data-sdedit="${i}" style="min-height:36px">✏️ Edit</button>
         <button class="btn" data-sdsms="${i}" style="min-height:36px">📤 Text sign-in</button>
-        <button class="btn danger" data-sddel="${i}" style="min-height:36px">Remove from ${SN}</button></div>`)).join("") : `<p>No ${SN} drivers yet. Tap <b>＋ Add driver</b>.</p>`}</div>
-    <footer><button class="btn" id="sdClose">Close</button><button class="btn primary" id="sdAdd">＋ Add driver</button></footer>`;
+        <button class="btn danger" data-sddel="${i}" style="min-height:36px">Remove from ${SN}</button></div>`)).join("") : `<p>No ${SN} employees yet. Tap <b>＋ Add employee</b>.</p>`}</div>
+    <footer><button class="btn" id="sdClose">Close</button><button class="btn primary" id="sdAdd">＋ Add employee</button></footer>`;
   $("#sdClose").onclick = () => d.close(); dvWire();
   $("#sdAdd").onclick = () => editSecDriver(null, others, sec);
   $("#dlgBody").querySelectorAll("[data-sdedit]").forEach(b => b.onclick = () => editSecDriver(drs[+b.dataset.sdedit], others, sec));
   $("#dlgBody").querySelectorAll("[data-sdsms]").forEach(b => b.onclick = () => { const x = drs[+b.dataset.sdsms];
     officeSms(b, x.phone, `Hi ${String(x.name).split(" ")[0]}, here's your East-West ${SN} sign-in.\n\nOpen: ${HOSTED}\nYour PIN: ${x.pin}`, {name: x.name}); });
   $("#dlgBody").querySelectorAll("[data-sddel]").forEach(b => b.onclick = () => { const x = drs[+b.dataset.sddel], rest = (x.sections || []).filter(k => k !== sec);
-    askYes("Remove " + x.name + " from " + SN + "?", rest.length ? `They stay a driver in ${rest.map(k => SEC_NAME[k]).join(" and ")} with the same PIN.` : `${SN} is the only section they're in, so their PIN (${x.pin}) stops working.`, "Remove", async () => {
+    askYes("Remove " + x.name + " from " + SN + "?", rest.length ? `They stay an employee in ${rest.map(k => SEC_NAME[k]).join(" and ")} with the same PIN.` : `${SN} is the only section they're in, so their PIN (${x.pin}) stops working.`, "Remove", async () => {
       const r = await adminApi("drivers.delete", {id: x.id, section: sec});
       if (!r || !r.ok) toast("Couldn't remove: " + apiErr(r), 4000); else toast(x.name + " removed from " + SN);
       openSecDrivers(sec); }); });
@@ -1824,11 +1824,11 @@ function editSecDriver(x, others, sec){
   sec = sec || DV_SEC || window.__SECTION; const SN = SEC_NAME[sec];
   const fld = "width:100%;box-sizing:border-box;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px";
   const suggest = () => { const r = crypto.getRandomValues(new Uint8Array(4)); let p = ""; r.forEach(v => p += "0123456789"[v % 10]); return p; };
-  $("#dlgBody").innerHTML = `<h3>${x ? "Edit " + esc(x.name) : "＋ Add " + SN + " driver"}</h3>
-    ${!x && others.length ? `<label style="display:block;font-weight:600">Already a driver in another section?</label>
+  $("#dlgBody").innerHTML = `<h3>${x ? "Edit " + esc(x.name) : "＋ Add " + SN + " employee"}</h3>
+    ${!x && others.length ? `<label style="display:block;font-weight:600">Already an employee in another section?</label>
       <div class="row" style="gap:8px;margin:4px 0 6px"><select id="sdPick" style="${fld};flex:1"><option value="">— Pick someone —</option>${others.map((o, i) => `<option value="${i}">${esc(o.name)} (${o.sections.map(k => SEC_NAME[k]).join(", ")})</option>`).join("")}</select>
       <button class="btn primary" id="sdJoin" type="button">Add</button></div>
-      <p style="text-align:center;color:#6b7385;margin:8px 0">— or a new driver —</p>` : ""}
+      <p style="text-align:center;color:#6b7385;margin:8px 0">— or a new employee —</p>` : ""}
     <label style="display:block;font-weight:600">Name</label>
     <input id="sdName" value="${esc(x ? x.name : "")}" placeholder="First & last name" autocapitalize="words" style="${fld};margin:4px 0 12px">
     <label style="display:block;font-weight:600">PIN <small style="font-weight:400;color:#6b7385">(4 numbers, their own)</small></label>
@@ -1846,12 +1846,12 @@ function editSecDriver(x, others, sec){
     toast(o.name + " added to " + SN); openSecDrivers(sec); };
   $("#sdSave").onclick = async () => {
     const name = $("#sdName").value.trim().replace(/\s+/g, " "), pin = $("#sdPin").value.replace(/\D/g, ""), phone = $("#sdPhone").value.trim();
-    if (!name) return ($("#sdErr").textContent = "Type the driver's name.");
+    if (!name) return ($("#sdErr").textContent = "Type the employee's name.");
     if (!/^\d{4}$/.test(pin) && !(x && pin === x.pin)) return ($("#sdErr").textContent = "PINs are 4 numbers, e.g. 4821.");
     $("#sdSave").disabled = true; $("#sdSave").textContent = "Saving…";
     const r = await adminApi("drivers.saveBasic", {section: sec, driver: {id: x ? x.id : "", name, pin, phone}});
     if (!r || !r.ok){ $("#sdSave").disabled = false; $("#sdSave").textContent = "Save";
-      $("#sdErr").textContent = r && r.error === "pin taken" ? "Someone else already has that PIN. Tap 🎲 New (if they're already a driver in Snow, add them from the list above instead)." : r && r.error === "bad pin format" ? "PINs are 4 numbers, e.g. 4821." : apiErr(r); return; }
+      $("#sdErr").textContent = r && r.error === "pin taken" ? "Someone else already has that PIN. Tap 🎲 New (if they're already an employee in Snow, add them from the list above instead)." : r && r.error === "bad pin format" ? "PINs are 4 numbers, e.g. 4821." : apiErr(r); return; }
     toast(name + " saved", 3000); openSecDrivers(sec);
   };
 }
@@ -1863,7 +1863,7 @@ function editAccess(kind, x){
   const suggest = () => { const r = crypto.getRandomValues(new Uint8Array(4)); let p = ""; r.forEach(v => p += "0123456789"[v % 10]); return p; };
   const fld = "width:100%;box-sizing:border-box;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:10px";
   const endOpts = [["", "Until I end it"], ["today", "End of today"], ["24h", "24 hours from now"], ["3d", "3 days from now"], ["7d", "7 days from now"]];
-  $("#dlgBody").innerHTML = `<h3>${x ? "Edit " + esc(x.name) : guest ? "＋ Add other" : "＋ Add driver"}</h3>
+  $("#dlgBody").innerHTML = `<h3>${x ? "Edit " + esc(x.name) : guest ? "＋ Add other" : "＋ Add employee"}</h3>
     <label style="display:block;font-weight:600">${guest ? "Their name" : "Name"}</label>
     <input id="dvName" value="${esc(x ? x.name : "")}" placeholder="${guest ? "First & last name" : "e.g. Caleb"}" style="${fld};margin:4px 0 12px">
     ${guest ? `<label style="display:block;font-weight:600">PIN <small style="font-weight:400;color:#6b7385">(4 numbers, their own)</small></label>
@@ -1958,7 +1958,7 @@ function editAccess(kind, x){
     const name = $("#dvName").value.trim().replace(/\s+/g, " ");
     const runs = snowLists().filter(l => sel.has(l.id)).map(l => l.id), stops = {};
     runs.forEach(id => { const st = runStops(getList(id)), cur = sel.get(id); if (cur.size < st.length) stops[id] = st.map(s => s.num).filter(n => cur.has(n)); });
-    if (!name) return ($("#dvErr").textContent = guest ? "Type their name." : "Type the driver's name.");
+    if (!name) return ($("#dvErr").textContent = guest ? "Type their name." : "Type the employee's name.");
     let pin = "";
     pin = $("#dvPin").value.toUpperCase().replace(/[^A-Z0-9]/g, "");
     if (!/^\d{4}$/.test(pin) && !(x && pin === (guest ? x.code : x.pin))) return ($("#dvErr").textContent = "PINs are 4 numbers, e.g. 4821.");
@@ -3127,7 +3127,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-21 z";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-21 za";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
