@@ -3054,7 +3054,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-21 l";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-21 n";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -5791,7 +5791,7 @@ async function callAssign(id){
         if (r && r.ok){ d.runs = r2; d.stops = st; } else bad.push(d.name);
       }
       const ok = d => !bad.includes(d.name), A = added.filter(ok), R = removed.filter(ok);
-      const msgFor = on => on ? `You now have ${x.prop} (stop #${num} on ${rn}) for a call${x.cust ? " from " + x.cust : ""}: ${x.desc}` : `${x.prop} (stop #${num} on ${rn}) has been taken off your list.`;
+      const msgFor = on => on ? `You now have ${x.prop} (stop #${num} on ${rn}) for a call${x.cust ? " from " + x.cust : ""}.\n\nDescription: ${x.desc}` : `${x.prop} (stop #${num} on ${rn}) has been taken off your list.`;
       let sent = [];
       if (how && how.length){
         for (const [grp, on] of [[A, true], [R, false]]) if (grp.length){
@@ -5811,22 +5811,34 @@ async function callAssign(id){
   };
   draw();
 }
-function callPropOpts(){
+function callPropList(){
+  if (CALLS.props) return CALLS.props;
   const seen = {}, out = [];
   try { const lists = (window.EMBEDDED_MAP && window.EMBEDDED_MAP.lists) || [];
     lists.forEach(l => (l.places || []).forEach(p => { const n = String(p.name || "").trim(); if (!n || seen[n.toLowerCase()]) return; seen[n.toLowerCase()] = 1;
-      out.push(`<option value="${esc(n)}">${esc(String(p.address || "").split(",").slice(0, 2).join(","))}</option>`); })); } catch(e){}
-  return out.sort().join("");
+      out.push({n, a: String(p.address || "").split(",").slice(0, 2).join(","), k: (n + " " + (p.address || "")).toLowerCase()}); })); } catch(e){}
+  return (CALLS.props = out.sort((a, b) => a.n.localeCompare(b.n)));
+}
+function callSugWire(inp, box){
+  const hide = () => { box.style.display = "none"; box.innerHTML = ""; };
+  const show = () => { const q = inp.value.trim().toLowerCase(); if (q.length < 2) return hide();
+    const words = q.split(/\s+/), hits = callPropList().filter(x => words.every(w => x.k.includes(w)));
+    if (!hits.length || (hits.length === 1 && hits[0].n.toLowerCase() === q)) return hide();
+    box.innerHTML = hits.slice(0, 5).map((x, i) => `<button type="button" data-sug="${i}" style="display:block;width:100%;text-align:left;border:0;border-top:${i ? "1px solid #eef0f4" : "0"};background:#fff;padding:9px 12px;font:600 15px system-ui;color:#14306E;cursor:pointer">${esc(x.n)}${x.a && x.a.toLowerCase() !== x.n.toLowerCase() ? `<small style="display:block;font-weight:400;color:#6b7385;font-size:12.5px">${esc(x.a)}</small>` : ""}</button>`).join("");
+    box.style.display = "block";
+    box.querySelectorAll("[data-sug]").forEach(b => b.onpointerdown = e => { e.preventDefault(); inp.value = hits[+b.dataset.sug].n; hide(); const nx = $("#callCust"); if (nx) nx.focus(); }); };
+  inp.oninput = show; inp.onblur = () => setTimeout(hide, 150);
+  inp.onkeydown = e => { if (e.key === "Escape") hide(); };
 }
 function openCalls(){
   if (!isAdminNow()) return;
   const d = $("#dlg"); PG.armed = Date.now(); CALLS.open = null;
   $("#dlgBody").innerHTML = `<h3 id="callMark">📞 Call List</h3>
     <div class="svc-card">
-      <label for="callProp">Property</label><input id="callProp" maxlength="120" autocomplete="off" list="callProps" placeholder="🔍 Search a property or type an address">
-      <datalist id="callProps">${callPropOpts()}</datalist>
+      <label for="callProp">Property</label><div style="position:relative"><input id="callProp" maxlength="120" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="🔍 Search a property or type an address">
+      <div id="callSug" style="display:none;position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:5;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 18px rgba(16,40,89,.15);overflow:hidden"></div></div>
       <label for="callCust">Customer <span style="font-weight:400;color:#6b7385">(optional)</span></label><input id="callCust" maxlength="120" autocomplete="off" placeholder="Who called">
-      <label for="callDesc">Description</label><textarea id="callDesc" maxlength="2000" placeholder="What the call was about"></textarea>
+      <label for="callDesc">Description</label><textarea id="callDesc" maxlength="2000" placeholder="What the call was about" style="min-height:76px"></textarea>
       <button type="button" class="btn primary svc-go" id="callGo">＋ Add to Call List</button>
       <p id="callMsg" style="min-height:18px;margin:8px 0 0;color:#6b7385;font-size:14px"></p>
     </div>
@@ -5836,6 +5848,7 @@ function openCalls(){
   if (!d.open) d.showModal(); $("#callClose").onclick = () => d.close();
   $("#callQ").oninput = callsDraw;
   const pr = $("#callProp"), cu = $("#callCust"), ds = $("#callDesc"), go = $("#callGo");
+  callSugWire(pr, $("#callSug"));
   go.onclick = async () => {
     if (!pr.value.trim() || !ds.value.trim()){ $("#callMsg").textContent = !pr.value.trim() ? "Add the property first." : "Add a description first."; (!pr.value.trim() ? pr : ds).focus(); return; }
     if (!FB.db) try { fbStart(); } catch(e){}
