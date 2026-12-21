@@ -693,7 +693,7 @@ const notesBtn = p => { const n = notesOf(p); if (!n) return "";
   return `<div class="notesw${OPEN_NOTES.has(p.id) ? " open" : ""}" data-nw="${esc(p.id)}"><button type="button" class="notesbtn" data-nbtn="${esc(p.id)}">📝 Notes <span class="ncaret">▾</span></button><div class="notes-txt">${esc(n)}</div></div>`; };
 // 🏷 Location tags from the snow database (Jeep Call, Key/FOB, No Salt, …), always shown under Notes
 const tagLine = p => p.tags ? `<div class="tagline">🏷 Tag: <b>${esc(p.tags)}</b></div>` : "";
-const sbHtml = p => sbLine(p) + notesBtn(p) + tagLine(p);
+const sbHtml = p => tagLine(p) + sbLine(p) + notesBtn(p);   // top to bottom: Tag, Salt Box Count, Notes (then Site map)
 document.addEventListener("click", e => {
   const b = e.target.closest && e.target.closest("[data-nbtn]"); if (!b) return;
   e.preventDefault(); e.stopPropagation();
@@ -3093,7 +3093,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-21 q";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-21 r";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
