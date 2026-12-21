@@ -3054,7 +3054,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-21 i";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-21 j";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3816,7 +3816,24 @@ function tmPush(){
 // so signing in as the same person on another phone or computer picks up the same running clock. The person is their PIN
 // (drivers and helpers) or their admin name; the document id is a one-way hash of it, so nobody can look anyone else up.
 // Whichever device changed last wins; time card entries from both are kept.
-const CLK = {key: "", id: "", un: null, ready: false, busy: false};
+const CLK = {key: "", id: "", un: null, ready: false, busy: false, skew: +(lsGet("routemaps:skew") || 0) || 0, skewT: 0};
+// Phones' own clocks can be a few seconds apart. Everything shared is stored in the server's time (Firestore's clock), and
+// each device converts it to its own clock with a measured offset, so the same running clock reads the same on every device.
+async function clkMeasure(){
+  const u = window.firebase && window.firebase.auth && window.firebase.auth().currentUser; if (!FB.db || !u) return;
+  CLK.skewT = Date.now(); let best = null;
+  const ref = FB.db.collection("tsync").doc(u.uid);
+  for (let i = 0; i < 3; i++){
+    try { const t0 = Date.now(); await ref.set({srv: window.firebase.firestore.FieldValue.serverTimestamp()}); const t1 = Date.now();
+      const sn = await ref.get({source: "server"}); const v = sn.get("srv"); if (!v || !v.toMillis) continue;
+      const rtt = t1 - t0, sk = v.toMillis() - (t0 + t1) / 2;   // the server stamped it somewhere between t0 and t1
+      if (!best || rtt < best.rtt) best = {rtt, sk}; } catch(e){ console.warn("[clk skew]", e && e.code); break; }
+  }
+  if (best){ CLK.skew = Math.round(best.sk); lsSet("routemaps:skew", CLK.skew); }
+}
+const toS = t => t ? Math.round(t + CLK.skew) : t;      // this device's time → server time
+const fromS = (t, v) => t ? (v === 2 ? Math.round(t - CLK.skew) : t) : t;   // server time → this device's time
+const near = (a, b) => a && b && Math.abs(a - b) < 5000;
 const clkWhoKey = () => isAdminNow() ? (adminWho() ? "adm:" + String(adminWho()).trim().toLowerCase() : "") : (ACCESS && ACCESS.role === "crew" && ACCESS.pin ? "pin:" + String(ACCESS.pin).trim() : "");
 async function clkDocId(k){ const h = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("ew-clock:" + k))); return "p_" + [...h].slice(0, 20).map(x => x.toString(16).padStart(2, "0")).join(""); }
 const clkShiftKey = () => isAdminNow() ? ASHIFT : SHIFT;
@@ -3830,18 +3847,25 @@ function clkPush(force){
   const u = window.firebase && window.firebase.auth && window.firebase.auth().currentUser; if (!u) return;
   const loc = clkLocal(), sig = clkSig(loc), meta = lsGet(clkMetaK()) || {};
   if (!force && meta.sig === sig) return;
-  const t = Date.now(); lsSet(clkMetaK(), {sig, t});
-  return FB.db.collection("clk").doc(CLK.id).set({s: loc.s, b: loc.b, tc: loc.tc, t, by: u.uid}).catch(e => console.warn("[firebase clk]", e && e.code));
+  const t = toS(Date.now()); lsSet(clkMetaK(), {sig, t});
+  const doc = {v: 2, t, by: u.uid,
+    s: loc.s ? {t: toS(loc.s.t), sec: loc.s.sec} : null,
+    b: loc.b ? {s: toS(loc.b.s), tot: loc.b.tot, cur: loc.b.cur ? toS(loc.b.cur) : null, n: loc.b.n} : null,
+    tc: loc.tc.map(x => ({s: toS(x.s), e: toS(x.e), b: x.b, sec: x.sec}))};
+  return FB.db.collection("clk").doc(CLK.id).set(doc).catch(e => console.warn("[firebase clk]", e && e.code));
 }
 function clkApply(r){
-  const isAdm = isAdminNow(), k = clkShiftKey(), hadShift = !!lsGet(k);
-  if (r.s && r.s.t){ const cur = lsGet(k) || {}; lsSet(k, cur.t === r.s.t ? cur : {t: r.s.t, sec: r.s.sec || window.__SECTION || "snow"}); }
+  const isAdm = isAdminNow(), k = clkShiftKey(), had = lsGet(k), v = r.v;
+  let st = null;
+  if (r.s && r.s.t){ const t = fromS(r.s.t, v); st = had && near(had.t, t) ? had.t : t;   // same shift: keep this device's own start exactly
+    lsSet(k, had && had.t === st ? had : {t: st, sec: r.s.sec || window.__SECTION || "snow"}); }
   else localStorage.removeItem(k);
-  if (r.b && r.s && r.b.s === r.s.t) lsSet(BRK, {s: r.b.s, tot: r.b.tot || 0, cur: r.b.cur || null, n: r.b.n || 0}); else localStorage.removeItem(BRK);
-  // time card: keep every entry from both devices (one per shift start)
-  const by = {}; timecardList().concat((r.tc || []).map(x => x.sec ? x : {s: x.s, e: x.e, b: x.b})).forEach(x => { if (x && x.s && (!by[x.s] || (x.e || 0) > (by[x.s].e || 0))) by[x.s] = x; });
-  lsSet(TIMECARD, Object.values(by).sort((a, b) => a.s - b.s).slice(-200));
-  lsSet(clkMetaK(), {sig: clkSig(r), t: r.t || Date.now()});
+  if (r.b && st && near(fromS(r.b.s, v), st)) lsSet(BRK, {s: st, tot: r.b.tot || 0, cur: r.b.cur ? fromS(r.b.cur, v) : null, n: r.b.n || 0}); else localStorage.removeItem(BRK);
+  // time card: every finished shift from both devices, once (the same shift seen by two clocks is a few ms apart)
+  const all = timecardList().concat((r.tc || []).map(x => ({s: fromS(x.s, v), e: fromS(x.e, v), b: x.b || 0, ...(x.sec ? {sec: x.sec} : {})}))).filter(x => x && x.s).sort((a, b) => a.s - b.s);
+  const out = []; all.forEach(x => { const p = out[out.length - 1]; if (p && near(p.s, x.s)){ if ((x.e || 0) > (p.e || 0)) p.e = x.e; } else out.push({...x}); });
+  lsSet(TIMECARD, out.slice(-200));
+  lsSet(clkMetaK(), {sig: clkSig(clkLocal()), t: r.t || 0});
   // bring the screen, background GPS and live location in line with the shared clock
   try { const w = $("#shiftWrap"); if (w){ w.innerHTML = shiftBtnHtml(); wireShift(); } } catch(e){}
   try { if (!isAdm) shiftAwake(); } catch(e){}
@@ -3849,12 +3873,13 @@ function clkApply(r){
   try { livePing(); } catch(e){}
   try { if ($("#dlgBody .clk")) openClock(); } catch(e){}
   try { if (typeof syncPx === "function") syncPx(); } catch(e){}
-  if (!!lsGet(k) !== hadShift) toast(lsGet(k) ? "⏱️ Clock picked up from your other device" : "■ Clocked out on your other device", 3500);
-  setTimeout(() => { try { tmPush(); } catch(e){} }, 200);   // also merges in this device's own time card entries if it had extra ones
+  if (!!lsGet(k) !== !!had) toast(lsGet(k) ? "⏱️ Clock picked up from your other device" : "■ Clocked out on your other device", 3500);
+  setTimeout(() => { try { tmPush(); } catch(e){} }, 200);
 }
 async function clkSync(){
   const k = clkWhoKey(); if (!k){ if (CLK.un){ try { CLK.un(); } catch(e){} CLK.un = null; } CLK.key = ""; CLK.ready = false; return; }
   FB.want = true; if (!FB.db){ try { fbStart(); } catch(e){} return; }
+  if (Date.now() - CLK.skewT > 30 * 60e3 && !CLK.measuring){ CLK.measuring = true; try { await clkMeasure(); } catch(e){} CLK.measuring = false; }
   if (CLK.key === k && CLK.un) return; if (CLK.busy) return;
   CLK.busy = true;
   try {
@@ -3862,15 +3887,16 @@ async function clkSync(){
     CLK.key = k; CLK.id = await clkDocId(k); CLK.ready = false;
     const me = () => (window.firebase.auth().currentUser || {}).uid;
     CLK.un = FB.db.collection("clk").doc(CLK.id).onSnapshot(snap => {
+      if (snap.metadata && snap.metadata.hasPendingWrites) return;
       const r = snap.exists ? snap.data() : null, meta = lsGet(clkMetaK()) || {}, first = !CLK.ready; CLK.ready = true;
-      const owner = lsGet("routemaps:clkWho");
-      if (first && owner && owner !== k){   // this device was last used by someone else: their running clock isn't this person's
-        localStorage.removeItem(clkShiftKey()); localStorage.removeItem(BRK); }
+      const owner = lsGet("routemaps:clkWho"), other = first && owner && owner !== k;
+      if (other){ localStorage.removeItem(clkShiftKey()); localStorage.removeItem(BRK); }   // last used by someone else: not this person's clock
       lsSet("routemaps:clkWho", k);
       if (!r){ clkPush(true); return; }
       if (r.by === me() && !first) return;                  // our own write coming back
-      if ((r.t || 0) > (meta.t || 0) || (first && owner && owner !== k)) clkApply(r);
-      else if (clkSig(clkLocal()) !== clkSig(r)) clkPush(true);   // this device's change is the newer one
+      const localChanged = clkSig(clkLocal()) !== meta.sig;
+      if ((r.t || 0) > (meta.t || 0) || other || (first && !meta.sig)) clkApply(r);
+      else if (localChanged) clkPush(true);                  // this device's change is the newer one
     }, e => { console.warn("[firebase clk]", e && e.code); try { CLK.un && CLK.un(); } catch(_){} CLK.un = null; CLK.ready = false; CLK.off = Date.now(); });
   } catch(e){ console.warn("[clk]", e); }
   finally { CLK.busy = false; }
