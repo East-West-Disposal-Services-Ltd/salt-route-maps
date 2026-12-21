@@ -3051,7 +3051,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-21 f";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-21 g";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -5625,12 +5625,20 @@ function callsDraw(){
     try { await FB.db.collection("calls").doc(x.id).delete(); delete CALLS.docs[x.id]; callsDraw(); toast("🗑 Deleted", 2500); }
     catch(e){ toast("Couldn't delete it. Check your signal.", 3500); } });
 }
+function callPropOpts(){
+  const seen = {}, out = [];
+  try { const lists = (window.EMBEDDED_MAP && window.EMBEDDED_MAP.lists) || [];
+    lists.forEach(l => (l.places || []).forEach(p => { const n = String(p.name || "").trim(); if (!n || seen[n.toLowerCase()]) return; seen[n.toLowerCase()] = 1;
+      out.push(`<option value="${esc(n)}">${esc(String(p.address || "").split(",").slice(0, 2).join(","))}</option>`); })); } catch(e){}
+  return out.sort().join("");
+}
 function openCalls(){
   if (!isAdminNow()) return;
   const d = $("#dlg"); PG.armed = Date.now();
   $("#dlgBody").innerHTML = `<h3 id="callMark">📞 Call List</h3>
     <div class="svc-card">
-      <label for="callProp">Property</label><input id="callProp" maxlength="120" autocomplete="off" placeholder="Property or address">
+      <label for="callProp">Property</label><input id="callProp" maxlength="120" autocomplete="off" list="callProps" placeholder="🔍 Search a property or type an address">
+      <datalist id="callProps">${callPropOpts()}</datalist>
       <label for="callCust">Customer <span style="font-weight:400;color:#6b7385">(optional)</span></label><input id="callCust" maxlength="120" autocomplete="off" placeholder="Who called">
       <label for="callDesc">Description</label><textarea id="callDesc" maxlength="2000" placeholder="What the call was about"></textarea>
       <button type="button" class="btn primary svc-go" id="callGo">＋ Add to Call List</button>
