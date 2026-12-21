@@ -3127,7 +3127,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-21 v";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-21 w";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3866,11 +3866,11 @@ function openTimecard(off, who){
     <div class="tc-tot"><div>Today<b>${hm(list.filter(x => x.s >= new Date().setHours(0,0,0,0)).reduce((t, x) => t + len(x), 0))}</b></div><div>This week<b>${hm(total)}</b></div></div>
     ${rows || `<p style="color:#6b7385">No shifts this week.</p>`}
     <p style="font-size:12.5px;color:#6b7385;margin-top:10px">${tcWho ? "From their phone, live. The office log stays the official record." : "Shifts started and ended on this phone. The office keeps the official log."}</p>
-    <footer>${tcWho ? `<button class="btn" id="tcBack">‹ ${tcBackTo === "cards" ? "Crew Time Cards" : "Crew Time (Live)"}</button>` : `<button class="btn" id="tcClock">⏱️ Clock</button>`}<button class="btn primary" id="tcOk">Close</button></footer>`;
+    <footer>${tcWho ? `<button class="btn" id="tcBack">‹ ${tcBackTo === "cards" ? "Crew Time Cards" : "Employees"}</button>` : `<button class="btn" id="tcClock">⏱️ Clock</button>`}<button class="btn primary" id="tcOk">Close</button></footer>`;
   const d = $("#dlg"); if (!d.open) d.showModal(); $("#tcOk").onclick = () => d.close();
   $("#tcPrev").onclick = () => openTimecard(tcWeek - 1); $("#tcNext").onclick = () => { if (tcWeek < 0) openTimecard(tcWeek + 1); };
   if ($("#tcClock")) $("#tcClock").onclick = () => openClock();
-  if ($("#tcBack")) $("#tcBack").onclick = () => tcBackTo === "cards" ? openTimeCards() : openCrewTime();
+  if ($("#tcBack")) $("#tcBack").onclick = () => tcBackTo === "cards" ? openTimeCards() : openEmployees();
 }
 // ---------- Live crew time: each phone keeps tm/{its uid} current; admins watch them all ----------
 const TM = window.__TM = {docs: {}, unsub: null, beat: 0};
@@ -4396,6 +4396,134 @@ function ldRow(x, now, ago, pill, stopTxt){
     <div class="ldp-rs">${x.resv ? `<span class="ldp-pill rs">↻ Re-Service</span>` : ""}${pill(x.status)}${phs ? `<div class="ldp-phs">${phs}</div>` : ""}</div></div>`;
 }
 let ctTimer = 0;
+// 👷 Employees (admins, ☰ › Dashboard): everyone in one table, live: who's clocked in / out / on break, their timer, today, pay week,
+// breaks, section, day start and clock-out time, last GPS spot, with filters. Admins can clock someone in or out from here
+// (it goes to that person's synced clock, so their phone picks it up within seconds). 🗂 Time Cards opens the summary / entries.
+const EMP = {tab: "all", f: {emp: "", grp: "", pos: "", sec: ""}, panel: false, roster: null, clk: {}, clkUn: {}, live: {}, liveAt: 0, at: 0, timer: 0, busy: {}};
+const empKey = n => String(n || "").replace(/\s*\((admin|other)\)\s*$/i, "").trim().toLowerCase();
+async function empRoster(){
+  try { const j = await adminApi("drivers.list"); if (j && j.ok){ const r = [];
+      (j.drivers || []).forEach(x => { r.push({n: x.name, pin: x.pin, kind: "driver", secs: x.sections || []});
+        (x.helpers || []).forEach(h => r.push({n: (h.name || "Helper") + " (Helper)", pin: h.pin, kind: "helper", secs: x.sections || []})); });
+      EMP.roster = r; } } catch(e){}
+}
+async function empLive(){ if (Date.now() - EMP.liveAt < 30e3) return; EMP.liveAt = Date.now();
+  try { const j = await adminApi("live.list"); if (j && j.ok){ const m = {}; (j.people || []).forEach(p => { const k = empKey(p.name); if (k && (!m[k] || (p.t || 0) > (m[k].t || 0))) m[k] = p; }); EMP.live = m; } } catch(e){} }
+async function empClkListen(person){
+  if (!FB.db || !person.ck || EMP.clkUn[person.ck]) return;
+  const id = await clkDocId(person.ck); person.cid = id;
+  EMP.clkUn[person.ck] = FB.db.collection("clk").doc(id).onSnapshot(sn => { EMP.clk[person.ck] = sn.exists ? sn.data() : null; }, () => {});
+}
+// one person's state from their phone (tm) or their synced clock (clk), whichever changed last
+function empState(p, now){
+  const x = p.tm, c = p.ck ? EMP.clk[p.ck] : null;
+  let s = 0, bt = 0, bc = 0, tc = [], sec = "", t = 0;
+  if (x){ s = x.s || 0; bt = x.bt || 0; bc = x.bc || 0; tc = (x.tc || []).slice(); sec = x.sc || ""; t = x.t || 0; }
+  if (c && (fromS(c.t, c.v) || 0) > t){ const v = c.v;
+    s = c.s && c.s.t ? fromS(c.s.t, v) : 0; bt = c.b ? (c.b.tot || 0) : 0; bc = c.b && c.b.cur ? fromS(c.b.cur, v) : 0; sec = c.s ? (c.s.sec || sec) : sec;
+    const all = tc.concat((c.tc || []).map(e => ({s: fromS(e.s, v), e: fromS(e.e, v), b: e.b || 0, sec: e.sec}))).sort((a, b) => a.s - b.s), out = [];
+    all.forEach(e => { const q = out[out.length - 1]; if (q && Math.abs(q.s - e.s) < 5000){ if ((e.e || 0) > (q.e || 0)) q.e = e.e; } else out.push({...e}); }); tc = out; }
+  const day0 = new Date(now).setHours(0, 0, 0, 0), ws = payWeekStart(now), brk = bt + (bc ? now - bc : 0), worked = s ? Math.max(0, now - s - brk) : 0;
+  const sh = tc.map(e => ({s: e.s, e: e.e, b: e.b || 0, l: Math.max(0, (e.e || now) - e.s - (e.b || 0)), sec: e.sec || ""})); if (s) sh.push({s, e: 0, b: brk, l: worked, sec});
+  const today = sh.filter(e => e.s >= day0), last = sh.filter(e => e.e).sort((a, b) => b.e - a.e)[0];
+  return {on: !!s, brk: !!bc, s, bc, worked, brkTot: brk, sec: sec || (last && last.sec) || "",
+    td: today.reduce((a, e) => a + e.l, 0), wk: sh.filter(e => e.s >= ws).reduce((a, e) => a + e.l, 0), tdBrk: today.reduce((a, e) => a + e.b, 0),
+    dayStart: today.length ? Math.min(...today.map(e => e.s)) : 0, outT: !s && last && last.e >= day0 ? last.e : 0};
+}
+function empPeople(){
+  const by = {};
+  (EMP.roster || []).forEach(r => { const k = empKey(r.n); by[k] = {n: r.n, ck: r.pin ? "pin:" + String(r.pin).trim() : "", kind: r.kind, secs: r.secs, tm: null, tmId: ""}; });
+  tmPeople().forEach(({id, x}) => { const k = empKey(x.n); const adm = /\(admin\)\s*$/i.test(x.n || "") || x.g === "admin";
+    if (!by[k]) by[k] = {n: String(x.n || "Crew").replace(/\s*\(admin\)\s*$/i, ""), ck: adm ? "adm:" + k : "", kind: adm ? "admin" : (x.g || "driver"), secs: [], tm: null, tmId: ""};
+    by[k].tm = x; by[k].tmId = id; if (adm) by[k].kind = "admin"; });
+  return Object.values(by);
+}
+async function empClock(p, on){
+  if (!p.ck){ toast("Can't clock " + p.n + " from here: no PIN on file.", 4000); return; }
+  if (!FB.db){ fbStart(); toast("Still connecting… try again in a moment.", 3000); return; }
+  const u = window.firebase && window.firebase.auth().currentUser; if (!u) return;
+  if (!confirm(`${on ? "Clock in" : "Clock out"} ${p.n} now?`)) return;
+  EMP.busy[p.ck] = 1;
+  try {
+    const id = p.cid || await clkDocId(p.ck), ref = FB.db.collection("clk").doc(id), sn = await ref.get(), c = sn.exists ? sn.data() : {}, now = Date.now(), st = empState(p, now);
+    let tc = (c.tc || []).slice(); const v = 2, nowS = toS(now);
+    if (!on && st.on) tc.push({s: toS(st.s), e: nowS, b: Math.round(st.brkTot || 0), sec: st.sec || ""});
+    tc = tc.slice(-60);
+    await ref.set({v, t: nowS, by: u.uid, s: on ? {t: nowS, sec: (p.secs && p.secs[0]) || "snow"} : null, b: null, tc});
+    toast(`${on ? "▶ Clocked in" : "■ Clocked out"}: ${p.n}. Their phone updates within a few seconds.`, 3500);
+  } catch(e){ toast("Couldn't change it: " + ((e && e.code) || "check your connection"), 4000); }
+  delete EMP.busy[p.ck];
+}
+function openEmployees(){
+  if (!isAdminNow()) return;
+  const d = $("#dlg"); PG.armed = Date.now(); d.classList.add("wide");
+  if (!FB.db) fbStart(); tmListen(); tcPplListen();
+  if (!EMP.roster) empRoster().then(() => draw());
+  empLive().then(() => draw());
+  const fmtT = t => t ? fmtClockT(t) : "---", F = EMP.f;
+  const draw = () => {
+    if (!$("#empMark")) return;
+    const now = Date.now(), all = empPeople().map(p => { if (p.ck && FB.db) empClkListen(p); return {p, st: empState(p, now)}; });
+    const flt = all.filter(({p, st}) => (!F.emp || p.n === F.emp) && (!F.grp || tcGrp(p.tm || {n: p.n, g: p.kind}) === F.grp) && (!F.pos || tcPos(p.tm || {n: p.n, g: p.kind}) === F.pos)
+      && (!F.sec || (st.sec || (p.secs || [])[0] || "snow") === F.sec || (p.secs || []).includes(F.sec)));
+    const nIn = flt.filter(r => r.st.on && !r.st.brk).length, nBr = flt.filter(r => r.st.brk).length, nOut = flt.filter(r => !r.st.on).length;
+    const L = flt.filter(r => EMP.tab === "all" || (EMP.tab === "in" ? r.st.on && !r.st.brk : EMP.tab === "br" ? r.st.brk : !r.st.on))
+      .sort((a, b) => (b.st.on - a.st.on) || a.p.n.localeCompare(b.p.n));
+    const nf = Object.values(F).filter(Boolean).length, ago = Math.round((now - (EMP.at || now)) / 60000);
+    const tab = (k, n, l) => `<button type="button" class="emp-tab${EMP.tab === k ? " on" : ""}" data-et="${k}"><b>${n}</b><span>${l}</span></button>`;
+    const box = $("#empBody");
+    box.innerHTML = `<div class="emp-top">${tab("in", nIn, "Clocked In")}${tab("out", nOut, "Clocked Out")}${tab("br", nBr, "On Break")}${tab("all", flt.length, "Show All")}
+        <div class="emp-r"><span class="emp-upd">Updated ${ago < 1 ? "just now" : ago + " min ago"}</span><button type="button" class="tca-nav" id="empRef" title="Refresh">⟳</button>
+        <button type="button" class="btn" id="empTc">🗂 Time Cards</button><button type="button" class="tca-filt${nf ? " on" : ""}" id="empFilt">Filter${nf ? ` <b>${nf}</b>` : ""}</button></div></div>
+      <div class="tca-tw"><table class="tca-t emp-t"><thead><tr><th>Employee</th><th></th><th class="n">GPS</th><th class="n">Timer</th><th class="n">Today</th><th class="n">Week</th><th class="n">Breaks</th><th>Section</th><th class="n">Day Start</th><th class="n">Clocked Out</th></tr></thead><tbody>
+      ${L.map(({p, st}) => { const lv = EMP.live[empKey(p.n)], gps = st.on && lv && lv.lat && !lv.off ? `<a href="https://www.google.com/maps?q=${lv.lat},${lv.lng}" target="_blank" rel="noopener" title="Last location ${esc(fmtClockT(lv.t))}" style="text-decoration:none">📍</a>` : "---";
+          const dot = st.brk ? "#f29900" : st.on ? "#1a73e8" : "#c4c9d4", busy = p.ck && EMP.busy[p.ck];
+          return `<tr><td data-l="Employee" class="ldt-h"><span class="emp-dot" style="background:${dot}"></span><b>${esc(p.n)}</b></td>
+            <td><div class="emp-acts"><button type="button" class="btn emp-go" data-eg="${esc(empKey(p.n))}" ${busy || !p.ck ? "disabled" : ""}>${st.on ? "Clock Out" : "Clock In"}</button><button type="button" class="btn emp-more" data-em="${esc(empKey(p.n))}" title="More">⋮</button></div></td>
+            <td data-l="GPS" class="n">${gps}</td>
+            <td data-l="Timer" class="n">${st.on ? (st.brk ? `<span style="color:#b06000">☕ ${fmtHMS(now - st.bc)}</span>` : fmtHMS(st.worked)) : "---"}</td>
+            <td data-l="Today" class="n">${st.td ? hm(st.td) : "---"}</td><td data-l="Week" class="n">${hm(st.wk)}</td><td data-l="Breaks" class="n">${st.tdBrk >= 60000 ? hm(st.tdBrk) : "---"}</td>
+            <td data-l="Section">${st.sec || (p.secs || [])[0] ? esc(TC_SEC[st.sec || (p.secs || [])[0]] || st.sec) : "---"}</td>
+            <td data-l="Day Start" class="n">${fmtT(st.dayStart)}</td><td data-l="Clocked Out" class="n">${fmtT(st.outT)}</td></tr>`; }).join("")
+        || `<tr><td colspan="10" style="text-align:center;color:#6b7385;padding:24px">${EMP.roster || FB.on ? "Nobody here." : "Loading…"}</td></tr>`}</tbody></table></div>
+      <p class="tca-note">Pay week Thu–Wed. Clocking someone in or out here changes their own clock: their phone follows within a few seconds.</p>`;
+    box.querySelectorAll("[data-et]").forEach(b => b.onclick = () => { EMP.tab = b.dataset.et; draw(); });
+    $("#empRef").onclick = () => { EMP.liveAt = 0; EMP.roster = null; empRoster().then(draw); empLive().then(draw); EMP.at = Date.now(); draw(); };
+    $("#empTc").onclick = () => { clearInterval(EMP.timer); d.classList.remove("wide"); openTimeCards("sum", 0); };
+    $("#empFilt").onclick = () => { EMP.panel = true; panel(); };
+    const find = k => all.find(r => empKey(r.p.n) === k);
+    box.querySelectorAll("[data-eg]").forEach(b => b.onclick = async () => { const r = find(b.dataset.eg); if (!r) return; b.disabled = true; await empClock(r.p, !r.st.on); draw(); });
+    box.querySelectorAll("[data-em]").forEach(b => b.onclick = () => { const r = find(b.dataset.em); if (!r) return;
+      if (r.p.tmId){ clearInterval(EMP.timer); tcBackTo = "live"; d.classList.remove("wide"); openTimecard(undefined, r.p.tmId); }
+      else toast(r.p.n + " hasn't used the clock yet, so there's no time card.", 3500); });
+    if (EMP.panel) panel();
+  };
+  const panel = () => {
+    document.querySelectorAll(".tcf-panel,.tcf-scrim").forEach(x => x.remove());
+    const names = [...new Set(empPeople().map(p => p.n))].sort(), opt = (v, l, cur) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(l)}</option>`;
+    const sc = document.createElement("div"); sc.className = "tcf-scrim"; const pn = document.createElement("div"); pn.className = "tcf-panel";
+    pn.innerHTML = `<div class="tcf-h">FILTER</div>
+      <select class="tcf-sel${F.emp ? " set" : ""}" data-ef="emp">${opt("", "Employee", F.emp)}${names.map(n => opt(n, n, F.emp)).join("")}</select>
+      <select class="tcf-sel${F.grp ? " set" : ""}" data-ef="grp">${opt("", "Employee Group", F.grp)}${TC_GRPS.map(g => opt(g, g, F.grp)).join("")}</select>
+      <select class="tcf-sel${F.pos ? " set" : ""}" data-ef="pos">${opt("", "Position", F.pos)}${TC_POSS.map(g => opt(g, g, F.pos)).join("")}</select>
+      <select class="tcf-sel${F.sec ? " set" : ""}" data-ef="sec">${opt("", "Section", F.sec)}${["snow", "disposal", "commercial", "services"].map(k => opt(k, TC_SEC[k], F.sec)).join("")}</select>
+      <button type="button" class="btn primary tcf-go" id="efGo">Apply</button><button type="button" class="tcf-clear" id="efClr">Clear filters</button>`;
+    const dl = $("#dlg"); dl.appendChild(sc); dl.appendChild(pn);
+    const close = () => { EMP.panel = false; sc.remove(); pn.remove(); };
+    sc.onclick = close;
+    pn.querySelectorAll("[data-ef]").forEach(x => x.onchange = () => x.classList.toggle("set", !!x.value));
+    $("#efGo").onclick = () => { pn.querySelectorAll("[data-ef]").forEach(x => F[x.dataset.ef] = x.value); close(); draw(); };
+    $("#efClr").onclick = () => { Object.keys(F).forEach(k => F[k] = ""); close(); draw(); };
+  };
+  $("#dlgBody").innerHTML = `<h3 id="empMark">👷 Employees</h3><div id="empBody"></div>`;
+  if (!d.open) d.showModal();
+  EMP.at = Date.now(); draw();
+  TM.onChange = () => { EMP.at = Date.now(); };
+  clearInterval(EMP.timer);
+  EMP.timer = setInterval(() => { if (!d.open || !$("#empMark")){ clearInterval(EMP.timer); document.querySelectorAll(".tcf-panel,.tcf-scrim").forEach(x => x.remove()); return; }
+    tmListen(); empLive(); if (!document.querySelector(".tcf-panel")) draw(); }, 1000);
+}
+window.__openEmployees = openEmployees;
 function openCrewTime(){
   const d = $("#dlg");
   const draw = () => {
@@ -4570,7 +4698,7 @@ function openSettingsPage(){
     if (px.dataset.actLocal === "dash"){ tools.classList.toggle("dash-open"); return; }
     if (px.dataset.actLocal === "clock"){ openClock(); return; }
     if (px.dataset.actLocal === "home"){ const dd = $("#dlg"); if (dd.open) dd.close(); setTimeout(() => map.invalidateSize({pan: false}), 80); return; }
-    if (px.dataset.actLocal === "crewtime"){ openCrewTime(); return; }
+    if (px.dataset.actLocal === "crewtime"){ openEmployees(); return; }
     if (px.dataset.actLocal === "livedash"){ openLiveDash(0); return; }
     if (px.dataset.actLocal === "timecards"){ openTimeCards("sum", 0); return; }
     if (px.dataset.actLocal === "timecard"){ openTimecard(); return; }

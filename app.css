@@ -894,3 +894,17 @@ body:not(.sec-disposal):not(.sec-commercial):not(.sec-services).viewonly #hdrToo
 body:not(.sec-disposal):not(.sec-commercial):not(.sec-services).viewonly #hdrTools > #pxSections{order:5!important;border-top:1px solid rgba(255,255,255,.22)!important;margin-top:6px}
 body:not(.sec-disposal):not(.sec-commercial):not(.sec-services).viewonly #hdrTools > #fileMenu{order:6!important}
 body:not(.sec-disposal):not(.sec-commercial):not(.sec-services).viewonly #hdrTools > #pxLang{order:7!important}
+
+/* 👷 Employees */
+#hdrTools > #pxTimeCards{display:none!important}
+.emp-top{display:flex;align-items:flex-end;gap:4px;flex-wrap:wrap;border-bottom:1px solid var(--line);margin:0 0 12px}
+.emp-tab{border:0;background:none;padding:6px 18px 8px;cursor:pointer;display:flex;flex-direction:column;align-items:center;color:#3c4352;border-bottom:3px solid transparent;font:500 13.5px system-ui}
+.emp-tab b{font-size:15px;font-weight:600} .emp-tab.on{color:#1F4FB4;border-bottom-color:#1F4FB4}
+.emp-r{margin-left:auto;display:flex;align-items:center;gap:8px;padding-bottom:6px;flex-wrap:wrap} .emp-upd{font-size:13px;color:#3c4352}
+.emp-r .tca-filt{position:static}
+.emp-dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:10px;vertical-align:-1px}
+.emp-acts{display:flex;gap:6px;align-items:center;justify-content:flex-end} .emp-go{min-width:96px;justify-content:center;font-size:14px;min-height:38px} .emp-more{min-width:38px;justify-content:center;font-weight:800;min-height:38px}
+@media (max-width:900px){ .emp-t thead{display:none} .emp-t,.emp-t tbody,.emp-t tr,.emp-t td{display:block;width:100%} .emp-t tr{border-bottom:1px solid #e3e6ec;padding:10px 12px}
+  .emp-t td{border:0!important;padding:2px 0!important;text-align:left!important;position:static!important} .emp-t td[data-l]{display:flex;justify-content:space-between;gap:12px}
+  .emp-t td[data-l]::before{content:attr(data-l);color:#6b7385;font-size:13px} .emp-t td.ldt-h::before{content:none} .emp-acts{justify-content:flex-start;margin:6px 0}
+  .emp-t td.ldt-h{justify-content:flex-start!important;align-items:center;background:transparent!important;font-size:16px} .emp-tab{padding:6px 10px 8px;flex:1 1 0} .emp-r{width:100%;margin-left:0} }
