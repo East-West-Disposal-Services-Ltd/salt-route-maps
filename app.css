@@ -49,7 +49,7 @@
   body:not(.viewonly) #pxLangHead.on{display:inline-flex!important}
   body.viewonly #fileMenu{order:10} body.viewonly #viewSeg{order:20} body.viewonly #hideBtn{order:21} body.viewonly #lineWrap{order:22}
   body.viewonly #pxDash{order:5} body.viewonly #pxClock{order:6} body.viewonly #pxTimecard{order:7} body.viewonly #pxHome{order:7} body.viewonly #pxRefill{order:8} body.viewonly #pxHelperOut{order:95}
-  body.viewonly #pxContacts{order:30} body.viewonly #pxNotify{order:40} body.viewonly #pxEquip{order:45} body:not(.viewonly) #pxEquip{order:32}
+  body.viewonly #pxContacts{order:30} body.viewonly #pxNotify{order:40} body.viewonly #pxEquip{order:45} body:not(.viewonly) #pxEquip{order:33} body:not(.viewonly) #pxCalls{order:32} body.viewonly #pxCalls{display:none!important}
   body.viewonly #pxTruck{order:60} body.viewonly #pxSalt{order:70} body.viewonly #pxDumps{order:71} body.viewonly #pxSections{order:80} body.viewonly #pxLang{order:90}
   body.viewonly #pxSms,body.viewonly #pxPush,body.viewonly #pxAdminOut,body.viewonly #pxNotif{display:none!important}
   body:not(.viewonly) #pxDash{order:9} body:not(.viewonly) #dashBtn{order:10} body:not(.viewonly) #pxClock{order:11} body:not(.viewonly) #pxTimecard{order:12} body:not(.viewonly) #pxHome{order:12} body:not(.viewonly) #fileMenu{order:20}

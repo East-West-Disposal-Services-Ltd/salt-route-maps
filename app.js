@@ -379,9 +379,9 @@ function bindPhoto(el){
 function showSiteMap(p){
   const src = SM[p.smimg]; if (!src) return;
   const d = $("#dlg");
-  $("#dlgBody").innerHTML = `<h3 style="margin-bottom:6px;position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:10px;padding-right:12px!important"><span style="flex:1;min-width:0">📄 Site map · ${esc(p.name)}</span><button type="button" id="smClose" aria-label="Close" title="Close" style="flex:none;width:40px;height:40px;border-radius:12px;border:1.5px solid rgba(255,255,255,.5);background:rgba(255,255,255,.14);color:#fff;font:700 20px system-ui;cursor:pointer;display:flex;align-items:center;justify-content:center">✕</button></h3>
+  $("#dlgBody").innerHTML = `<h3 style="margin-bottom:6px;position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:10px;padding-right:12px!important"><span style="flex:1;min-width:0">📄 Site map · ${esc(p.name)}</span></h3>
     <div class="row" style="flex-wrap:wrap;gap:8px;margin-bottom:8px">
-      <button class="btn" id="smSave">⬇ Save image</button>
+      <button class="btn" id="smSave">⬇ Save image</button><button class="btn" id="smClose" aria-label="Close" title="Close" style="min-width:52px;justify-content:center;font-size:20px;font-weight:700">✕</button>
     </div>
     <div id="smBox" style="position:relative;height:min(76vh,76dvh);overflow:hidden;border:1px solid var(--line);border-radius:10px;background:#fafafa;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab">
       <img id="smImg" src="${src}" alt="Site map for ${esc(p.name)}" draggable="false" style="position:absolute;left:0;top:0;width:100%;height:auto;transform-origin:0 0;will-change:transform;pointer-events:none"></div>
@@ -399,7 +399,7 @@ function showSiteMap(p){
   };
   const paint = () => { clamp(); img.style.transform = `translate(${tx}px,${ty}px) scale(${z})`; box.style.cursor = z > 1.01 || ih() > H() ? "grab" : "default"; };
   const zoomAt = (nz, cx, cy) => { nz = Math.max(zMin(), Math.min(MAXZ, nz)); tx = cx - (cx - tx) * nz / z; ty = cy - (cy - ty) * nz / z; z = nz; paint(); };
-  const fit = () => { z = 1; tx = 0; ty = 0; zoomAt(Math.max(zFill(), 1.6), W() / 2, H() / 2); };   // opens filling the box and a little zoomed in, ready to drag
+  const fit = () => { z = 1; tx = 0; ty = 0; zoomAt(zMin(), W() / 2, H() / 2); };   // opens all the way out: the whole site map shows
   img.onload = fit; if (img.complete) setTimeout(fit, 0);
   const rel = e => { const r = box.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   const pts = new Map(); let last = null, pinch = null, lastTap = 0, moved = false;
@@ -420,7 +420,7 @@ function showSiteMap(p){
     if (pts.size === 1){ last = [...pts.values()][0]; }
     if (!pts.size){ last = null; paint();
       if (!moved && e.type === "pointerup"){ const now = Date.now(), [cx, cy] = rel(e);
-        if (now - lastTap < 320){ lastTap = 0; z > Math.max(zFill(), 1.6) * 1.2 ? fit() : zoomAt(z * 2, cx, cy); } else lastTap = now; } } };
+        if (now - lastTap < 320){ lastTap = 0; z > zMin() * 1.2 ? fit() : zoomAt(Math.max(z * 2.5, zFill()), cx, cy); } else lastTap = now; } } };
   box.addEventListener("pointerup", up); box.addEventListener("pointercancel", up);
   box.addEventListener("wheel", e => { e.preventDefault(); const [cx, cy] = rel(e); zoomAt(z * Math.exp(-e.deltaY * 0.0022), cx, cy); }, {passive: false});
   const onResize = () => paint(); window.addEventListener("resize", onResize);
@@ -3051,7 +3051,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-21 e";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-21 f";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -4335,7 +4335,24 @@ const PG = {armed: 0};
 }
 // ☰ → Settings: its own page, built from the Menu items (they keep working exactly as before)
 const SP_SKIP = /^(truck|dumps|saltsites|contacts|sms|pushsend|sections|lang|admin-out)$/;
+// ⏰ Priority Notifications (Settings, admins; off until turned on): reminders for stops with a deadline in their notes. When on, the
+// office script sends them only while a driver who has that property on their runs is out working (signed in, doing other stops).
+const PRIO_K = "routemaps:prioOn";
+function prioPaint(){ const on = lsGet(PRIO_K) === 1;
+  document.querySelectorAll("[data-prio]").forEach(c => c.textContent = on ? "✓" : "");
+  document.querySelectorAll("[data-prios]").forEach(c => c.textContent = on ? "On" : "Off"); }
+async function prioLoad(){ if (!ADMIN) return; try { const j = await adminApi("prio.get", {}); if (j && j.ok){ lsSet(PRIO_K, j.on ? 1 : 0); prioPaint(); } } catch(e){} }
+async function prioToggle(){
+  const want = lsGet(PRIO_K) !== 1; lsSet(PRIO_K, want ? 1 : 0); prioPaint();
+  let j = null; try { j = await adminApi("prio.set", {on: want ? 1 : 0}); } catch(e){}
+  if (j && j.ok){ lsSet(PRIO_K, j.on ? 1 : 0); prioPaint();
+    toast(j.on ? "⏰ Priority Notifications on: only while a driver with that property is out working" : "⏰ Priority Notifications off", 4000); }
+  else { lsSet(PRIO_K, want ? 0 : 1); prioPaint(); toast(j && /unknown action/i.test(j.error || "") ? "The office script needs updating first (Code.gs)." : "Couldn't change it: " + apiErr(j), 4500); }
+  if ($("#spMark")) setTimeout(() => { if ($("#spMark")) openSettingsPage(); }, 50);
+}
+setTimeout(() => { prioPaint(); prioLoad(); }, 4000);
 function openSettingsPage(){
+  try { prioPaint(); } catch(e){}
   const fmEl = $("#fileMenu .menu-pop"), d = $("#dlg"); let html = "", i = 0; const map = [];
   [...fmEl.children].forEach(el => {
     if (el.tagName === "HR"){ if (html && !html.endsWith('<div class="sp-gap"></div>')) html += `<div class="sp-gap"></div>`; return; }
@@ -4390,6 +4407,7 @@ function openSettingsPage(){
     if (px.dataset.actLocal === "timecard"){ openTimecard(); return; }
     if (px.dataset.actLocal === "bulletin"){ openBulletin(); return; }
     if (px.dataset.actLocal === "equipment"){ openEquipment(); return; }
+    if (px.dataset.actLocal === "calls"){ openCalls(); return; }
     const t = document.querySelector(px.dataset.px); if (t) t.click();
   }));
   document.addEventListener("keydown", e => { if (e.key === "Escape" && hdr.classList.contains("tools-open")) setOpen(false); });
@@ -4435,6 +4453,7 @@ fm.querySelectorAll("[data-act]").forEach(b => b.onclick = () => { fm.classList.
     toast(on ? "Direction arrow on: it shows which way your phone is pointing in Drive" : "Direction arrow off", 3000); return; }
   if (a === "contacts"){ openContacts(); return; }
   if (a === "notify"){ openNotify(); return; }
+  if (a === "prio"){ prioToggle(); return; }
   if (a === "dumps"){ openDumps(); return; }
   if (a === "saltsites"){ openSaltSites(); return; }
   // on the website / app, signing out (admin or not) always goes back to the passcode screen, which takes PINs and the admin password
@@ -5580,6 +5599,66 @@ document.addEventListener("visibilitychange", async () => { if (NAV.on && docume
 let toastT;
 function toast(msg, ms=2200){ const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), ms); }
 
+
+// 📞 Call List (☰, under Bulletin; admins only): the office's own notes on calls. Each entry: Property (title), Customer (optional),
+// Description, and who wrote it. Firestore "calls": {u, by, prop, cust, desc, t}; only admins can read or write it.
+const CALLS = {docs: {}, un: null, off: 0};
+function callsListen(){ if (CALLS.un || !FB.db || !isAdminNow()) return;
+  CALLS.un = FB.db.collection("calls").orderBy("t", "desc").limit(500).onSnapshot(sn => { sn.docChanges().forEach(c => { if (c.type === "removed") delete CALLS.docs[c.doc.id]; else CALLS.docs[c.doc.id] = Object.assign({id: c.doc.id}, c.doc.data()); }); CALLS.off = 0; callsDraw(); },
+    e => { console.warn("[firebase calls]", e && e.code); CALLS.un = null; if (e && e.code === "permission-denied"){ CALLS.off = Date.now(); callsDraw(); } }); }
+setInterval(() => { if (!$("#callMark")) return; if (!FB.db) fbStart(); if (!CALLS.off || Date.now() - CALLS.off > 60e3) callsListen(); }, 2000);
+function callsDraw(){
+  const box = $("#callList"); if (!box) return;
+  const q = (($("#callQ") || {}).value || "").trim().toLowerCase();
+  const L = Object.values(CALLS.docs).filter(x => x && x.t && (!q || ((x.prop || "") + " " + (x.cust || "") + " " + (x.desc || "") + " " + (x.by || "")).toLowerCase().includes(q))).sort((a, b) => b.t - a.t);
+  const fmtD = t => { const x = new Date(t), td = new Date(), y = new Date(); y.setDate(y.getDate() - 1);
+    return x.toDateString() === td.toDateString() ? "Today" : x.toDateString() === y.toDateString() ? "Yesterday" : x.toLocaleDateString("en-US", {weekday: "short", month: "short", day: "numeric", year: x.getFullYear() === td.getFullYear() ? undefined : "numeric"}); };
+  const fmtT = t => new Date(t).toLocaleTimeString("en-US", {hour: "numeric", minute: "2-digit"});
+  box.innerHTML = L.map(x => `<div class="bul-card office">
+      <div class="bul-top"><b class="pf-skip">📍 ${esc(x.prop || "")}</b><span class="bul-time">${esc(fmtD(x.t))} ${esc(fmtT(x.t))}</span><button type="button" class="bul-del" data-calldel="${esc(x.id)}" title="Delete this entry" aria-label="Delete this entry">🗑</button></div>
+      ${x.cust ? `<div class="bul-to">Customer: ${esc(x.cust)}</div>` : ""}
+      <div class="bul-msg">${esc(x.desc || "")}</div>
+      <div class="eq-meta">Added by ${esc(x.by || "Office")}</div></div>`).join("")
+    || `<p style="color:#6b7385;text-align:center;margin:20px 0">${CALLS.off ? "The Call List isn't switched on yet (Firebase rule)." : !FB.db ? "Connecting…" : q ? "Nothing matches." : "No calls yet."}</p>`;
+  box.querySelectorAll("[data-calldel]").forEach(b => b.onclick = async () => { const x = CALLS.docs[b.dataset.calldel]; if (!x) return;
+    if (!confirm(`Delete the call for "${x.prop}"? This can't be undone.`)) return;
+    try { await FB.db.collection("calls").doc(x.id).delete(); delete CALLS.docs[x.id]; callsDraw(); toast("🗑 Deleted", 2500); }
+    catch(e){ toast("Couldn't delete it. Check your signal.", 3500); } });
+}
+function openCalls(){
+  if (!isAdminNow()) return;
+  const d = $("#dlg"); PG.armed = Date.now();
+  $("#dlgBody").innerHTML = `<h3 id="callMark">📞 Call List</h3>
+    <div class="svc-card">
+      <label for="callProp">Property</label><input id="callProp" maxlength="120" autocomplete="off" placeholder="Property or address">
+      <label for="callCust">Customer <span style="font-weight:400;color:#6b7385">(optional)</span></label><input id="callCust" maxlength="120" autocomplete="off" placeholder="Who called">
+      <label for="callDesc">Description</label><textarea id="callDesc" maxlength="2000" placeholder="What the call was about"></textarea>
+      <button type="button" class="btn primary svc-go" id="callGo">＋ Add to Call List</button>
+      <p id="callMsg" style="min-height:18px;margin:8px 0 0;color:#6b7385;font-size:14px"></p>
+    </div>
+    <input id="callQ" type="search" placeholder="🔍 Search property, customer, description or name" style="width:100%;box-sizing:border-box;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;margin:14px 0 6px">
+    <div id="callList"></div>
+    <footer><button class="btn" id="callClose">Close</button></footer>`;
+  if (!d.open) d.showModal(); $("#callClose").onclick = () => d.close();
+  $("#callQ").oninput = callsDraw;
+  const pr = $("#callProp"), cu = $("#callCust"), ds = $("#callDesc"), go = $("#callGo");
+  go.onclick = async () => {
+    if (!pr.value.trim() || !ds.value.trim()){ $("#callMsg").textContent = !pr.value.trim() ? "Add the property first." : "Add a description first."; (!pr.value.trim() ? pr : ds).focus(); return; }
+    if (!FB.db) try { fbStart(); } catch(e){}
+    const u = window.firebase && window.firebase.auth && window.firebase.auth().currentUser;
+    if (!FB.db || !u){ $("#callMsg").textContent = "Still connecting… try again in a few seconds."; return; }
+    go.disabled = true; $("#callMsg").textContent = "Saving…";
+    const doc = {u: u.uid, by: String(pfMyName() || "Office").slice(0, 80), prop: pr.value.trim().slice(0, 120), desc: ds.value.trim().slice(0, 2000), t: Date.now()};
+    if (cu.value.trim()) doc.cust = cu.value.trim().slice(0, 120);
+    try { const ref = await FB.db.collection("calls").add(doc); CALLS.docs[ref.id] = Object.assign({id: ref.id}, doc);
+      pr.value = ""; cu.value = ""; ds.value = ""; $("#callMsg").textContent = ""; toast("📞 Added to the Call List", 2500); callsDraw(); }
+    catch(e){ $("#callMsg").textContent = e && e.code === "permission-denied" ? "The Call List isn't switched on yet (Firebase rule)." : "Couldn't save. Check your signal and try again."; }
+    go.disabled = false;
+  };
+  if (!FB.db) fbStart(); else callsListen();
+  callsDraw();
+}
+window.__openCalls = openCalls;
 
 // 🔧 Equipment (☰ menu, every section, crew and admins): notes on vehicles / equipment that need servicing or maintenance.
 // Firestore "eq": {u, by, name: unit, desc: notes, t, sec, pri}. Crew see the notes they wrote; admins see everyone's, every section,
