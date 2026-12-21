@@ -3093,7 +3093,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-21 p";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-21 q";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -5733,7 +5733,10 @@ document.addEventListener("visibilitychange", async () => { if (NAV.on && docume
 
 // ---------- misc ----------
 let toastT;
-function toast(msg, ms=2200){ const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), ms); }
+function toast(msg, ms=2200){ const t = $("#toast");
+  // an open window (dialog) sits above the page, so the message goes inside it, or it would be hidden behind it
+  const dl = [...document.querySelectorAll("dialog[open]")].pop() || null, home = dl || document.body; if (t.parentNode !== home) home.appendChild(t);
+  t.textContent = msg; t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), ms); }
 
 
 // 📞 Call List (☰, under Bulletin; admins only): the office's own notes on calls. Each entry: Property (title), Customer (optional),

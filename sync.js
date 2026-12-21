@@ -169,7 +169,11 @@
       lsSet("gh", C.b64e(await C.encPack({t: typed}, pw))); $("#rsTok").value = ""; log("\u{2713} GitHub token saved on this computer.");
     } else if (!TOKEN && lsGet("gh")){
       const o = await C.decPack(C.b64d(lsGet("gh")), pw);
-      if (o && o.t) TOKEN = o.t; else log("\u{26A0} The saved GitHub token didn't open with this password. Paste a token again, or Remove it.");
+      if (o && o.t){ TOKEN = o.t;
+        // the repo moved to the company's GitHub (East-West-Disposal-Services-Ltd): an older token may not be allowed to change it any more
+        try { await ghCheck(); }
+        catch(e){ TOKEN = null; log("\u{26A0} The saved GitHub token can't publish to " + OWNER + "/" + REPO + " (" + e.message + "). Make a new token for that repo with Contents: Read and write, paste it under GitHub, and run again. Until then you can download the files."); } }
+      else log("\u{26A0} The saved GitHub token didn't open with this password. Paste a token again, or Remove it.");
     }
     PW = pw; ghState();
     $("#rsGhBox").open = !TOKEN;
@@ -307,7 +311,8 @@
       try { const r = await publish(res, false); pb.textContent = "\u{2713} Published"; flag(false);
         log(`\u{2713} Published at ${clock(Date.now())}. The site updates in about a minute.` + (r.newRun ? " New run added: assign it to drivers in the app (\u{1F465} Drivers)." : ""));
         setStatus(`Published ${clock(Date.now())}`); }
-      catch(e){ pb.disabled = false; pb.textContent = "\u{2B06} Try again"; log("\u{26A0} Couldn't publish: " + e.message); }
+      catch(e){ pb.disabled = false; pb.textContent = "\u{2B06} Try again";
+        log("\u{26A0} Couldn't publish: " + e.message + (e.status === 401 || e.status === 403 || e.status === 404 ? ` The GitHub token isn't allowed to change ${OWNER}/${REPO}: make a new one with Contents: Read and write for that repo and paste it under GitHub, or use "download the files" for now.` : "")); }
       busy = false;
     };
     const db = $("#rsDl");
