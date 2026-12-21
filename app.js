@@ -3127,7 +3127,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-21 zb";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-21 zc";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -6090,20 +6090,20 @@ const eqReady = () => !!(FB.db && (FB.on || FB.lite) && window.firebase && windo
 function eqParse(x){ const m = /^\[\[(\w+):(\w+)\]\] ?/.exec(x.desc || ""); if (m){ x.sec = x.sec || m[1]; x.pri = x.pri || m[2]; x.desc = x.desc.slice(m[0].length); } return x; }
 function eqStop(){ EQ.un.forEach(f => { try { f(); } catch(e){} }); EQ.un = []; }
 function eqListen(){ if (EQ.un.length || !eqReady()) return;
-  const col = FB.db.collection("eq"), u = window.firebase.auth().currentUser, adm = isAdminNow();
+  const col = FB.db.collection("eq"), u = window.firebase.auth().currentUser, adm = eqAll();
   const take = sn => { sn.docChanges().forEach(c => { if (c.type === "removed") delete EQ.docs[c.doc.id]; else EQ.docs[c.doc.id] = eqParse(Object.assign({id: c.doc.id}, c.doc.data())); }); EQ.off = 0; eqDraw(); };
   const err = e => { console.warn("[firebase eq]", e && e.code); eqStop(); if (e && e.code === "permission-denied"){ EQ.off = Date.now(); eqDraw(); } };
   EQ.un.push(adm ? col.where("t", ">=", Date.now() - 365 * 864e5).onSnapshot(take, err) : col.where("u", "==", u.uid).onSnapshot(take, err));
   EQ.adm = adm;
 }
-setInterval(() => { if (EQ.un.length && EQ.adm !== isAdminNow()){ eqStop(); EQ.docs = {}; }
+setInterval(() => { if (EQ.adm !== null && EQ.adm !== eqAll()){ eqStop(); EQ.adm = null; EQ.docs = {}; EQ.off = 0; if ($("#eqMark") && !$("#eqDesc").value.trim()) openEquipment(); }   // became (or stopped being) a mechanic
   if (!$("#eqMark")) return;
   if (!FB.db) fbStart();
   if (eqReady() && (!EQ.off || Date.now() - EQ.off > 60e3)) eqListen(); }, 2000);
 function eqDraw(){
   try { dashEqPaint(); } catch(e){}
   const box = $("#eqList"); if (!box) return;
-  const adm = isAdminNow(), q = (($("#eqQ") || {}).value || "").trim().toLowerCase(), f = EQ.filt || "all";
+  const adm = eqAll(), q = (($("#eqQ") || {}).value || "").trim().toLowerCase(), f = EQ.filt || "all";
   const all = Object.values(EQ.docs).filter(x => x && x.t);
   const L = all.filter(x => (f === "all" || (x.sec || "snow") === f) && (!q || ((x.name || "") + " " + (x.desc || "") + " " + (x.by || "")).toLowerCase().includes(q)))
     .sort((a, b) => ((b.pri === "urgent") - (a.pri === "urgent")) || b.t - a.t);
@@ -6122,13 +6122,13 @@ function eqDraw(){
   box.querySelectorAll("[data-eqdone]").forEach(b => b.onclick = async () => { const x = EQ.docs[b.dataset.eqdone]; if (x) eqDone(x); });
 }
 function openEquipment(){
-  const d = $("#dlg"), adm = isAdminNow(), sec = eqSecNow(), dv = lsGet("routemaps:driver") || {};
+  const d = $("#dlg"), office = isAdminNow(), adm = eqAll(), sec = eqSecNow(), dv = lsGet("routemaps:driver") || {};
   const units = [...new Set(Object.values(EQ.docs).map(x => x.name).filter(Boolean))].slice(0, 50);
   EQ.filt = "all"; FB.want = true;
   $("#dlgBody").innerHTML = `<h3 id="eqMark">🔧 Equipment</h3>
     <div class="svc-card eq-form">
       <label for="eqUnit">Vehicle / equipment</label>
-      <input id="eqUnit" maxlength="80" autocomplete="off" list="eqUnits" placeholder="e.g. Truck 12, Plow 3, Salter, Skid steer" value="${esc(adm ? "" : dv.truck ? "Truck " + String(dv.truck).replace(/^truck\s*/i, "") : "")}">
+      <input id="eqUnit" maxlength="80" autocomplete="off" list="eqUnits" placeholder="e.g. Truck 12, Plow 3, Salter, Skid steer" value="${esc(office ? "" : dv.truck ? "Truck " + String(dv.truck).replace(/^truck\s*/i, "") : "")}">
       <datalist id="eqUnits">${units.map(u => `<option value="${esc(u)}">`).join("")}</datalist>
       <label for="eqSec">Section</label>
       <select id="eqSec">${EQ_SECS.map(([k, n]) => `<option value="${k}"${k === sec ? " selected" : ""}>${n}</option>`).join("")}</select>
@@ -6143,7 +6143,10 @@ function openEquipment(){
     ${adm ? `<div id="eqChips" class="eq-chips">${[["all", "All"], ...EQ_SECS].map(([k, n]) => `<button type="button" data-eqf="${k}">${n} <b></b></button>`).join("")}</div>
       <input id="eqQ" type="search" placeholder="🔍 Search vehicle, note or name" style="width:100%;box-sizing:border-box;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;margin:6px 0">` : ""}
     <div id="eqList"></div>
+    ${office ? `<button type="button" class="btn svc-go" id="eqMech">👷 Choose mechanics</button>` : ""}
     <footer><button class="btn" id="eqClose">Close</button></footer>`;
+  if (adm && !office) $("#eqList").after($("#dlgBody .eq-form"));   // mechanics: the list first
+  if (office) $("#eqMech").onclick = openMechanics;
   if (!d.open) d.showModal(); $("#eqClose").onclick = () => d.close();
   const un = $("#eqUnit"), ds = $("#eqDesc"), go = $("#eqGo");
   const upd = () => { go.disabled = !un.value.trim() || !ds.value.trim(); };
@@ -6530,6 +6533,42 @@ function dashInspPaint(){
 }
 setInterval(() => { const p = $("#dashPane"); if (p && p.style.display !== "none" && isAdminNow()){ if (!INSPW.un && eqReady() && (!INSPW.off || Date.now() - INSPW.off > 60e3)) inspWatch(INSPW, Date.now() - 7 * INSP_DAY, Date.now() + 2 * INSP_DAY, dashInspPaint); dashInspPaint(); }
   else if (INSPW.un){ INSPW.un(); INSPW.un = null; } }, 2000);
+
+// 🔧 Mechanics (chosen by the office on the Equipment page): an employee PIN that sees everyone's Equipment notes and can mark them serviced.
+// Firestore "mech/{phone id}" {n: name, by, t}, written by admins only. It belongs to the phone and the name together, so someone else signing in on it gets nothing extra.
+const MECH = {me: false, un: null, off: 0, docs: {}, aun: null, aoff: 0, ready: false};
+const eqAll = () => isAdminNow() || (MECH.me && !!(ACCESS && ACCESS.role === "crew"));
+function mechListen(){ if (MECH.un || !eqReady() || !inspCan() || (MECH.off && Date.now() - MECH.off < 60e3)) return;
+  MECH.un = FB.db.collection("mech").doc(window.firebase.auth().currentUser.uid).onSnapshot(s => { const x = s.exists ? s.data() : null, k = pfKey(pfMyName()); MECH.me = !!(x && k && pfKey(x.n) === k); },
+    e => { console.warn("[firebase mech]", e && e.code); MECH.un = null; MECH.off = Date.now(); MECH.me = false; }); }
+function openMechanics(){
+  if (!isAdminNow()) return; PG.armed = Date.now(); FB.want = true; if (!FB.db) fbStart();
+  const d = $("#dlg"); $("#dlgBody").innerHTML = `<h3 id="mechMark">👷 Mechanics</h3><div class="in"><button type="button" class="btn" id="mechBack">‹ Equipment</button>
+    <p>Tick the employees who fix vehicles. They see every Equipment note and can mark it serviced, using their own PIN.</p><div id="mechList"></div>
+    <p class="in-sub">Someone missing? Ask them to open ☰ › Equipment on their phone once.</p></div>`;
+  if (!d.open) d.showModal(); $("#mechBack").onclick = () => openEquipment(); mechWatch(); mechDraw();
+}
+function mechWatch(){ if (!eqReady() || !isAdminNow()) return; tmListen();
+  if (!MECH.aun && (!MECH.aoff || Date.now() - MECH.aoff > 60e3)) MECH.aun = FB.db.collection("mech").onSnapshot(sn => { sn.docChanges().forEach(c => { if (c.type === "removed") delete MECH.docs[c.doc.id]; else MECH.docs[c.doc.id] = c.doc.data(); }); MECH.ready = true; MECH.aoff = 0; mechDraw(); },
+    e => { console.warn("[firebase mech]", e && e.code); MECH.aun = null; MECH.aoff = Date.now(); mechDraw(); }); }
+function mechPeople(){ const by = {}, add = (id, n, on) => { const k = pfKey(n); if (!k) return; const p = by[k] = by[k] || {k, n: String(n).split(" · ")[0].trim(), ids: new Set(), on: new Set()}; p.ids.add(id); if (on) p.on.add(id); };
+  Object.entries(TM.docs).forEach(([id, x]) => { if (x && !/^(admin|guest)$/.test(x.g || "") && !/\(admin\)\s*$/i.test(x.n || "")) add(id, x.n, false); });
+  Object.entries(MECH.docs).forEach(([id, x]) => add(id, x.n, true));
+  return Object.values(by).sort((a, b) => (b.on.size > 0) - (a.on.size > 0) || a.n.localeCompare(b.n)); }
+let mechBusy = false;
+function mechDraw(){ const box = $("#mechList"); if (!box || mechBusy) return; const L = mechPeople(), live = MECH.ready && !MECH.aoff;
+  const html = !live ? `<p class="in-sub">${MECH.aoff ? "Mechanics aren't switched on yet (Firebase rule)." : "Loading…"}</p>` : L.map(p => { const all = p.on.size === p.ids.size;
+    return `<label class="in-grp"><input type="checkbox" data-mech="${esc(p.k)}"${all ? " checked" : ""}><span><strong class="pf-skip">${esc(p.n)}</strong>${all ? "<small>Mechanic</small>" : p.on.size ? "<small>Signed in on a new phone. Tick again to give it access.</small>" : ""}</span></label>`; }).join("") || `<p class="in-sub">No employees yet.</p>`;
+  if (box._h === html) return; box._h = html; box.innerHTML = html;
+  box.querySelectorAll("[data-mech]").forEach(c => c.onchange = async () => { const p = mechPeople().find(x => x.k === c.dataset.mech), u = window.firebase.auth().currentUser; if (!p || !u) return;
+    mechBusy = true; c.disabled = true; const col = FB.db.collection("mech");
+    try { if (c.checked) for (const id of p.ids){ if (!p.on.has(id)) await col.doc(id).set({n: p.n.slice(0, 80), by: String(pfMyName() || "Office").slice(0, 80), t: Date.now()}); } else for (const id of p.on) await col.doc(id).delete();
+      toast(c.checked ? p.n + " is now a mechanic" : p.n + " is no longer a mechanic", 3000); }
+    catch(e){ toast(e && e.code === "permission-denied" ? "Mechanics aren't switched on yet (Firebase rule)." : "Couldn't change that. Check your signal.", 3500); }
+    mechBusy = false; box._h = ""; mechDraw(); });
+}
+setInterval(() => { mechListen(); if ($("#eqMark") && inspCan() && eqReady() && !TM.beat) tmPush();   // so the office can find this phone in the list
+  if ($("#mechMark")){ if (!FB.db) fbStart(); mechWatch(); mechDraw(); } }, 2000);
 
 // Opening a share link (#map=...) loads that map as a separate copy
 window.addEventListener("hashchange", () => { if (/^#map=/.test(location.hash)) location.reload(); });

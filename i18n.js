@@ -129,7 +129,8 @@
     "Fill in the name, truck #, plate, province and location.": "Complete el nombre, camión #, placa, provincia y lugar.", "Enter the odometer in whole kilometres.": "Escriba el odómetro en kilómetros enteros.", "Enter when you inspected the vehicle, within the last 24 hours.": "Escriba cuándo inspeccionó el vehículo, en las últimas 24 horas.", "Enter the trailer's plate and province.": "Escriba la placa y provincia del remolque.",
     "Couldn't get your location. Type it instead.": "No se pudo obtener su ubicación. Escríbala.", "Check and tick all five groups first.": "Primero revise y marque los cinco grupos.", "Choose the part and the defect, then describe what you saw.": "Elija la parte y el defecto, y describa lo que vio.", "Tick the declaration first.": "Primero marque la declaración.",
     "Enter when it was found, after the inspection and not in the future.": "Escriba cuándo se encontró, después de la inspección y no en el futuro.", "This inspection is more than 24 hours old. Start a new one.": "Esta inspección tiene más de 24 horas. Inicie una nueva.", "This phone couldn't save the report. Free up some space, or use a paper form.": "Este teléfono no pudo guardar el informe. Libere espacio o use un formulario de papel.",
-    "✓ Inspection sent to the office": "✓ Inspección enviada a la oficina"
+    "✓ Inspection sent to the office": "✓ Inspección enviada a la oficina",
+    "🔍 Search vehicle, note or name": "🔍 Buscar vehículo, nota o nombre"
   };
   var P = [
     [/^Stop (\S+) of (\d+) · (\d+) done$/, "Parada $1 de $2 · $3 hechas"],
