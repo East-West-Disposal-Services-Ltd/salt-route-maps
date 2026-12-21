@@ -3054,7 +3054,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-21 k";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-21 l";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -5727,7 +5727,7 @@ function callsDraw(force){
     try { await FB.db.collection("calls").doc(x.id).delete(); delete CALLS.docs[x.id]; callsDraw(); toast("🗑 Deleted", 2500); }
     catch(e){ toast("Couldn't delete it. Check your signal.", 3500); } });
 }
-// 👥 Assign to Drivers (on a Call List entry): who has the run with that property. Tick / untick drivers, then choose how to tell
+// 👥 Assign to Drivers (on a Call List entry): who can see that one property (only that stop, not the whole run). Tick / untick drivers, then choose how to tell
 // them (SMS, phone notification, Bulletin, any mix, or none). Saved the same way as the Drivers page.
 async function callAssign(id){
   const x = CALLS.docs[id], pane = () => $(`[data-callasg="${id}"]`); if (!x || !pane()) return;
@@ -5739,14 +5739,18 @@ async function callAssign(id){
   if (!j || !j.ok){ pane().innerHTML = `<p style="margin:0;color:#c5221f;font-size:14px">Couldn't load the drivers: ${esc(apiErr(j))}</p>`; return; }
   const drivers = (j.drivers || []).slice().sort((a, b) => String(a.name).localeCompare(String(b.name)));
   let rid = runs[0].id;
+  const numOf = id => { const l = runs.find(q => q.id === id); let n = null; (l.places || []).some((p, i) => { if (low(p.name) === want || (p.address && low(p.address).startsWith(want))){ n = stopNum(p, i); return true; } }); return n; };
+  const allNums = id => runStops(runs.find(q => q.id === id)).map(q => q.num);
+  const whole = d => (d.runs || []).includes(rid) && !(d.stops || {})[rid];
   const draw = () => {
-    const has = d => (d.runs || []).includes(rid);
+    const num = numOf(rid), has = d => (d.runs || []).includes(rid) && (whole(d) || ((d.stops || {})[rid] || []).map(String).includes(String(num)));
     pane().innerHTML = `${runs.length > 1 ? `<label style="display:block;font-weight:700;font-size:13.5px;margin:0 0 4px">Run</label>
         <select id="caRun" style="width:100%;box-sizing:border-box;font-size:15px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px">${runs.map(l => `<option value="${esc(l.id)}"${l.id === rid ? " selected" : ""}>${esc(l.name)}</option>`).join("")}</select>`
-        : `<div style="font-size:13.5px;margin-bottom:6px">Run: <b>${esc(runs[0].name)}</b></div>`}
-      <div style="font-weight:700;font-size:13.5px;margin:2px 0 4px">Who has this run</div>
+        : `<div style="font-size:13.5px;margin-bottom:6px">Run: <b>${esc(runs[0].name)}</b> · stop #${esc(String(numOf(rid)))}</div>`}
+      <div style="font-weight:700;font-size:13.5px;margin:2px 0 4px">Who can see this property</div>
+      <div style="font-size:12.5px;color:#6b7385;margin:0 0 6px">Ticking someone gives them only this property, not the rest of the run.</div>
       <div style="display:flex;flex-direction:column;gap:4px;max-height:240px;overflow:auto">${drivers.map(d => `<label style="display:flex;align-items:center;gap:10px;padding:7px 8px;border:1px solid var(--line);border-radius:10px;cursor:pointer;font-size:15px">
-        <input type="checkbox" data-cad="${esc(d.id)}"${has(d) ? " checked" : ""} style="width:19px;height:19px;margin:0"> <span style="flex:1">${esc(d.name)}</span>${has(d) ? `<small style="color:#137333">has it</small>` : ""}</label>`).join("") || "<p>No drivers yet.</p>"}</div>
+        <input type="checkbox" data-cad="${esc(d.id)}"${has(d) ? " checked" : ""} style="width:19px;height:19px;margin:0"> <span style="flex:1">${esc(d.name)}</span>${has(d) ? `<small style="color:#137333">${whole(d) ? "has the whole run" : "has this property"}</small>` : ""}</label>`).join("") || "<p>No drivers yet.</p>"}</div>
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button type="button" class="btn" id="caCancel">Cancel</button><button type="button" class="btn primary" id="caSave">Save</button></div>
       <p id="caMsg" style="min-height:18px;margin:6px 0 0;font-size:13.5px;color:#6b7385"></p>`;
     if ($("#caRun")) $("#caRun").onchange = () => { rid = $("#caRun").value; draw(); };
@@ -5760,7 +5764,7 @@ async function callAssign(id){
   };
   // step 2: tell them? SMS / Notifications / Bulletin, any mix
   const ask = (added, removed) => {
-    const rn = (runs.find(l => l.id === rid) || {}).name || "the run";
+    const rn = (runs.find(l => l.id === rid) || {}).name || "the run", num = numOf(rid);
     pane().innerHTML = `<div style="font-weight:700;font-size:14.5px">Let the drivers know?</div>
       <div style="font-size:13.5px;color:#3c4352;margin:4px 0 8px">${added.length ? `Adding: <b>${esc(added.map(d => d.name).join(", "))}</b>` : ""}${added.length && removed.length ? "<br>" : ""}${removed.length ? `Removing: <b>${esc(removed.map(d => d.name).join(", "))}</b>` : ""}</div>
       ${[["sms", "💬 SMS text"], ["push", "🔔 Phone notification"], ["bul", "📣 Bulletin"]].map(([k, l]) => `<label style="display:flex;align-items:center;gap:10px;padding:7px 8px;border:1px solid var(--line);border-radius:10px;margin-bottom:4px;cursor:pointer;font-size:15px"><input type="checkbox" data-cnt="${k}" style="width:19px;height:19px;margin:0"> ${l}</label>`).join("")}
@@ -5771,15 +5775,23 @@ async function callAssign(id){
       if (how && !how.length){ $("#caMsg").textContent = "Tick at least one way to tell them, or tap Save, don't notify."; return; }
       $("#caGo").disabled = $("#caQuiet").disabled = true; $("#caMsg").textContent = "Saving…";
       const ak = await getAdminKeys(); if (!ak){ openCalls(); return; }
+      if (num == null){ $("#caMsg").textContent = "Couldn't find that stop on the run."; return; }
       if (!ak.keys[rid]){ if (pane()) $("#caMsg").textContent = `Publish first: ${rn} isn't on the site yet.`; return; }
       let bad = [];
       for (const d of added.concat(removed)){
-        const on = added.includes(d), r2 = on ? [...new Set([...(d.runs || []), rid])] : (d.runs || []).filter(v => v !== rid), st = {...(d.stops || {})}; delete st[rid];
+        // only this one stop: add it to (or take it off) the stops they already have on this run
+        const on = added.includes(d), st = {...(d.stops || {})}, hadRun = (d.runs || []).includes(rid);
+        let mine = hadRun ? (st[rid] ? st[rid].map(String) : allNums(rid).map(String)) : [];
+        mine = on ? [...new Set([...mine, String(num)])] : mine.filter(n => n !== String(num));
+        const all = allNums(rid).map(String);
+        let r2 = (d.runs || []).filter(v => v !== rid);
+        if (mine.length){ r2.push(rid); if (mine.length >= all.length && all.every(n => mine.includes(n))) delete st[rid]; else st[rid] = all.filter(n => mine.includes(n)); }
+        else delete st[rid];
         const r = await adminApi("drivers.save", {section: "snow", driver: {...d, runs: r2, stops: st, runNames: accessPlain(r2, st), keys: await accessKeys(ak, r2, st)}});
-        if (r && r.ok) d.runs = r2; else bad.push(d.name);
+        if (r && r.ok){ d.runs = r2; d.stops = st; } else bad.push(d.name);
       }
       const ok = d => !bad.includes(d.name), A = added.filter(ok), R = removed.filter(ok);
-      const msgFor = on => on ? `You've been given ${rn} for a call at ${x.prop}${x.cust ? " (" + x.cust + ")" : ""}: ${x.desc}` : `${rn} has been taken off your runs.`;
+      const msgFor = on => on ? `You now have ${x.prop} (stop #${num} on ${rn}) for a call${x.cust ? " from " + x.cust : ""}: ${x.desc}` : `${x.prop} (stop #${num} on ${rn}) has been taken off your list.`;
       let sent = [];
       if (how && how.length){
         for (const [grp, on] of [[A, true], [R, false]]) if (grp.length){
