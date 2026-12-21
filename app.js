@@ -3056,7 +3056,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-20 g";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-20 h";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3685,7 +3685,7 @@ async function bulPost(x){
 function openBulletin(board){
   const d = $("#dlg"), adm = isAdminNow();
   if (board !== undefined) BUL.board = board;
-  if (BUL.board === undefined) BUL.board = adm ? "*" : "";
+  if (BUL.board === undefined || (adm && BUL.board === "")) BUL.board = adm ? "*" : "";
   if (BUL.board !== "*" && !bulCanSee(BUL.board)) BUL.board = "";
   const fmtD = t => { const x = new Date(t), td = new Date(); const y = new Date(); y.setDate(y.getDate() - 1);
     return x.toDateString() === td.toDateString() ? "Today" : x.toDateString() === y.toDateString() ? "Yesterday" : x.toLocaleDateString("en-US", {weekday: "long", month: "short", day: "numeric", year: x.getFullYear() === td.getFullYear() ? undefined : "numeric"}); };
@@ -3694,7 +3694,7 @@ function openBulletin(board){
     if (!$("#bulMark")) { BUL.onChange = null; return; }
     const all = bulList(), L = BUL.board === "*" ? all : all.filter(x => (x.sec || "") === BUL.board); let day = "", h = "";
     const tabs = $("#bulTabs"); if (tabs){
-      tabs.innerHTML = (adm ? [["*", "🗂 All"], ...BUL_SECS] : BUL_SECS.filter(([k]) => bulCanSee(k))).map(([k, l]) => {
+      tabs.innerHTML = (adm ? [["*", "📋 General"], ...BUL_SECS.slice(1)] : BUL_SECS.filter(([k]) => bulCanSee(k))).map(([k, l]) => {
         const n = all.filter(x => (k === "*" || (x.sec || "") === k) && x.t > BUL.seenAt && (adm ? x.k === "c" : x.k === "a")).length;
         return `<button type="button" class="dv-sub${BUL.board === k ? " on" : ""}" data-bulb="${k}">${l}${n ? ` <b class="bul-n">${n}</b>` : ""}</button>`; }).join("");
       tabs.querySelectorAll("[data-bulb]").forEach(b => b.onclick = () => { BUL.board = b.dataset.bulb; draw(); }); }
@@ -3702,7 +3702,7 @@ function openBulletin(board){
     L.forEach(x => { const dd = fmtD(x.t); if (dd !== day){ day = dd; h += `<div class="bul-day">${esc(dd)}</div>`; }
       const office = x.k === "a";
       h += `<div class="bul-card${office ? " office" : ""}">
-        <div class="bul-top"><b>${esc(x.from || (office ? "Office" : "Crew"))}</b><span class="bul-tag">${office ? "Office" : "Crew"}</span>${BUL.board === "*" ? `<span class="bul-tag" style="background:#f1f3f7;color:#3c4352">${esc(secName(x.sec))}</span>` : ""}<span class="bul-time">${esc(fmtT(x.t))}</span>${adm ? `<button type="button" class="bul-del" data-buldel="${esc(x.id)}" title="Delete this message" aria-label="Delete this message">🗑</button>` : ""}</div>
+        <div class="bul-top"><b>${esc(x.from || (office ? "Office" : "Crew"))}</b><span class="bul-tag">${office ? "Office" : "Crew"}</span>${BUL.board === "*" && x.sec ? `<span class="bul-tag" style="background:#f1f3f7;color:#3c4352">${esc(secName(x.sec))}</span>` : ""}<span class="bul-time">${esc(fmtT(x.t))}</span>${adm ? `<button type="button" class="bul-del" data-buldel="${esc(x.id)}" title="Delete this message" aria-label="Delete this message">🗑</button>` : ""}</div>
         ${adm && office && x.tn ? `<div class="bul-to">To: ${esc(x.tn)}</div>` : !office && !adm ? `<div class="bul-to">To: the office</div>` : ""}
         ${x.title ? `<div class="bul-title">${esc(x.title)}</div>` : ""}<div class="bul-msg">${esc(x.msg)}</div></div>`; });
     const box = $("#bulList"); if (!box) return;
