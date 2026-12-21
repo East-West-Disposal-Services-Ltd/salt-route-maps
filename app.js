@@ -381,27 +381,26 @@ function showSiteMap(p){
   const d = $("#dlg");
   $("#dlgBody").innerHTML = `<h3 style="margin-bottom:6px">📄 Site map · ${esc(p.name)}</h3>
     <div class="row" style="flex-wrap:wrap;gap:8px;margin-bottom:8px">
-      <button class="btn" id="smFit">Fit</button><button class="btn" id="smOut" aria-label="Zoom out">－</button><button class="btn" id="smZoom" aria-label="Zoom in">＋</button>
       <button class="btn" id="smSave">⬇ Save image</button>
-      ${p.sitemap ? `<a class="btn" href="${esc(p.sitemap)}" target="_blank" rel="noopener">PDF (office network)</a>` : ""}
     </div>
-    <div id="smBox" style="position:relative;height:min(72vh,72dvh);overflow:hidden;border:1px solid var(--line);border-radius:10px;background:#fafafa;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab">
+    <div id="smBox" style="position:relative;height:min(76vh,76dvh);overflow:hidden;border:1px solid var(--line);border-radius:10px;background:#fafafa;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab">
       <img id="smImg" src="${src}" alt="Site map for ${esc(p.name)}" draggable="false" style="position:absolute;left:0;top:0;width:100%;height:auto;transform-origin:0 0;will-change:transform;pointer-events:none"></div>
-    <p style="margin:6px 0 0;font-size:13px;color:#6b7385">Spread two fingers to zoom in, pinch to zoom out, drag to move. Double-tap to zoom in or back out.</p>
+    <p style="margin:6px 0 0;font-size:13px;color:#6b7385">Drag with one finger to move around. Spread two fingers to zoom in, pinch to zoom out. Double-tap to zoom in or back out.</p>
     <footer><button class="btn primary" id="smClose">Close</button></footer>`;
   d.style.maxWidth = "min(980px,96vw)"; d.showModal();
   // 🔍 pinch / spread to zoom, drag to move, double-tap, mouse wheel, and the ＋ / － / Fit buttons
   const box = $("#smBox"), img = $("#smImg"), MAXZ = 8;
   let z = 1, tx = 0, ty = 0;
   const W = () => box.clientWidth, H = () => box.clientHeight, ih = () => img.offsetHeight || W();   // picture height at zoom 1
+  const zMin = () => Math.min(1, H() / ih()), zFill = () => Math.max(1, H() / ih());   // whole picture / picture fills the box
   const clamp = () => {
     const w = W() * z, h = ih() * z;
     tx = w <= W() ? (W() - w) / 2 : Math.min(0, Math.max(W() - w, tx));
     ty = h <= H() ? (H() - h) / 2 : Math.min(0, Math.max(H() - h, ty));
   };
   const paint = () => { clamp(); img.style.transform = `translate(${tx}px,${ty}px) scale(${z})`; box.style.cursor = z > 1.01 || ih() > H() ? "grab" : "default"; };
-  const zoomAt = (nz, cx, cy) => { nz = Math.max(1, Math.min(MAXZ, nz)); tx = cx - (cx - tx) * nz / z; ty = cy - (cy - ty) * nz / z; z = nz; paint(); };
-  const fit = () => { z = 1; tx = 0; ty = 0; paint(); };
+  const zoomAt = (nz, cx, cy) => { nz = Math.max(zMin(), Math.min(MAXZ, nz)); tx = cx - (cx - tx) * nz / z; ty = cy - (cy - ty) * nz / z; z = nz; paint(); };
+  const fit = () => { z = 1; tx = 0; ty = 0; zoomAt(Math.max(zFill(), 1.6), W() / 2, H() / 2); };   // opens filling the box and a little zoomed in, ready to drag
   img.onload = fit; if (img.complete) setTimeout(fit, 0);
   const rel = e => { const r = box.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
   const pts = new Map(); let last = null, pinch = null, lastTap = 0, moved = false;
@@ -422,12 +421,9 @@ function showSiteMap(p){
     if (pts.size === 1){ last = [...pts.values()][0]; }
     if (!pts.size){ last = null; paint();
       if (!moved && e.type === "pointerup"){ const now = Date.now(), [cx, cy] = rel(e);
-        if (now - lastTap < 320){ lastTap = 0; z > 1.2 ? fit() : zoomAt(2.5, cx, cy); } else lastTap = now; } } };
+        if (now - lastTap < 320){ lastTap = 0; z > Math.max(zFill(), 1.6) * 1.2 ? fit() : zoomAt(z * 2, cx, cy); } else lastTap = now; } } };
   box.addEventListener("pointerup", up); box.addEventListener("pointercancel", up);
   box.addEventListener("wheel", e => { e.preventDefault(); const [cx, cy] = rel(e); zoomAt(z * Math.exp(-e.deltaY * 0.0022), cx, cy); }, {passive: false});
-  $("#smFit").onclick = fit;
-  $("#smZoom").onclick = () => zoomAt(z * 1.6, W() / 2, H() / 2);
-  $("#smOut").onclick = () => zoomAt(z / 1.6, W() / 2, H() / 2);
   const onResize = () => paint(); window.addEventListener("resize", onResize);
   $("#smSave").onclick = () => { const a = document.createElement("a"); a.href = src; a.download = "Site map - " + slug(p.name) + ".jpg"; document.body.appendChild(a); a.click(); a.remove(); };
   $("#smClose").onclick = () => d.close();
@@ -1072,7 +1068,7 @@ async function openPushSend(board){
     const go = $("#pnGo"); go.disabled = true; go.textContent = "Sending…";
     const all = list.length === people.filter(inBoard).length, posted = await bulPost({k: "a", to: all ? ["all"] : [...new Set(list.map(p => pfKey(p.name)))].slice(0, 200),
       tn: all ? (sec ? "Everyone in " + SECN[sec] : "Everyone") : list.map(p => p.name).join(", ").slice(0, 380), title: title.slice(0, 80), msg: body.slice(0, 1000), sec});
-    let r = null; try { r = await adminApi("push.send", {to: list.map(p => p.tag), title, body}); } catch(e){}
+    let r = null; try { r = await adminApi("push.send", {to: list.map(p => p.tag), title: ("From " + String(pfMyName() || "the office") + (title ? " · " + title : "")).slice(0, 80), body}); } catch(e){}
     go.textContent = "📣 Send"; upd();
     if (posted && !(r && r.ok)){ toast("📣 Posted to the bulletin." + (r && r.error === "nobody subscribed" ? " Nobody you picked has phone notifications on, so no alert went out." : " The phone alert didn't go out (" + apiErr(r) + ")."), 6000); }
     if (posted || (r && r.ok)){ if (r && r.ok) toast(posted ? "📣 Posted and sent" : "🔔 Notification sent (couldn't post it to the bulletin)", 3500); $("#pnText").value = ""; $("#pnTitle").value = ""; upd();
@@ -2390,7 +2386,7 @@ function fbLoad(){
   return FB.loading = new Promise((ok, no) => { const sc = document.createElement("script"); sc.src = "firebase.js?v=13.5.1"; sc.onload = ok; sc.onerror = () => { FB.loading = null; no(new Error("load")); }; document.head.appendChild(sc); });
 }
 async function fbStart(){
-  if (FB.on || FB.busy || isDispLike() || !logUrl() || !(CREW_PW || (ACCESS && ACCESS.pin) || isAdminNow())) return;
+  if (FB.on || FB.lite || FB.busy || (isDispLike() && !FB.want) || !logUrl() || !(CREW_PW || (ACCESS && ACCESS.pin) || isAdminNow())) return;
   if (Date.now() - FB.tried < 60000) return;
   FB.tried = Date.now(); FB.busy = true;
   try {
@@ -2406,7 +2402,7 @@ async function fbStart(){
       if (!r || !r.ok) throw new Error((r && r.error) || "join");
       lsSet(jk, {uid: u.uid, exp: r.exp});
     }
-    FB.db = fb.firestore(); fbListen();
+    FB.db = fb.firestore(); if (isDispLike()) FB.lite = true; else fbListen();   // disposal / commercial: Firebase only for 🔧 Equipment
   } catch(e){ console.warn("[firebase]", e && (e.code || e.message || e)); }
   finally { FB.busy = false; }
 }
@@ -2598,7 +2594,7 @@ function dispForm(l, places, num, onSave){
   const phKey = tKey(l, num); let photos = (lsGet("routemaps:dphotos") || {})[phKey] || 0;   // photos already taken for this stop count too
   $("#dlgBody").innerHTML = `<style>.dchip{position:relative;cursor:pointer}.dchip input{position:absolute;opacity:0;pointer-events:none}
       .dchip span{display:inline-block;min-width:44px;text-align:center;padding:10px 14px;border:1.5px solid var(--line);border-radius:12px;font-weight:600;font-size:15px;background:#fff}
-      .dchip input:checked+span{background:#1a73e8;border-color:#1a73e8;color:#fff}.dreq{color:var(--danger)}</style>
+      .dchip input:checked+span{background:#1F4FB4;border-color:#1F4FB4;color:#fff}.dreq{color:var(--danger)}</style>
     <h3>✓ Submit Work · #${esc(num)}</h3><p style="margin-top:0"><b>${esc(p0.name)}</b><br><small style="color:#6b7385">${esc(p0.address || "")}</small></p>
     ${t0 ? `<p style="background:#e6f4ea;border:1px solid #b7e1c1;border-radius:10px;padding:8px 10px;margin:0 0 8px">⏱ Service run: <b><span data-tclock="${t0}">${fmtClock(Date.now() - t0)}</span></b> (started ${fmtClockT(t0)}). Submitting stops the timer.</p>` : ""}
     <form id="dfForm">
@@ -2733,7 +2729,7 @@ function doneForm(l, places, num, onSave, opts = {}){
     b.onchange = () => { if (!b.checked){ delete QTY[i]; lab.textContent = MATERIALS[i]; return; }
       askQty(MATERIALS[i], QTY[i] || "", q => {
         if (q === null){ b.checked = false; delete QTY[i]; lab.textContent = MATERIALS[i]; return; }   // Cancel: not used
-        if (q){ QTY[i] = q; lab.innerHTML = esc(MATERIALS[i]) + ` <b style="color:#1a73e8">· ${esc(q)}</b>`; }   // OK with an amount
+        if (q){ QTY[i] = q; lab.innerHTML = esc(MATERIALS[i]) + ` <b style="color:#1F4FB4">· ${esc(q)}</b>`; }   // OK with an amount
         else { delete QTY[i]; lab.textContent = MATERIALS[i]; } }); };                                            // OK, left blank: still used
   });
   // Work already done this storm: ticked, greyed out and locked so nobody records it twice
@@ -2827,7 +2823,7 @@ function takePhoto(l, p, num, onAdded, kind){
   const B = "display:block;width:100%;font:600 18px system-ui,sans-serif;padding:16px;border-radius:14px;border:0;margin-top:10px;cursor:pointer";
   ov.innerHTML = `<div style="background:#fff;border-radius:18px;padding:14px;width:min(420px,100%);box-shadow:0 8px 30px rgba(0,0,0,.3)">
     <div style="font:600 15px system-ui,sans-serif;color:#5f6368;text-align:center;padding:4px 0 2px">${kind === "ticket" ? "🧾 Dump ticket" : "Photo"} for stop ${esc(String(num))}</div>
-    <button type="button" data-pa="cam" style="${B};background:#1a73e8;color:#fff">📷 Take a Picture</button>
+    <button type="button" data-pa="cam" style="${B};background:#1F4FB4;color:#fff">📷 Take a Picture</button>
     <button type="button" data-pa="gal" style="${B};background:#e8f0fe;color:#174ea6">🖼️ Upload From Gallery</button>
     <button type="button" data-pa="x" style="${B};background:#f1f3f4;color:#3c4043">Cancel</button></div>`;
   ov.onclick = e => { const b = e.target.closest("[data-pa]"); if (!b && e.target !== ov) return; ov.remove();
@@ -3056,7 +3052,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-20 h";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-21 d";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3281,11 +3277,18 @@ function pushSdk(){
 // Full-screen message (big text, vibrates) for a notification that arrives while the app is open or was tapped
 function pushBig(n){
   if (!n) return;
-  const title = n.title || "East-West", body = n.body || "";
+  let title = n.title || "", body = n.body || "", from = "";
+  // who it's from: "From Wayne · title" (office messages), else the matching bulletin post, else the office
+  const m = /^From (.+?)(?: · (.*))?$/.exec(title); if (m){ from = m[1]; title = m[2] || ""; }
+  if (!from) try { const hit = Object.values(BUL.docs || {}).filter(x => x && x.msg && x.msg.trim() === body.trim() && Date.now() - (x.t || 0) < 3600e3).sort((a, b) => b.t - a.t)[0];
+    if (hit) from = hit.from || (hit.k === "a" ? "the office" : "Crew"); } catch(e){}
+  if (!from) from = "the office";
+  if (!title) title = "New message";
   let ov = $("#pushBig"); if (ov) ov.remove();
   ov = document.createElement("dialog"); ov.id = "pushBig";   // a modal dialog sits above everything, even other open dialogs
   ov.style.cssText = "position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;border:0;box-sizing:border-box;z-index:5000;background:#14306E;color:#fff;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding:calc(24px + env(safe-area-inset-top)) 22px calc(24px + env(safe-area-inset-bottom));gap:18px";
   ov.innerHTML = `<div style="font-size:64px;line-height:1">🔔</div>
+    <div style="font:700 20px/1.3 system-ui,sans-serif;max-width:640px;background:#ffffff22;border-radius:999px;padding:8px 18px">From: ${esc(from)}</div>
     <div style="font:800 30px/1.2 system-ui,sans-serif;max-width:640px">${esc(title)}</div>
     <div style="font:500 22px/1.45 system-ui,sans-serif;max-width:640px;white-space:pre-wrap;overflow:auto;max-height:50vh">${esc(body)}</div>
     <button type="button" id="pushBigOk" style="margin-top:10px;min-width:220px;min-height:60px;border:0;border-radius:16px;background:#fff;color:#14306E;font:800 22px system-ui,sans-serif">OK</button>`;
@@ -3294,6 +3297,7 @@ function pushBig(n){
   try { navigator.vibrate && navigator.vibrate([400, 150, 400, 150, 400]); } catch(e){}
   $("#pushBigOk").onclick = () => { try { ov.close(); } catch(e){} ov.remove(); };
 }
+window.__pushBig = pushBig;
 // Tag this phone with the driver ids it should hear about (and drop old ones)
 async function pushTag(test){
   if (NATIVE){ if (!NPUSH.token){ await npInit(); try { await npPlugin().register(); } catch(e){} for (let i = 0; i < 20 && !NPUSH.token; i++) await new Promise(r => setTimeout(r, 300)); } return npSend(test); }
@@ -3434,7 +3438,7 @@ async function openSaltSites(){
       <div style="color:#3c4043;margin:4px 0 0">${esc(x.a)}</div>
       ${x.note ? `<div style="font-size:14px;color:#7a4f01;margin-top:4px">ℹ️ ${esc(x.note)}</div>` : ""}
       <div style="font-size:14px;line-height:1.45;margin-top:4px">🕒 Winter: 24/7 switchboard · call for this yard's hours</div>
-      <a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(x.a)}" target="_blank" rel="noopener" style="margin-top:10px;width:100%;box-sizing:border-box;justify-content:center;min-height:46px;background:#1a73e8;border-color:#1a73e8;color:#fff;font-weight:700;text-decoration:none">🚗 Drive</a>
+      <a class="btn" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(x.a)}" target="_blank" rel="noopener" style="margin-top:10px;width:100%;box-sizing:border-box;justify-content:center;min-height:46px;background:#1F4FB4;border-color:#1F4FB4;color:#fff;font-weight:700;text-decoration:none">🚗 Drive</a>
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">${call(x.p, x.pn)}${x.p2 ? call(x.p2, x.pn ? "Salt Depot" : "") : ""}</div>
     </div>`;
   $("#dlgBody").innerHTML = `<h3><span class="saltico" style="vertical-align:-3px"></span>Salt Depot</h3>
@@ -3455,7 +3459,7 @@ async function openDumps(){
         ${x.h.length ? `<div style="font-size:14px;line-height:1.45">${x.h.map(t => `🕒 ${esc(t)}`).join("<br>")}</div>` : ""}
         ${x.w ? `<div style="font-size:13px;color:#b06000;margin-top:4px">⚠️ ${esc(x.w)}</div>` : ""}
         <div style="display:flex;gap:8px;margin-top:10px">
-          <a class="btn" href="${esc(dumpDrive(x))}" target="_blank" rel="noopener" style="flex:1;justify-content:center;min-height:46px;background:#1a73e8;border-color:#1a73e8;color:#fff;font-weight:700;text-decoration:none">🚗 Drive</a>
+          <a class="btn" href="${esc(dumpDrive(x))}" target="_blank" rel="noopener" style="flex:1;justify-content:center;min-height:46px;background:#1F4FB4;border-color:#1F4FB4;color:#fff;font-weight:700;text-decoration:none">🚗 Drive</a>
           <a class="btn" href="tel:${esc(x.p.replace(/\s*x.*$/i, "").replace(/[^\d+]/g, ""))}" style="min-height:46px;text-decoration:none">📞 ${esc(x.p)}</a></div>
         ${x.s ? `<small style="display:block;color:#9aa0a6;margin-top:6px">Hours from ${esc(x.s)}, checked Dec 11, 2026</small>` : ""}
       </div></div>`; };
@@ -3527,6 +3531,7 @@ async function openDash(){
           lv.style.marginLeft = "6px"; lv.onclick = () => { pane.style.display = "none"; PG.armed = Date.now(); openLiveDash(0); }; c.after(lv); }
         ok = !!(doc && doc.getElementById("ewClose")); } catch(e){}
       $("#dashClose").style.display = ok ? "none" : ""; $("#dashLive").style.display = ok ? "none" : "";
+      try { dashEqPaint(); } catch(e){}
     });
   }
   pane.style.display = "flex";
@@ -3602,11 +3607,15 @@ window.addEventListener("message", e => {
 { const sw = $("#shiftWrap"); if (sw){ sw.innerHTML = shiftBtnHtml(); wireShift(); } }
 // ☰ (top left) opens / closes the header buttons; they tuck away again after one of them opens something
 // ---------- Profile pictures: tap your picture in ☰ to set it; it shows next to your name for everyone ----------
-// Stored in Firebase pf/{this phone's id} {n: name, img: small JPEG, t}; matched to people by name.
+// Stored in Firebase pf/{this phone's id}~{person} {n: name, img: small JPEG, t}; matched to people by name, so a picture
+// belongs to the person (admin / driver / helper), not the phone: it follows them to any phone or computer they sign in on.
 const PF = window.__PF = {map: {}, unsub: null};
 const pfKey = n => String(n || "").split(" · ")[0].replace(/\s*\(admin\)\s*$/i, "").replace(/^admin:/i, "").trim().toLowerCase();
 const pfImg = n => { const r = PF.map[pfKey(n)]; return r ? r.img : ""; };
-const pfMine = () => { try { return localStorage.getItem("routemaps:myPhoto") || ""; } catch(e){ return ""; } };
+const pfLsK = n => "routemaps:myPhoto:" + pfKey(n);
+const pfMine = () => { try { const k = pfKey(pfMyName()); return k ? localStorage.getItem(pfLsK(k)) || "" : ""; } catch(e){ return ""; } };
+const pfDocId = uid => uid + "~" + (pfKey(pfMyName()).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "me");
+try { localStorage.removeItem("routemaps:myPhoto"); } catch(e){}   // the old one-picture-per-phone copy (it wasn't tied to a person)
 function pfMyName(){ try { return isAdminNow() ? (adminWho() || "Admin") : (knownDriver() || (ACCESS && ACCESS.name) || ""); } catch(e){ return ""; } }
 function pfListen(){ if (PF.unsub || !FB.db) return;
   PF.unsub = FB.db.collection("pf").onSnapshot(sn => { const m = {}; sn.forEach(dc => { const x = dc.data() || {}, k = pfKey(x.n);
@@ -3621,7 +3630,8 @@ function pfPaint(root){
     const im = (root.ownerDocument || document).createElement("img"); im.className = "pf-av"; im.src = img; im.alt = "";
     im.style.cssText = "width:28px;height:28px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:8px;border:2px solid #fff;box-shadow:0 0 0 1px #0002;flex:none"; b.before(im); });
 }
-function pfPaintAll(){ pfPaint($("#dlgBody")); try { const f = $("#dashFrame"); if (f && f.contentDocument) pfPaint(f.contentDocument.body); } catch(e){} }
+function pfPaintAll(){ try { const av = $("#dhAv"), nm = $("#dhName") && $("#dhName").textContent, im = nm && pfImg(nm); if (im && av){ const cur = av.querySelector("img"); if (!cur || cur.src !== im) av.innerHTML = `<img src="${im}" alt="">`; } } catch(e){}
+  pfPaint($("#dlgBody")); try { const f = $("#dashFrame"); if (f && f.contentDocument) pfPaint(f.contentDocument.body); } catch(e){} }
 { let q = 0; const kick = () => { if (q) return; q = requestAnimationFrame(() => { q = 0; pfPaint($("#dlgBody")); }); };
   new MutationObserver(kick).observe($("#dlgBody"), {childList: true, subtree: true}); }
 // the full dashboard inside the app: paint its names too
@@ -3634,11 +3644,13 @@ async function pfSet(file){
     const S2 = 160, c = document.createElement("canvas"); c.width = c.height = S2; const g = c.getContext("2d"), m = Math.min(img.width, img.height);
     g.drawImage(img, (img.width - m) / 2, (img.height - m) / 2, m, m, 0, 0, S2, S2);
     let out = c.toDataURL("image/jpeg", .82); if (out.length > 55000) out = c.toDataURL("image/jpeg", .6);
-    localStorage.setItem("routemaps:myPhoto", out);
+    if (!pfKey(pfMyName())){ toast("Sign in first, then set your picture.", 3500); return; }
+    localStorage.setItem(pfLsK(pfMyName()), out);
     const u = window.firebase && window.firebase.auth && window.firebase.auth().currentUser;
     let shared = false;
-    if (FB.db && u) try { await FB.db.collection("pf").doc(u.uid).set({n: String(pfMyName()).slice(0, 80), img: out, t: Date.now()}); shared = true; } catch(_){}
-    toast(shared ? "📷 Profile picture saved" : "📷 Saved on this phone. Others will see it once it can be shared.", 3500);
+    if (FB.db && u) try { await FB.db.collection("pf").doc(pfDocId(u.uid)).set({n: String(pfMyName()).slice(0, 80), img: out, t: Date.now()}); shared = true;
+      PF.map[pfKey(pfMyName())] = {img: out, t: Date.now()}; pfPaintAll(); } catch(_){}
+    toast(shared ? "📷 Profile picture saved for " + pfMyName() : "📷 Saved. It will show on other phones and computers once it's connected.", 3500);
     const av = $("#dhAv"); if (av) av.innerHTML = `<img src="${out}" alt="">`;
   } catch(e){ toast("Couldn't use that picture. Try another one.", 3500); }
 }
@@ -3647,7 +3659,7 @@ async function pfSet(file){
 // a picture picked while offline goes up once Firebase is connected
 setInterval(() => { const mine = pfMine(); if (!mine || !FB.db) return; const u = window.firebase && window.firebase.auth && window.firebase.auth().currentUser; if (!u) return;
   const k = pfKey(pfMyName()); if (k && (!PF.map[k] || PF.map[k].img !== mine) && !PF.pushed){ PF.pushed = true;
-    FB.db.collection("pf").doc(u.uid).set({n: String(pfMyName()).slice(0, 80), img: mine, t: Date.now()}).catch(() => { setTimeout(() => { PF.pushed = false; }, 600e3); }); } }, 15000);
+    FB.db.collection("pf").doc(pfDocId(u.uid)).set({n: String(pfMyName()).slice(0, 80), img: mine, t: Date.now()}).catch(() => { setTimeout(() => { PF.pushed = false; }, 600e3); }); } }, 15000);
 let syncPx = () => {};
 // 📣 Bulletin board (Firestore "bul"): the office posts to the crew (and also sends a phone alert); drivers / helpers read
 // what's for them and write back to the office. Newest first, grouped by day, with time, who wrote it and the message.
@@ -4343,7 +4355,7 @@ function openSettingsPage(){
 { const hb = $("#hdrBurger"), hdr = $("header"), tools = $("#hdrTools");
   const fill = () => {
     const adm = isAdminNow(), nm = adm ? (adminWho() || "Admin") : (knownDriver() || (lsGet("routemaps:driver") || {}).name || "Crew");
-    $("#dhName").textContent = nm; { const av = $("#dhAv"), im = pfMine() || pfImg(nm);
+    $("#dhName").textContent = nm; { const av = $("#dhAv"), im = pfImg(nm) || pfMine();
       if (im) av.innerHTML = `<img src="${im}" alt="">`; else av.textContent = String(nm).trim().charAt(0).toUpperCase() || "👤"; }
     $("#dhSub").textContent = (adm ? "Admin · " : "") + "East-West Disposal Services Limited";
     $("#drawerFoot").classList.toggle("off", !navigator.onLine);
@@ -4378,6 +4390,7 @@ function openSettingsPage(){
     if (px.dataset.actLocal === "timecards"){ openTimeCards("sum", 0); return; }
     if (px.dataset.actLocal === "timecard"){ openTimecard(); return; }
     if (px.dataset.actLocal === "bulletin"){ openBulletin(); return; }
+    if (px.dataset.actLocal === "equipment"){ openEquipment(); return; }
     const t = document.querySelector(px.dataset.px); if (t) t.click();
   }));
   document.addEventListener("keydown", e => { if (e.key === "Escape" && hdr.classList.contains("tools-open")) setOpen(false); });
@@ -5089,7 +5102,7 @@ function openShareDialog(){
   $("#shCopyMail").onclick = async () => {
     const lines = ta.value.split("\n").map(line => {
       const m = /^(.*)Please press on the blue link:\s*(https?:\/\/\S+)(.*)$/.exec(line);
-      if (m) return `${esc(m[1])}<a href="${esc(m[2])}" style="color:#1a73e8;font-weight:bold">Please press on the blue link</a>${esc(m[3])}`;
+      if (m) return `${esc(m[1])}<a href="${esc(m[2])}" style="color:#1F4FB4;font-weight:bold">Please press on the blue link</a>${esc(m[3])}`;
       return esc(line).replace(/(https?:\/\/[^\s<]+)/g, u => `<a href="${u}">${/google\.com\/maps/.test(u) ? "Open in Google Maps" : u}</a>`);
     });
     const html = `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5">${lines.join("<br>")}</div>`;
@@ -5567,6 +5580,129 @@ document.addEventListener("visibilitychange", async () => { if (NAV.on && docume
 // ---------- misc ----------
 let toastT;
 function toast(msg, ms=2200){ const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), ms); }
+
+
+// 🔧 Equipment (☰ menu, every section, crew and admins): notes on vehicles / equipment that need servicing or maintenance.
+// Firestore "eq": {u, by, name: unit, desc: notes, t, sec, pri}. Crew see the notes they wrote; admins see everyone's, every section,
+// and mark them done (which removes them). Needs a Firestore rule for "eq" (same as the one for "svc").
+const EQ = {docs: {}, un: [], off: 0, adm: null};
+const EQ_SECS = [["snow", "❄️ Snow"], ["disposal", "🚛 Disposal"], ["commercial", "🗑️ Commercial"], ["services", "🧰 Services"]];
+const EQ_PRI = [["low", "🟢 When there's time"], ["soon", "🟠 Needs service soon"], ["urgent", "🔴 Urgent · don't use"]];
+const eqSecName = s => (EQ_SECS.find(x => x[0] === s) || [0, ""])[1];
+const eqPriName = p => (EQ_PRI.find(x => x[0] === p) || [0, ""])[1];
+const eqSecNow = () => EQ_SECS.some(x => x[0] === window.__SECTION) ? window.__SECTION : "snow";
+const eqReady = () => !!(FB.db && (FB.on || FB.lite) && window.firebase && window.firebase.auth && window.firebase.auth().currentUser);
+// The "eq" rule accepts only u, by, name, desc, t, so section and urgency ride at the start of desc as "[[sec:pri]] ".
+function eqParse(x){ const m = /^\[\[(\w+):(\w+)\]\] ?/.exec(x.desc || ""); if (m){ x.sec = x.sec || m[1]; x.pri = x.pri || m[2]; x.desc = x.desc.slice(m[0].length); } return x; }
+function eqStop(){ EQ.un.forEach(f => { try { f(); } catch(e){} }); EQ.un = []; }
+function eqListen(){ if (EQ.un.length || !eqReady()) return;
+  const col = FB.db.collection("eq"), u = window.firebase.auth().currentUser, adm = isAdminNow();
+  const take = sn => { sn.docChanges().forEach(c => { if (c.type === "removed") delete EQ.docs[c.doc.id]; else EQ.docs[c.doc.id] = eqParse(Object.assign({id: c.doc.id}, c.doc.data())); }); EQ.off = 0; eqDraw(); };
+  const err = e => { console.warn("[firebase eq]", e && e.code); eqStop(); if (e && e.code === "permission-denied"){ EQ.off = Date.now(); eqDraw(); } };
+  EQ.un.push(adm ? col.where("t", ">=", Date.now() - 365 * 864e5).onSnapshot(take, err) : col.where("u", "==", u.uid).onSnapshot(take, err));
+  EQ.adm = adm;
+}
+setInterval(() => { if (EQ.un.length && EQ.adm !== isAdminNow()){ eqStop(); EQ.docs = {}; }
+  if (!$("#eqMark")) return;
+  if (!FB.db) fbStart();
+  if (eqReady() && (!EQ.off || Date.now() - EQ.off > 60e3)) eqListen(); }, 2000);
+function eqDraw(){
+  try { dashEqPaint(); } catch(e){}
+  const box = $("#eqList"); if (!box) return;
+  const adm = isAdminNow(), q = (($("#eqQ") || {}).value || "").trim().toLowerCase(), f = EQ.filt || "all";
+  const all = Object.values(EQ.docs).filter(x => x && x.t);
+  const L = all.filter(x => (f === "all" || (x.sec || "snow") === f) && (!q || ((x.name || "") + " " + (x.desc || "") + " " + (x.by || "")).toLowerCase().includes(q)))
+    .sort((a, b) => ((b.pri === "urgent") - (a.pri === "urgent")) || b.t - a.t);
+  const chips = $("#eqChips");
+  if (chips) chips.querySelectorAll("[data-eqf]").forEach(b => { const k = b.dataset.eqf, n = all.filter(x => k === "all" || (x.sec || "snow") === k).length;
+    b.classList.toggle("on", k === f); b.querySelector("b").textContent = n ? n : ""; });
+  const fmtD = t => { const x = new Date(t), td = new Date(), y = new Date(); y.setDate(y.getDate() - 1);
+    return x.toDateString() === td.toDateString() ? "Today" : x.toDateString() === y.toDateString() ? "Yesterday" : x.toLocaleDateString("en-US", {weekday: "short", month: "short", day: "numeric", year: x.getFullYear() === td.getFullYear() ? undefined : "numeric"}); };
+  const fmtT = t => new Date(t).toLocaleTimeString("en-US", {hour: "numeric", minute: "2-digit"});
+  box.innerHTML = L.map(x => `<div class="bul-card eq-card eq-${esc(x.pri || "soon")}">
+      <div class="bul-top"><b class="pf-skip">🔧 ${esc(x.name || "")}</b>${x.pri ? `<span class="eq-pri">${esc(eqPriName(x.pri))}</span>` : ""}</div>
+      <div class="bul-msg">${esc(x.desc || "")}</div>
+      <div class="eq-meta">${esc(eqSecName(x.sec || "snow"))} · ${esc(x.by || "Crew")} · ${esc(fmtD(x.t))} ${esc(fmtT(x.t))}</div>
+      ${adm ? `<div style="text-align:right;margin-top:8px"><button type="button" class="btn" data-eqdone="${esc(x.id)}" style="font-size:14px;padding:6px 12px;color:#188038;border-color:#188038">✓ Serviced · remove</button></div>` : ""}</div>`).join("")
+    || `<p style="color:#6b7385;text-align:center;margin:20px 0">${EQ.off ? "Equipment notes aren't switched on yet. Ask the office." : !eqReady() ? "Connecting…" : q || f !== "all" ? "Nothing here." : adm ? "No equipment needs servicing. 👍" : "Notes you send show here until the office marks them serviced."}</p>`;
+  box.querySelectorAll("[data-eqdone]").forEach(b => b.onclick = async () => { const x = EQ.docs[b.dataset.eqdone]; if (!x) return;
+    if (!confirm(`Mark "${x.name}" as serviced and remove this note?`)) return;
+    try { await FB.db.collection("eq").doc(x.id).delete(); delete EQ.docs[x.id]; eqDraw(); toast("✓ Marked serviced", 2500); }
+    catch(e){ toast("Couldn't remove it. Check your signal.", 3500); } });
+}
+function openEquipment(){
+  const d = $("#dlg"), adm = isAdminNow(), sec = eqSecNow(), dv = lsGet("routemaps:driver") || {};
+  const units = [...new Set(Object.values(EQ.docs).map(x => x.name).filter(Boolean))].slice(0, 50);
+  EQ.filt = "all"; FB.want = true;
+  $("#dlgBody").innerHTML = `<h3 id="eqMark">🔧 Equipment</h3>
+    <div class="svc-card eq-form">
+      <label for="eqUnit">Vehicle / equipment</label>
+      <input id="eqUnit" maxlength="80" autocomplete="off" list="eqUnits" placeholder="e.g. Truck 12, Plow 3, Salter, Skid steer" value="${esc(adm ? "" : dv.truck ? "Truck " + String(dv.truck).replace(/^truck\s*/i, "") : "")}">
+      <datalist id="eqUnits">${units.map(u => `<option value="${esc(u)}">`).join("")}</datalist>
+      <label for="eqSec">Section</label>
+      <select id="eqSec">${EQ_SECS.map(([k, n]) => `<option value="${k}"${k === sec ? " selected" : ""}>${n}</option>`).join("")}</select>
+      <label>How soon?</label>
+      <div class="eq-pris">${EQ_PRI.map(([k, n], i) => `<label class="eq-p"><input type="radio" name="eqPri" value="${k}"${i === 1 ? " checked" : ""}> ${n}</label>`).join("")}</div>
+      <label for="eqDesc">What needs servicing?</label>
+      <textarea id="eqDesc" maxlength="2000" placeholder="e.g. Brakes grinding, oil change due, hydraulic leak on the plow"></textarea>
+      <button type="button" class="btn primary svc-go" id="eqGo" disabled>＋ Add note</button>
+      <p id="eqMsg" style="min-height:18px;margin:8px 0 0;color:#6b7385;font-size:14px"></p>
+    </div>
+    <h4 style="margin:16px 2px 6px">${adm ? "📋 Needs servicing" : "📋 Your notes"}</h4>
+    ${adm ? `<div id="eqChips" class="eq-chips">${[["all", "All"], ...EQ_SECS].map(([k, n]) => `<button type="button" data-eqf="${k}">${n} <b></b></button>`).join("")}</div>
+      <input id="eqQ" type="search" placeholder="🔍 Search vehicle, note or name" style="width:100%;box-sizing:border-box;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;margin:6px 0">` : ""}
+    <div id="eqList"></div>
+    <footer><button class="btn" id="eqClose">Close</button></footer>`;
+  if (!d.open) d.showModal(); $("#eqClose").onclick = () => d.close();
+  const un = $("#eqUnit"), ds = $("#eqDesc"), go = $("#eqGo");
+  const upd = () => { go.disabled = !un.value.trim() || !ds.value.trim(); };
+  un.oninput = upd; ds.oninput = upd; upd();
+  if ($("#eqQ")) $("#eqQ").oninput = eqDraw;
+  if ($("#eqChips")) $("#eqChips").querySelectorAll("[data-eqf]").forEach(b => b.onclick = () => { EQ.filt = b.dataset.eqf; eqDraw(); });
+  go.onclick = async () => {
+    if (!eqReady()){ fbStart(); $("#eqMsg").textContent = "Not connected yet. Check your signal and try again in a moment."; return; }
+    const u = window.firebase.auth().currentUser;
+    go.disabled = true; $("#eqMsg").textContent = "Sending…";
+    const doc = {u: u.uid, by: String(pfMyName() || (adm ? "Office" : "Crew")).slice(0, 80), name: un.value.trim().slice(0, 80), desc: ds.value.trim().slice(0, 2000), t: Date.now(),
+      sec: $("#eqSec").value, pri: (document.querySelector('input[name="eqPri"]:checked') || {}).value || "soon"};
+    const row = {u: doc.u, by: doc.by, name: doc.name, desc: ("[[" + doc.sec + ":" + doc.pri + "]] " + doc.desc).slice(0, 2000), t: doc.t};
+    try { const ref = await FB.db.collection("eq").add(row); EQ.docs[ref.id] = Object.assign({id: ref.id}, doc);
+      ds.value = ""; if (adm) un.value = ""; $("#eqMsg").textContent = ""; toast("🔧 Equipment note sent", 3000); eqDraw(); }
+    catch(e){ $("#eqMsg").textContent = e && e.code === "permission-denied" ? "Equipment notes aren't switched on yet. Ask the office." : "Couldn't send. Check your signal and try again."; }
+    upd();
+  };
+  if (!FB.db) fbStart(); else if (eqReady()) eqListen();
+  eqDraw();
+}
+// 🔧 Equipment in the full dashboard (admins): a section on its Overview, right after "Needs attention". Follows the dashboard's
+// ALL / SALT / Disposal / Commercial picker. Painted into the dashboard page from here, like its Close and Live buttons.
+function dashEqPaint(){
+  const pane = $("#dashPane"), fr = $("#dashFrame"); if (!pane || pane.style.display === "none" || !fr || !isAdminNow()) return;
+  let doc; try { doc = fr.contentDocument; } catch(e){ return; }
+  const att = doc && doc.getElementById("s-attention"); if (!att) return;
+  let sec = doc.getElementById("s-equip");
+  if (!sec){ sec = doc.createElement("section"); sec.id = "s-equip"; sec.className = "sec"; att.after(sec);
+    sec.addEventListener("click", async e => { const b = e.target.closest("[data-eqdone]"); if (!b) return; const x = EQ.docs[b.dataset.eqdone]; if (!x) return;
+      if (!confirm(`Mark "${x.name}" as serviced and remove this note?`)) return;
+      try { await FB.db.collection("eq").doc(x.id).delete(); delete EQ.docs[x.id]; eqDraw(); dashEqPaint(); toast("✓ Marked serviced", 2500); }
+      catch(_){ toast("Couldn't remove it. Check your signal.", 3500); } }); }
+  const bc = doc.body.className, pick = /\bsvc-salt\b/.test(bc) ? "snow" : /\bsvc-disposal\b/.test(bc) ? "disposal" : /\bsvc-commercial\b/.test(bc) ? "commercial" : /\bsvc-services\b/.test(bc) ? "services" : "all";
+  const L = Object.values(EQ.docs).filter(x => x && x.t && (pick === "all" || (x.sec || "snow") === pick))
+    .sort((a, b) => ((b.pri === "urgent") - (a.pri === "urgent")) || b.t - a.t);
+  const col = {urgent: ["#fce8e6", "#b3261e"], soon: ["#fef3e0", "#9a4d00"], low: ["#e6f4ea", "#137333"]};
+  const when = t => new Date(t).toLocaleString("en-US", {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
+  const html = `<div class="sec-h"><h2>🔧 Equipment needs servicing</h2><small style="color:var(--muted)">${L.length ? L.length + " open" : ""}</small></div>
+    <div class="sec">${L.map(x => { const c = col[x.pri] || col.soon; return `<div class="flag" style="cursor:default">
+      <span class="ic" style="background:${c[0]};font-size:20px">🔧</span>
+      <div style="flex:1;min-width:0"><b>${esc(x.name || "")} <span style="font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;background:${c[0]};color:${c[1]};vertical-align:middle">${esc(eqPriName(x.pri || "soon"))}</span></b>
+        <div style="white-space:pre-wrap">${esc(x.desc || "")}</div>
+        <small>${esc(eqSecName(x.sec || "snow"))} · ${esc(x.by || "Crew")} · ${esc(when(x.t))}</small></div>
+      <button type="button" data-eqdone="${esc(x.id)}" style="flex:none;align-self:center;font:600 14px Inter,sans-serif;padding:8px 12px;border-radius:10px;border:1px solid #188038;color:#188038;background:var(--card);cursor:pointer">✓ Serviced</button></div>`; }).join("")
+      || `<div class="flag" style="cursor:default"><span class="ic" style="background:#e6f4ea;font-size:20px">👍</span><div><b>${EQ.off ? "Equipment notes aren't switched on yet" : !eqReady() ? "Connecting…" : "No equipment needs servicing"}</b></div></div>`}</div>`;
+  if (sec._h !== html){ sec.innerHTML = html; sec._h = html; }
+}
+setInterval(() => { const p = $("#dashPane"); if (p && p.style.display !== "none" && isAdminNow()){ FB.want = true; if (!FB.db) fbStart();
+  if (eqReady() && !EQ.un.length && (!EQ.off || Date.now() - EQ.off > 60e3)) eqListen(); dashEqPaint(); } }, 2000);
 
 // Opening a share link (#map=...) loads that map as a separate copy
 window.addEventListener("hashchange", () => { if (/^#map=/.test(location.hash)) location.reload(); });

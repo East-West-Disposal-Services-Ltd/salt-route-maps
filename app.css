@@ -49,14 +49,14 @@
   body:not(.viewonly) #pxLangHead.on{display:inline-flex!important}
   body.viewonly #fileMenu{order:10} body.viewonly #viewSeg{order:20} body.viewonly #hideBtn{order:21} body.viewonly #lineWrap{order:22}
   body.viewonly #pxDash{order:5} body.viewonly #pxClock{order:6} body.viewonly #pxTimecard{order:7} body.viewonly #pxHome{order:7} body.viewonly #pxRefill{order:8} body.viewonly #pxHelperOut{order:95}
-  body.viewonly #pxContacts{order:30} body.viewonly #pxNotify{order:40}
+  body.viewonly #pxContacts{order:30} body.viewonly #pxNotify{order:40} body.viewonly #pxEquip{order:45} body:not(.viewonly) #pxEquip{order:32}
   body.viewonly #pxTruck{order:60} body.viewonly #pxSalt{order:70} body.viewonly #pxDumps{order:71} body.viewonly #pxSections{order:80} body.viewonly #pxLang{order:90}
-  body.viewonly #pxSms,body.viewonly #pxPush,body.viewonly #pxAdminOut{display:none!important}
+  body.viewonly #pxSms,body.viewonly #pxPush,body.viewonly #pxAdminOut,body.viewonly #pxNotif{display:none!important}
   body:not(.viewonly) #pxDash{order:9} body:not(.viewonly) #dashBtn{order:10} body:not(.viewonly) #pxClock{order:11} body:not(.viewonly) #pxTimecard{order:12} body:not(.viewonly) #pxHome{order:12} body:not(.viewonly) #fileMenu{order:20}
   #hdrTools:not(.dash-open) > #dashBtn{display:none!important}
   #hdrTools.dash-open > #dashBtn{padding-left:44px!important;background:#191b20!important} body:not(.viewonly) #pxAdminOut{order:21}
   body:not(.viewonly) #pxPush{order:30} body:not(.viewonly) #pxNotify{order:31} body:not(.viewonly) #pxSalt{order:40} body:not(.viewonly) #pxDumps{order:41}
-  body:not(.viewonly) #pxSms{order:50} body:not(.viewonly) #hdrTools > #pxSalt{order:51} body:not(.viewonly) #hdrTools > #fileMenu{order:52} body:not(.viewonly) #hdrTools > #pxAdminOut{order:53} body:not(.viewonly) #hdrTools > #pxDumps{order:54} body:not(.viewonly) #crewLiveBtn{order:60} body:not(.viewonly) #viewSeg{order:61} body:not(.viewonly) #hideBtn{order:62}
+  body:not(.viewonly) #pxSms{order:50} body:not(.viewonly) #hdrTools > #pxNotif{order:51} body:not(.viewonly) #hdrTools > #pxSalt{order:52} body:not(.viewonly) #hdrTools > #fileMenu{order:53} body:not(.viewonly) #hdrTools > #pxAdminOut{order:54} body:not(.viewonly) #hdrTools > #pxDumps{order:55} body:not(.viewonly) #crewLiveBtn{order:60} body:not(.viewonly) #viewSeg{order:61} body:not(.viewonly) #hideBtn{order:62}
   body:not(.viewonly) #pxNewList{order:65} body:not(.viewonly) #pxCrewTime{order:13} body:not(.viewonly) #pxLiveDash{order:10} body.viewonly #pxLiveDash{display:none!important} body.viewonly #pxCrewTime{display:none!important}
   body:not(.viewonly) #pxTimeCards{order:14} body.viewonly #pxTimeCards{display:none!important} body.viewonly #pxNewList{display:none!important}
   #side .toolbar:has(#newList){display:none!important}   /* ＋ New list lives in the ☰ menu now; Show all removed */
@@ -753,3 +753,105 @@
     #app{display:block}
     .mapwrap,#map{height:100vh!important}
   }
+/* 🔧 Equipment (☰ menu) */
+.eq-form select{width:100%;box-sizing:border-box;font:16px system-ui;padding:11px 13px;border:1.5px solid #c4c9d4;border-radius:12px;background:#fff}
+.eq-pris{display:flex;flex-direction:column;gap:6px}
+.svc-card label.eq-p{display:flex;align-items:center;gap:10px;margin:0;font-weight:600;font-size:15px;color:#1f2430;padding:10px 12px;border:1.5px solid #c4c9d4;border-radius:12px;cursor:pointer}
+.svc-card label.eq-p:has(input:checked){border-color:#1a73e8;background:#eef3fd}
+.eq-p input{width:20px;height:20px;margin:0;flex:none;accent-color:#1a73e8}
+.eq-chips{display:flex;gap:6px;flex-wrap:wrap}
+.eq-chips button{border:1.5px solid #c4c9d4;background:#fff;border-radius:999px;padding:7px 12px;font:600 14px system-ui;color:#3c4352;cursor:pointer}
+.eq-chips button.on{background:#1a73e8;border-color:#1a73e8;color:#fff}
+.eq-chips button b{font-weight:800;margin-left:2px}
+.eq-card{border-left:4px solid #e8710a}
+.eq-card.eq-urgent{border-left-color:#d93025;background:#fff6f5}
+.eq-card.eq-low{border-left-color:#188038}
+.eq-pri{font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;background:#fef3e0;color:#9a4d00;margin-left:auto;white-space:nowrap}
+.eq-urgent .eq-pri{background:#fce8e6;color:#b3261e} .eq-low .eq-pri{background:#e6f4ea;color:#137333}
+.eq-meta{font-size:13px;color:#6b7385;margin-top:6px}
+
+/* ☰ Menu in the Dashboard's East-West branding: navy blue, red accents, white text (same colours as the full dashboard) */
+#hdrTools{background:linear-gradient(180deg,#14306E 0%,#102859 100%);color:#fff;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;box-shadow:4px 0 28px rgba(8,20,48,.55)}
+#drawerHead{background:linear-gradient(90deg,#102859,#1D3F8C);border-bottom:3px solid #D93025}
+#drawerHead .dh-name{color:#fff;font-weight:700}
+#drawerHead .dh-sub{color:#C9D5EE}
+.dh-cam{background:#D93025;border-color:#14306E}
+.dh-lang{background:#fff;border-color:#fff;color:#14306E;font-weight:600}
+#hdrTools > .btn,#hdrTools > .menu > .btn,#hdrTools > label.btn{color:#fff!important}
+#hdrTools > .btn:hover,#hdrTools > .menu > .btn:hover,#hdrTools > label.btn:hover{background:rgba(255,255,255,.09)!important}
+#hdrTools > .menu > .btn::after{color:#C9D5EE}
+/* an open group (Dashboard, Settings): lighter blue with a red bar, its items a shade darker underneath */
+#hdrTools > .menu.open > .btn,#hdrTools.dash-open #pxDash{background:#21468F!important;box-shadow:inset 4px 0 0 #D93025!important;font-weight:700}
+#hdrTools.dash-open > #dashBtn,#hdrTools.dash-open > #driversBtn,#hdrTools.dash-open > .dsub.on{background:#0E2453!important}
+#hdrTools.dash-open > #dashBtn:hover,#hdrTools.dash-open > #driversBtn:hover,#hdrTools.dash-open > .dsub.on:hover{background:#1A3A7A!important}
+body:not(.viewonly) #hdrTools #crewLiveBtn,body.viewonly #hdrTools #pxTruck{border-top-color:rgba(255,255,255,.16)!important}
+#hdrTools #pxAdminOut{color:#FFB4AB!important}
+#hdrTools > .vseg{border-color:rgba(255,255,255,.25);background:rgba(255,255,255,.08)}
+#hdrTools > .vseg > button{color:#fff}
+#hdrTools > .vseg > button.on,#hdrTools > .vseg > button[aria-pressed="true"],#hdrTools > .vseg > button.active{background:#fff;color:#14306E;font-weight:700}
+#hdrTools input[type=checkbox]{accent-color:#D93025}
+#hdrTools .menu-pop{background:#0E2453;border-color:rgba(255,255,255,.18);color:#fff}
+#hdrTools .menu-pop button{color:#fff}
+#hdrTools .menu-pop button:hover{background:#1A3A7A}
+#hdrTools .menu-pop hr{border-top-color:rgba(255,255,255,.16)}
+#hdrTools .menu-pop small,#hdrTools .menu-pop div{color:#C9D5EE!important}
+#drawerFoot{border-top-color:rgba(255,255,255,.16);color:#C9D5EE;background:rgba(0,0,0,.12)}
+#drawerFoot.off .dot{background:#D93025}
+
+/* Every page and window opened from ☰ in the same East-West dashboard branding: navy title bar with a red line, light grey-blue page,
+   navy buttons, red for warnings (the Live Dashboard keeps its own look) */
+dialog#dlg{--accent:#1F4FB4;--accent-ink:#fff;--danger:#D93025;--line:#DDE5EC;--ink:#13202B;--muted:#5C6C7A;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+dialog#dlg .dlg h3,dialog#dlg .dlg h4{color:#14306E}
+dialog#dlg:not(.page) > .dlg:not(.ldp) > h3:first-child{margin:-22px -24px 16px;padding:18px 24px;background:linear-gradient(90deg,#102859,#1D3F8C);color:#fff;border-bottom:3px solid #D93025}
+dialog#dlg.page #dlgTop{background:linear-gradient(90deg,#102859,#1D3F8C);border-bottom:3px solid #D93025}
+dialog#dlg.page #dlgBody > h3:first-child,dialog#dlg.page #dlgBody > .clk > h3:first-child{color:#fff;font-weight:700}
+dialog#dlg.page #dlgBurger{background:#fff;color:#14306E;border-color:#fff;box-shadow:0 1px 6px rgba(8,20,48,.35)}
+dialog#dlg.page::backdrop{background:#F3F6F9}
+dialog#dlg.page > .dlg:not(.ldp){background:#F3F6F9}
+dialog#dlg .btn.primary,#dlgHome .btn{background:#1F4FB4!important;border-color:#1F4FB4!important;color:#fff!important}
+dialog#dlg .btn.primary:hover,#dlgHome .btn:hover{background:#14306E!important;border-color:#14306E!important;filter:none}
+dialog#dlg .btn.danger{color:#D93025;border-color:#F2B8B2}
+dialog#dlg .btn.danger.primary,dialog#dlg .btn.primary.danger{background:#D93025!important;border-color:#D93025!important;color:#fff!important}
+dialog#dlg .btn.on{background:#E3EEFC;border-color:#1F4FB4;color:#14306E}
+dialog#dlg .svc-card,dialog#dlg .bul-card{border-color:#DDE5EC;border-radius:14px}
+dialog#dlg .svc-card label.eq-p:has(input:checked){border-color:#1F4FB4;background:#E3EEFC}
+dialog#dlg .eq-chips button.on{background:#14306E;border-color:#14306E}
+dialog#dlg .eq-p input{accent-color:#1F4FB4}
+dialog#dlg footer .btn:not(.primary):not(.danger){color:#14306E;border-color:#C4D0E6}
+/* ⚙️ Settings page list: navy, like the ☰ menu */
+.sp-list{background:linear-gradient(180deg,#14306E,#102859);color:#fff;border-top:3px solid #D93025}
+.sp-h{color:#C9D5EE} .sp-gap{background:rgba(255,255,255,.16)}
+.sp-list > button{color:#fff} .sp-list > button:hover,.sp-list > button:active{background:rgba(255,255,255,.09)}
+.sp-list .chk{color:#fff} .sp-list small{color:#C9D5EE!important}
+/* bottom tabs: the open one in navy with a red line */
+.botNav button.on{color:#14306E;box-shadow:inset 0 3px 0 #D93025}
+dialog#dlg .btn{border-color:#C4D0E6}
+dialog#dlg .btn:not(.primary):not(.danger):hover{background:#EEF3FB}
+
+/* Service screen (map + lists) in the dashboard branding, for crew and admins: navy top bar with a red line, light grey-blue
+   background, white rounded cards, navy text and buttons. Green / red / orange action buttons keep their meaning. */
+body:not(.navmode) #mapBar{background:linear-gradient(90deg,#102859,#1D3F8C);border-bottom:3px solid #D93025}
+#mapBar > .btn{color:#14306E!important;border-color:#fff!important}
+#mapBar > .vseg{border-color:#fff}
+#hdrBurger{color:#14306E;border-color:#fff}
+body:not(.navmode) #mapBar > *{box-shadow:0 1px 4px rgba(8,20,48,.3)}
+body.sec-services #svcTitle{color:#fff}
+.vseg{background:#fff;border-color:#C4D0E6}
+.vseg button{color:#14306E}
+.vseg button.on{background:#1F4FB4;color:#fff}
+aside,#side{background:#F3F6F9}
+.list-item{background:#fff;border:1px solid #DDE5EC;border-radius:14px;box-shadow:0 1px 3px rgba(16,40,89,.06)}
+.list-item:hover{border-color:#1F4FB4}
+.list-item .name b{color:#14306E}
+.list-item .name small{color:#5C6C7A}
+.place{background:#fff;border:1px solid #DDE5EC;border-radius:14px;box-shadow:0 1px 3px rgba(16,40,89,.06)}
+.place-body > b{color:#14306E}
+body.hicon .place{border:2px solid #14306E}
+body.hicon{--accent:#1F4FB4}
+body.hicon .btn{border-color:#14306E}
+#side .btn.primary,#drive.btn.primary{background:#1F4FB4;border-color:#1F4FB4;color:#fff}
+#side .btn:not(.primary):not(.danger){color:#14306E}
+.drivebtn,.pop-acts .drivebtn{background:#1F4FB4!important;border-color:#1F4FB4!important}
+#q{border:1px solid #C4D0E6;border-radius:12px;background:#fff}
+#q:focus{border-color:#1F4FB4;outline:2px solid #E3EEFC}
+#runTime{background:#E3EEFC;border-color:#C4D0E6;color:#14306E}
