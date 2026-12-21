@@ -82,7 +82,7 @@
     "This browser can't use GPS": "Este navegador no puede usar GPS",
     // toasts & misc
     "Saved on this phone": "Guardado en este teléfono", "Undone": "Deshecho", "Nothing to undo": "Nada que deshacer", "PIN copied": "PIN copiado",
-    "The office updated your runs": "La oficina actualizó sus rutas", "Your access was changed by the office": "La oficina cambió su acceso",
+    "The office updated your runs": "La oficina actualizó sus rutas", "🔄 The office updated your runs": "🔄 La oficina actualizó sus rutas", "🔄 Your orders were updated": "🔄 Sus órdenes cambiaron", "🔄 Your routes were updated": "🔄 Sus rutas cambiaron", "Update now": "Actualizar ahora", "Your access was changed by the office": "La oficina cambió su acceso",
     "Signed out of crew mode.": "Sesión del equipo cerrada.", "Signed out. View only.": "Sesión cerrada. Solo lectura.",
     "View only. Only the admin can change routes.": "Solo lectura. Solo el admin puede cambiar las rutas.",
     "⏱ Service started": "⏱ Servicio iniciado", "Couldn't read that photo": "No se pudo leer esa foto", "Searching…": "Buscando…",

@@ -31,6 +31,7 @@ window.__smRefresh = () => { try { render(); } catch(e){} };
 // 🔄 The routes changed since this phone opened them: load them by themselves, but only when the person isn't in the middle of
 // something (logging a property, typing, driving, taking a photo, or touched the screen in the last few seconds).
 window.__routesUpdated = () => {
+  try { runsBar("🔄 Your routes were updated", true); } catch(e){}
   if (window.__rtPending) return; window.__rtPending = true;
   const busy = () => document.hidden || (document.getElementById("dlg") || {}).open || document.body.classList.contains("navmode")
     || (document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) || Date.now() - (window.__lastTouch || 0) < 5000;
@@ -2042,7 +2043,33 @@ async function refreshAccess(){
   if (!!j.spot !== !!ACCESS.spot){ ACCESS.spot = !!j.spot; if (window.__ACCESS) window.__ACCESS.spot = !!j.spot;   // 🔍 Spot Checker switched on/off by the office
     toast(j.spot ? "🔍 You're now a Spot Checker" : "Spot Checker turned off", 3000); try { renderSide(); } catch(e){} }
   if (IS_HELPER && (j.canSubmit !== false) !== (ACCESS.canSubmit !== false)){ toast(j.canSubmit === false ? "Your driver set you to view only" : "You can now record work", 3000); setTimeout(() => location.reload(), 1500); return; }
-  if (!same){ if (NAV.on) RELOAD_AFTER_NAV = true; else { toast("The office updated your runs", 2500); setTimeout(() => location.reload(), 1500); } }
+  if (!same){ if (NAV.on) RELOAD_AFTER_NAV = true; else runsBar("🔄 The office updated your runs"); }
+}
+// 🔄 A bar at the bottom when the office changes someone's runs or orders: one tap loads the new ones (no need to close the app)
+function runsBar(msg, noAuto){
+  if (document.body.classList.contains("navmode")){ RELOAD_AFTER_NAV = true; return; }   // in Drive mode: update when they finish driving
+  // automatic too: it updates by itself as soon as they aren't in the middle of something (same rule as new stops)
+  if (!noAuto && !window.__rbAuto){ window.__rbAuto = true;
+    const busy = () => document.hidden || (document.getElementById("dlg") || {}).open || document.body.classList.contains("navmode")
+      || (document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) || Date.now() - (window.__lastTouch || 0) < 5000;
+    const go = async () => { if (busy()) return setTimeout(go, 3000);
+      try { await Promise.race([refreshAccessSave(), new Promise(r => setTimeout(r, 6000))]); } catch(e){}
+      try { localStorage.setItem("routemaps:rtUpd", String(Date.now())); } catch(e){} location.reload(); };
+    setTimeout(go, 4000); }
+  let b = document.getElementById("runsBar");
+  if (!b){ b = document.createElement("div"); b.id = "runsBar"; document.body.appendChild(b); }
+  b.innerHTML = `<span>${esc(window.__tr ? window.__tr(msg) : msg)}</span><button type="button" id="runsBarGo">${esc(window.__tr ? window.__tr("Update now") : "Update now")}</button>`;
+  b.style.display = "flex";
+  $("#runsBarGo").onclick = async () => { const g = $("#runsBarGo"); g.disabled = true; g.textContent = window.__tr ? window.__tr("Updating…") : "Updating…";
+    try { await Promise.race([refreshAccessSave(), new Promise(r => setTimeout(r, 6000))]); } catch(e){}
+    location.reload(); };
+}
+// fetch the latest runs for this PIN and keep them on the phone (no reload, no bar): used right before "Update now" reloads
+async function refreshAccessSave(){
+  if (!ACCESS || ACCESS.role !== "crew" || !window.__rmApi) return;
+  const j = await window.__rmApi({action: "login", pin: ACCESS.pin}, 8000); if (!j || !j.ok) return;
+  try { const a = JSON.parse(localStorage.getItem("routemaps:access") || "{}");
+    localStorage.setItem("routemaps:access", JSON.stringify({...a, name: j.name, keys: j.keys || {}, runs: j.runs || [], truck: j.truck || a.truck || "", sections: Array.isArray(j.sections) ? j.sections : (a.sections || null)})); } catch(e){}
 }
 setInterval(refreshAccess, 120000);
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refreshAccess(); });
@@ -3100,7 +3127,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-21 s";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-21 u";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3325,6 +3352,8 @@ function pushSdk(){
 // Full-screen message (big text, vibrates) for a notification that arrives while the app is open or was tapped
 function pushBig(n){
   if (!n) return;
+  try { if (/runs? updated|orders updated|route updated|rutas? de sal actualizadas|órdenes .* actualizadas|ruta comercial actualizada/i.test(String(n.title || "")))
+    setTimeout(() => { if (isDispLike()) runsBar("🔄 Your orders were updated"); else { refreshAccess(); runsBar("🔄 The office updated your runs"); } }, 300); } catch(e){}
   let title = n.title || "", body = n.body || "", from = "";
   // who it's from: "From Wayne · title" (office messages), else the matching bulletin post, else the office
   const m = /^From (.+?)(?: · (.*))?$/.exec(title); if (m){ from = m[1]; title = m[2] || ""; }
