@@ -3127,7 +3127,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-21 za";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-21 zb";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -4680,6 +4680,7 @@ function openSettingsPage(){
   const shown = t => !!t && getComputedStyle(t).display !== "none";
   syncPx = () => { tools.querySelectorAll(".px").forEach(px => { const t = document.querySelector(px.dataset.px);
       px.classList.toggle("on", shown(t)); if (px.dataset.copy && t) px.innerHTML = t.innerHTML; });
+    { const pi = $("#pxInsp"); if (pi) pi.classList.toggle("on", inspCan()); }   // 📋 Inspection: employees only
     const sb = $("#shiftBtn"), sh = typeof shiftNow === "function" ? clkShift() : null, cl = $("#pxClock");
     if (cl){ cl.classList.toggle("live", !!sh); $("#pxClockL").textContent = isAdminNow() ? "⏱️ Admin Clock" : "⏱️ Clock"; $("#pxClockT").textContent = sh ? (brkGet(sh).cur ? "☕ " : "") + fmtClock(workedMs(sh)) : ""; }
     { const pn = $("#pxNotify"), n = bulUnread(), k = "b" + n; if (pn && pn.dataset.k !== k){ pn.dataset.k = k; pn.innerHTML = "📣 Bulletin" + (n ? ` <b class="bul-n">${n > 9 ? "9+" : n}</b>` : ""); } }
@@ -4705,6 +4706,7 @@ function openSettingsPage(){
     if (px.dataset.actLocal === "timecard"){ openTimecard(); return; }
     if (px.dataset.actLocal === "bulletin"){ openBulletin(); return; }
     if (px.dataset.actLocal === "equipment"){ openEquipment(); return; }
+    if (px.dataset.actLocal === "inspection"){ openInspection(); return; }
     if (px.dataset.actLocal === "calls"){ openCalls(); return; }
     const t = document.querySelector(px.dataset.px); if (t) t.click();
   }));
@@ -6117,10 +6119,7 @@ function eqDraw(){
       <div class="eq-meta">${esc(eqSecName(x.sec || "snow"))} · ${esc(x.by || "Crew")} · ${esc(fmtD(x.t))} ${esc(fmtT(x.t))}</div>
       ${adm ? `<div style="text-align:right;margin-top:8px"><button type="button" class="btn" data-eqdone="${esc(x.id)}" style="font-size:14px;padding:6px 12px;color:#188038;border-color:#188038">✓ Serviced · remove</button></div>` : ""}</div>`).join("")
     || `<p style="color:#6b7385;text-align:center;margin:20px 0">${EQ.off ? "Equipment notes aren't switched on yet. Ask the office." : !eqReady() ? "Connecting…" : q || f !== "all" ? "Nothing here." : adm ? "No equipment needs servicing. 👍" : "Notes you send show here until the office marks them serviced."}</p>`;
-  box.querySelectorAll("[data-eqdone]").forEach(b => b.onclick = async () => { const x = EQ.docs[b.dataset.eqdone]; if (!x) return;
-    if (!confirm(`Mark "${x.name}" as serviced and remove this note?`)) return;
-    try { await FB.db.collection("eq").doc(x.id).delete(); delete EQ.docs[x.id]; eqDraw(); toast("✓ Marked serviced", 2500); }
-    catch(e){ toast("Couldn't remove it. Check your signal.", 3500); } });
+  box.querySelectorAll("[data-eqdone]").forEach(b => b.onclick = async () => { const x = EQ.docs[b.dataset.eqdone]; if (x) eqDone(x); });
 }
 function openEquipment(){
   const d = $("#dlg"), adm = isAdminNow(), sec = eqSecNow(), dv = lsGet("routemaps:driver") || {};
@@ -6174,10 +6173,7 @@ function dashEqPaint(){
   const att = doc && doc.getElementById("s-attention"); if (!att) return;
   let sec = doc.getElementById("s-equip");
   if (!sec){ sec = doc.createElement("section"); sec.id = "s-equip"; sec.className = "sec"; att.after(sec);
-    sec.addEventListener("click", async e => { const b = e.target.closest("[data-eqdone]"); if (!b) return; const x = EQ.docs[b.dataset.eqdone]; if (!x) return;
-      if (!confirm(`Mark "${x.name}" as serviced and remove this note?`)) return;
-      try { await FB.db.collection("eq").doc(x.id).delete(); delete EQ.docs[x.id]; eqDraw(); dashEqPaint(); toast("✓ Marked serviced", 2500); }
-      catch(_){ toast("Couldn't remove it. Check your signal.", 3500); } }); }
+    sec.addEventListener("click", async e => { const b = e.target.closest("[data-eqdone]"); if (!b) return; const x = EQ.docs[b.dataset.eqdone]; if (x) eqDone(x); }); }
   const bc = doc.body.className, pick = /\bsvc-salt\b/.test(bc) ? "snow" : /\bsvc-disposal\b/.test(bc) ? "disposal" : /\bsvc-commercial\b/.test(bc) ? "commercial" : /\bsvc-services\b/.test(bc) ? "services" : "all";
   const L = Object.values(EQ.docs).filter(x => x && x.t && (pick === "all" || (x.sec || "snow") === pick))
     .sort((a, b) => ((b.pri === "urgent") - (a.pri === "urgent")) || b.t - a.t);
@@ -6195,6 +6191,345 @@ function dashEqPaint(){
 }
 setInterval(() => { const p = $("#dashPane"); if (p && p.style.display !== "none" && isAdminNow()){ FB.want = true; if (!FB.db) fbStart();
   if (eqReady() && !EQ.un.length && (!EQ.off || Date.now() - EQ.off > 60e3)) eqListen(); dashEqPaint(); } }, 2000);
+
+// 📋 Inspection (☰ menu, employees only): Ontario daily vehicle inspection (O. Reg. 199/07, Schedule 1).
+// Firestore "insp", add-only (nothing is ever changed or deleted from here):
+//   k "r" = signed report · k "a" = defect found later in the shift · k "f" = repair logged by an admin / mechanic.
+//   o = the phone that made the report, rt = inspection time (on every record, so a month loads with its later defects and repairs), st = server receipt time.
+// Every defect also becomes an Equipment note ("eq"): major = 🔴 Urgent, minor = 🟠 soon. Reports save on the phone first and send when there is signal.
+const INSP_S1 = [
+[1,"Air Brake System",["a) audible air leak.","b) slow air pressure build-up rate."],["a) pushrod stroke of any brake exceeds the adjustment limit. [1]","b) air loss rate exceeds prescribed limit. [2]","c) inoperative towing vehicle (tractor) protection system.","d) low air warning system fails or system is activated.","e) inoperative service, parking or emergency brake."]],
+[2,"Cab",["a) occupant compartment door fails to open."],["a) any cab or sleeper door fails to close securely."]],
+[3,"Cargo Securement",["a) insecure or improper load covering."],["a) insecure cargo.","b) absence, failure, malfunction or deterioration of required cargo securement device or load covering. [3]"]],
+[4,"Coupling Devices",["a) coupler or mounting has loose or missing fastener."],["a) coupler is insecure or movement exceeds prescribed limit. [4]","b) coupling or locking mechanism is damaged or fails to lock.","c) defective, incorrect or missing safety chain or cable."]],
+[5,"Dangerous Goods",[],["a) dangerous goods requirements not met. [5]"]],
+[6,"Driver Controls",["a) accelerator pedal, clutch, gauges, audible and visual indicators or instruments fail to function properly."],[]],
+[7,"Driver Seat",["a) seat is damaged or fails to remain in set position."],["a) seatbelt or tether belt is insecure, missing or malfunctions."]],
+[8,"Electric Brake System",["a) loose or insecure wiring or electrical connection."],["a) inoperative breakaway device.","b) inoperative brake."]],
+[9,"Emergency Equipment and Safety Devices",["a) emergency equipment is missing, damaged or defective."],[]],
+[10,"Exhaust System",["a) exhaust leak, except as described in Column 3."],["a) leak that causes exhaust gas to enter the occupant compartment."]],
+[11,"Frame and Cargo Body",["a) damaged frame or cargo body."],["a) visibly shifted, cracked, collapsing or sagging frame member."]],
+[12,"Fuel System",["a) missing fuel tank cap."],["a) insecure fuel tank.","b) dripping fuel leak."]],
+[13,"General",[],["a) serious damage or deterioration that is noticeable and may affect the vehicle’s safe operation."]],
+[14,"Glass and Mirrors",["a) required mirror [6] or window glass fails to provide the required view [7] to the driver as a result of being cracked, broken, damaged, missing or maladjusted.","b) required mirror [6] or glass has broken or damaged attachments onto vehicle body."],[]],
+[15,"Heater / Defroster",["a) control or system failure."],["a) defroster fails to provide unobstructed view through the windshield."]],
+[16,"Horn",["a) vehicle has no operative horn."],[]],
+[17,"Hydraulic Brake System",["a) brake fluid level is below indicated minimum level."],["a) brake boost or power assist is not operative.","b) brake fluid leak.","c) brake pedal fade or insufficient brake pedal reserve.","d) activated (other than anti-lock braking system) warning device.","e) brake fluid reservoir is less than 1/4 full.","f) parking brake is inoperative."]],
+[18,"Lamps and Reflectors",["a) required lamp does not function as intended. [8]","b) required reflector is missing or partially missing. [9]"],["When use of lamps is required: a) failure of both low-beam headlamps.","When use of lamps is required: b) failure of both rearmost tail lamps.","At all times: a) failure of a rearmost turn-indicator lamp.","At all times: b) failure of both rearmost brake lamps."]],
+[19,"Steering",["a) steering wheel lash (free-play) is greater than normal."],["a) steering wheel is insecure, or does not respond normally.","b) steering wheel lash (free-play) exceeds prescribed limit. [10]"]],
+[20,"Suspension System",["a) air leak in air suspension system.","b) a broken spring leaf.","c) suspension fastener is loose, missing or broken."],["a) damaged (patched, cut, bruised, cracked to braid or deflated) air bag or insecurely mounted air bag.","b) cracked or broken main spring leaf or more than one broken spring leaf in any spring assembly.","c) part of spring leaf or suspension is missing, shifted out of place or is in contact with another vehicle component.","d) loose U-bolt."]],
+[21,"Tires",["a) damaged tread or sidewall of tire.","b) tire leaking, if leak cannot be heard."],["a) flat tire.","a.1) tire leaking, if leak can be felt or heard.","b) tire tread depth is less than wear limit. [11]","c) tire is in contact with another tire or any vehicle component other than mud-flap.","d) tire is marked ‘Not for highway use’.","e) tire has exposed cords in the tread or outer sidewall area."]],
+[22,"Wheels, Hubs and Fasteners",["a) hub oil below minimum level (when fitted with sight glass).","b) leaking wheel seal."],["a) wheel has loose, missing or ineffective fastener.","b) damaged, cracked or broken wheel, rim or attaching part.","c) evidence of imminent wheel, hub or bearing failure."]],
+[23,"Windshield Wiper / Washer",["a) control or system malfunction.","b) wiper blade is damaged, missing or fails to adequately clear driver’s field of vision."],["When use of wipers or washer is required: a) wiper or washer fails to adequately clear driver’s field of vision in area swept by driver’s side wiper."]]
+];
+const INSP_GROUPS=[
+["Cab & controls",[2,6,7,14,15,16,23]],
+["Brakes & steering",[1,8,17,19]],
+["Wheels & suspension",[20,21,22]],
+["Body, lights & fluid systems",[10,11,12,13,18]],
+["Load, connections & safety",[3,4,5,9]]
+];
+const INSP_NOTES=[
+"Brake adjustment limits: Reg. 587, s. 5.",
+"Air loss limits: O. Reg. 199/07, Schedule 7.",
+"Cargo and load covering: HTA s. 111; O. Reg. 363/04; Reg. 577.",
+"Fifth-wheel fore/aft movement limit: 12.7 mm between upper and lower halves.",
+"Dangerous goods: Dangerous Goods Transportation Act and federal Transportation of Dangerous Goods Act, 1992.",
+"Mirrors: HTA s. 66.",
+"Required view: HTA ss. 66, 74 and O. Reg. 199/07, Schedule 7, s. 1.",
+"Lamps: HTA s. 62.",
+"Reflectors: HTA s. 103.",
+"Steering free-play limits: O. Reg. 199/07, Schedule 7.",
+"Tire wear limits: Reg. 625, s. 3."
+];
+function inspParseT(v){let t=Date.parse(v+"Z");if(!Number.isFinite(t))return NaN;for(let i=0;i<3;i++){const p=new Intl.DateTimeFormat("en-CA",{timeZone:"America/Toronto",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date(t));const o=Object.fromEntries(p.map(x=>[x.type,x.value]));const shown=Date.parse(o.year+"-"+o.month+"-"+o.day+"T"+o.hour+":"+o.minute+"Z");const delta=Date.parse(v+"Z")-shown;if(delta===0)return t;t+=delta;}return NaN;}
+const INSP_VER = "EW-S1-2026-12-21", INSP_OP = "East-West Disposal Services Ltd.", INSP_DAY = 864e5, INSP_MONTHS = 24;
+const INSP_DECL = "I inspected the vehicle(s) in accordance with Ontario Regulation 199/07 and checked every applicable Schedule 1 system and component. All major and minor defects found have been recorded.";
+const INSP_L = "routemaps:insp", INSP_Q = "routemaps:inspQ", INSP_D = "routemaps:inspDraft", INSP_U = "routemaps:inspUnits";
+const INSP = {un: null, off: 0, busy: false, view: "home", rid: "", step: 1, adding: false, back: "home"};
+const INSPA = {ym: "", docs: {}, un: null, filt: "all", q: "", rid: "", off: 0, ready: false, from: ""};   // admin: one month at a time
+const INSPW = {docs: {}, un: null, off: 0, ready: false};                                             // admin dashboard: the last 7 days
+const inspCan = () => !isAdminNow() && !!(ACCESS && ACCESS.role === "crew" && (ACCESS.kind || "driver") !== "guest");
+const inspWhen = t => new Date(t).toLocaleString("en-CA", {dateStyle: "medium", timeStyle: "short", timeZone: "America/Toronto"}) + " ET";
+const inspNowIn = () => { const o = Object.fromEntries(new Intl.DateTimeFormat("en-CA", {timeZone: "America/Toronto", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23"}).formatToParts(new Date()).map(x => [x.type, x.value])); return `${o.year}-${o.month}-${o.day}T${o.hour}:${o.minute}`; };
+const inspVeh = (r, v) => { const n = String((v === "trailer" ? r.tUnit || r.tPlate : r.unit) || "").trim(), w = v === "trailer" ? "Trailer" : "Truck"; return new RegExp("^" + w, "i").test(n) ? n : w + " " + n; };
+const inspTidy = (id, d) => { const x = Object.assign({}, d, {id}); if (x.st && x.st.toMillis) x.st = x.st.toMillis(); else if (typeof x.st !== "number") delete x.st; return x; };
+// ---- on this phone: the last reports (readable offline at the roadside) and what still has to be sent
+const inspLocal = () => lsGet(INSP_L) || {}, inspQ = () => lsGet(INSP_Q) || [];
+function inspKeep(add){   // true only if the phone really saved it (a full phone must not look like a saved report)
+  const m = Object.assign(inspLocal(), add), waiting = new Set(inspQ().map(x => x.id));
+  const keep = new Set(Object.values(m).filter(x => x.k === "r").sort((a, b) => b.rt - a.rt).slice(0, 60).map(x => x.id)), out = {};
+  Object.values(m).forEach(x => { if (keep.has(x.rid || x.id) || waiting.has(x.id)) out[x.id] = x; });
+  lsSet(INSP_L, out); const back = inspLocal(); return Object.keys(add).every(k => !out[k] || !!back[k]);
+}
+function inspQueue(items){ const q = inspQ().concat(items); lsSet(INSP_Q, q); const have = new Set(inspQ().map(x => x.id)); return items.every(x => have.has(x.id)); }
+// Same id every time, so a retry after a lost answer can't make a second copy
+async function inspPut(col, id, d){
+  const ref = FB.db.collection(col).doc(id), late = ms => new Promise((_, no) => setTimeout(() => no(new Error("timeout")), ms));
+  try { await Promise.race([ref.set(d), late(20000)]); }
+  catch(e){ if (!e || e.code !== "permission-denied") throw e;
+    let there = false; try { there = (await Promise.race([ref.get({source: "server"}), late(10000)])).exists; } catch(_){} if (!there) throw e; }
+}
+async function inspFlush(){
+  const q = inspQ(); if (!q.length || INSP.busy || !navigator.onLine) return;
+  FB.want = true; if (!FB.db) fbStart(); if (!eqReady()) return;
+  if (INSP.off && Date.now() - INSP.off < 60e3) return;
+  INSP.busy = true; let sent = 0, denied = false;
+  try {
+    for (const it of q){
+      const uid0 = window.firebase.auth().currentUser.uid, d = Object.assign({}, it.d, {u: uid0});
+      if (it.col === "insp"){ d.o = uid0; d.st = window.firebase.firestore.FieldValue.serverTimestamp(); }
+      try { await inspPut(it.col, it.id, d); lsSet(INSP_Q, inspQ().filter(x => x.id !== it.id)); sent++; }
+      catch(e){ console.warn("[firebase insp]", it.col, e && (e.code || e.message)); if (e && e.code === "permission-denied"){ denied = true; continue; } break; }
+    }
+  } finally { INSP.busy = false; INSP.off = denied ? Date.now() : 0; }
+  if (sent && !inspQ().length) toast("✓ Inspection sent to the office", 3000);
+  if (sent || denied) inspRedraw();
+}
+setInterval(inspFlush, 5000); addEventListener("online", () => setTimeout(inspFlush, 1500));
+function inspListen(){ if (INSP.un || !eqReady() || !inspCan()) return;
+  INSP.un = FB.db.collection("insp").where("o", "==", window.firebase.auth().currentUser.uid).onSnapshot(sn => {
+    const add = {}, cut = Date.now() - 45 * INSP_DAY; sn.docChanges().forEach(c => { if (c.type !== "removed" && !c.doc.metadata.hasPendingWrites && c.doc.data().rt > cut) add[c.doc.id] = inspTidy(c.doc.id, c.doc.data()); });
+    if (Object.keys(add).length){ inspKeep(add); inspRedraw(); }
+  }, e => { console.warn("[firebase insp]", e && e.code); INSP.un = null; INSP.lOff = Date.now(); });
+}
+// ---- one report put together from its records
+function inspReports(docs){
+  const by = {}; Object.values(docs).forEach(x => { if (x.k === "r") by[x.id] = {id: x.id, r: x, defs: (x.def || []).map((d, i) => Object.assign({}, d, {n: i, t: x.rt}))}; });
+  Object.values(docs).forEach(x => { const p = by[x.rid]; if (!p) return; if (x.k === "a") p.defs.push(Object.assign({}, x.def, {n: x.n, t: x.t, rec: x.rec, by: x.by, later: true})); });
+  Object.values(docs).forEach(x => { const p = by[x.rid]; if (!p || x.k !== "f") return; const d = p.defs.find(y => y.n === x.n); if (d) d.fix = {by: x.by, t: x.t, note: x.note || ""}; });
+  return Object.values(by).map(p => { p.defs.sort((a, b) => a.n - b.n); return p; }).sort((a, b) => b.r.rt - a.r.rt);
+}
+function inspState(p){
+  const open = p.defs.filter(d => !d.fix), maj = open.some(d => d.sev === "major"), exp = Date.now() >= p.r.rt + INSP_DAY;
+  if (maj) return {c: "bad", ic: "⛔", t: "DO NOT OPERATE", s: "Major defect. It must be repaired before the vehicle is used."};
+  if (open.length) return {c: "warn", ic: "⚠️", t: "Minor defect recorded", s: exp ? "The 24 hours have ended. A new inspection is required." : "On the Equipment list for the mechanics to fix."};
+  if (exp) return {c: "old", ic: "🕓", t: "Expired", s: "The 24 hours have ended. A new inspection is required."};
+  return p.defs.length ? {c: "good", ic: "✓", t: "Defects repaired", s: "Every defect on this report is marked repaired."} : {c: "good", ic: "✓", t: "No defects found", s: "Valid for 24 hours from the inspection. Keep checking during the shift."};
+}
+// For the office the word that matters is what was found, not that yesterday's report has run out
+function inspTag(p){ const o = p.defs.filter(d => !d.fix), maj = o.filter(d => d.sev === "major").length;
+  return maj ? ["bad", `${maj} major`] : o.length ? ["warn", `${o.length} minor`] : p.defs.length ? ["good", "Repaired"] : ["good", "No defects"]; }
+const inspSev = d => `<span class="in-sev ${d.sev}">${d.sev === "major" ? "MAJOR" : "MINOR"}</span>`;
+function inspDefs(p){ return p.defs.map(d => `<div class="in-def ${d.sev}"><div>${inspSev(d)} <strong>${esc(inspVeh(p.r, d.veh))} · ${esc(d.comp)}</strong></div>
+    <div>${esc(d.text)}</div><div class="in-sub">${esc(d.det)}</div>
+    ${d.later ? `<div class="in-sub">Found after the inspection: ${esc(inspWhen(d.t))} · recorded ${esc(inspWhen(d.rec))} · ${esc(d.by || "")}</div>` : ""}
+    ${d.fix ? `<div class="in-fix">✓ Repaired ${esc(inspWhen(d.fix.t))} · ${esc(d.fix.by || "")}${d.fix.note ? " · " + esc(d.fix.note) : ""}</div>` : ""}</div>`).join(""); }
+function inspBody(p){
+  const r = p.r, st = inspState(p), row = (a, b) => `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`;
+  return `<div class="in-st ${st.c}"><strong>${st.ic} <span>${st.t}</span></strong><div>${st.s}</div></div>
+    <dl class="in-dl">${row("Operator", r.op)}${row("Inspector", r.insp)}${r.by && r.by !== r.insp ? row("Submitted by", r.by) : ""}${row("Truck", inspVeh(r, "truck") + (r.make ? " · " + r.make : ""))}${row("Truck plate", r.plate + " / " + r.jur)}
+      ${r.trailer ? row("Trailer", (r.tUnit ? r.tUnit + " · " : "") + r.tPlate + " / " + r.tJur) : row("Trailer", "None")}${row("Odometer", Number(r.odo).toLocaleString("en-CA") + " km")}${row("Inspected", inspWhen(r.rt))}${row("Valid until", inspWhen(r.rt + INSP_DAY))}${row("Location", r.loc)}</dl>
+    <h4>Defects</h4>${p.defs.some(d => !d.later) ? "" : `<p><strong>No major or minor defects were found at the inspection.</strong></p>`}${inspDefs(p)}
+    <h4>Declaration</h4><p>${esc(r.decl)}</p><p class="in-sub">Certified by ${esc(r.insp)} · ${esc(inspWhen(r.cert))}<br>Schedule version ${esc(r.ver)} · Report ${esc(p.id)}${r.st ? "<br>Received by the office " + esc(inspWhen(r.st)) : ""}</p>`;
+}
+const inspS1 = () => `<p class="in-sub">Ontario Regulation 199/07 · Schedule 1 · Daily inspection of trucks, tractors and trailers</p>` + INSP_S1.map(s => `<div class="in-s1"><strong>${s[0]}. ${esc(s[1])}</strong><div class="in-2"><div><em>Minor defects</em>${s[2].map(x => `<p>${esc(x)}</p>`).join("") || "<p>None listed</p>"}</div><div><em>Major defects</em>${s[3].map(x => `<p>${esc(x)}</p>`).join("") || "<p>None listed</p>"}</div></div></div>`).join("")
+  + `<h4>Notes</h4>` + INSP_NOTES.map((n, i) => `<p class="in-sub">[${i + 1}] ${esc(n)}</p>`).join("");
+function inspPrint(p){
+  const f = document.createElement("iframe"); f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0"; f.title = "Print";
+  f.srcdoc = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Inspection ${esc(inspVeh(p.r, "truck"))}</title><style>body{font:12pt/1.4 Arial,sans-serif;color:#000;margin:0}h1{font-size:17pt;margin:0 0 2pt}h4{margin:12pt 0 4pt}dl{display:grid;grid-template-columns:1fr 1fr;gap:4pt 14pt}dt{font-size:9pt;color:#444}dd{margin:0;font-weight:bold}.in-st{border:2pt solid #000;padding:6pt;margin:8pt 0}.in-def{border-left:3pt solid #000;padding:3pt 8pt;margin:6pt 0;break-inside:avoid}.in-sev{border:1pt solid #000;padding:0 4pt;font-size:9pt;font-weight:bold}.in-sub{font-size:10pt;color:#333}.in-s1{break-inside:avoid;margin:7pt 0;font-size:9.5pt}.in-2{display:grid;grid-template-columns:1fr 1fr;gap:12pt}.in-s1 p{margin:1pt 0}.sig{margin-top:26pt;border-top:1pt solid #000;width:60%;padding-top:3pt}.s1{break-before:page}</style>
+    <h1>Daily vehicle inspection report</h1><div>${esc(INSP_OP)} · O. Reg. 199/07</div>${inspBody(p)}<div class="sig">Signature</div><div class="s1"><h1>Schedule 1</h1>${inspS1()}</div></html>`;
+  f.onload = () => { try { f.contentWindow.focus(); f.contentWindow.print(); } catch(e){ toast("Printing isn't available on this phone.", 3500); } setTimeout(() => f.remove(), 60000); };
+  document.body.appendChild(f);
+}
+// ---- employee screens
+const inspDraft = () => { const u = lsGet("routemaps:driver") || {}, unit = String(u.truck || (ACCESS && ACCESS.truck) || "").replace(/^truck\s*/i, ""), k = (lsGet(INSP_U) || {})[unit.toLowerCase()] || {};
+  return {insp: pfMyName() || "", unit, plate: k.plate || "", jur: k.jur || "ON", make: k.make || "", odo: "", at: inspNowIn(), loc: "", trailer: false, tUnit: "", tPlate: "", tJur: "ON", groups: [], def: [], t0: Date.now(), who: pfMyName()}; };
+let inspDr = null;
+const inspSaveDr = () => lsSet(INSP_D, inspDr ? Object.assign({step: INSP.step}, inspDr) : null);
+const inspMine = () => inspReports(inspLocal());
+function openInspection(){
+  if (!inspCan()) return;
+  FB.want = true; if (!FB.db) fbStart(); else inspListen();
+  INSP.view = "home"; INSP.adding = false; inspDraw(true);
+}
+function inspRedraw(){   // new data arrived: refresh, unless someone is filling something in
+  if ($("#inspMark") && (INSP.view === "home" || (INSP.view === "report" && !INSP.adding))) inspDraw();
+  if ($("#inspaMark")) inspaDraw();
+}
+setInterval(() => { if ($("#inspMark") && eqReady() && (!INSP.lOff || Date.now() - INSP.lOff > 60e3)) inspListen(); }, 2000);
+const inspErr = m => { const e = $("#inErr"); if (e){ e.textContent = m; e.scrollIntoView({block: "center"}); } };
+const inspF = (id, label, v, attrs = "", wide) => `<label class="in-f${wide ? " wide" : ""}"><span>${label}</span><input id="${id}" value="${esc(v)}" ${attrs}></label>`;
+function inspDraw(top){
+  const d = $("#dlg"), v = INSP.view, w = {home: inspHome, form: () => [inspStep1, inspStep2, inspStep3][INSP.step - 1](), report: inspReport, s1: () => `<button type="button" class="btn" id="inBack">‹ Go back</button>${inspS1()}`}[v]();
+  const sb = $("#dlg > .dlg"), y = sb ? sb.scrollTop : 0;
+  $("#dlgBody").innerHTML = `<h3 id="inspMark">📋 Inspection</h3><div class="in">${w}</div>`;
+  if (!d.open) d.showModal(); if (sb) sb.scrollTop = top ? 0 : y;
+  inspWire();
+}
+function inspHome(){
+  const L = inspMine(), wait = new Set(inspQ().filter(x => x.col === "insp").map(x => x.d.rid || x.id)), dr = lsGet(INSP_D), live = dr && dr.who === pfMyName() && Date.now() - dr.t0 < INSP_DAY;
+  const defWait = inspQ().filter(x => x.col === "eq").length;
+  return `${inspQ().length ? `<div class="in-st warn"><strong>⏳ <span>Waiting to send</span></strong><div>Saved on this phone. It sends by itself when there is signal.</div>${defWait ? `<div><b>The mechanics haven't received the defect yet. Call the office.</b></div>` : ""}</div>` : ""}
+    <button type="button" class="btn primary svc-go" id="inNew">＋ Start inspection</button>
+    ${live ? `<button type="button" class="btn svc-go" id="inResume">Continue unfinished inspection</button>` : ""}
+    <button type="button" class="btn svc-go" id="inS1">Read Schedule 1</button>
+    <h4>Reports on this phone</h4>
+    ${L.map(p => { const s = inspState(p); return `<button type="button" class="in-row ${s.c}" data-rid="${esc(p.id)}"><span><strong>${esc(inspVeh(p.r, "truck"))} · ${esc(p.r.plate)}</strong><small>${esc(inspWhen(p.r.rt))} · ${esc(p.r.insp)}</small></span><span class="in-tag ${s.c}">${s.t}</span>${wait.has(p.id) ? `<span class="in-tag old">Not sent yet</span>` : ""}</button>`; }).join("") || `<p class="in-sub">Your inspections show here after you submit them.</p>`}`;
+}
+const inspBar = () => `<div class="in-steps">${["Vehicle", "Walkaround", "Certify"].map((s, i) => `<span class="${i + 1 === INSP.step ? "on" : i + 1 < INSP.step ? "ok" : ""}"><b>${i + 1}</b> <i>${s}</i></span>`).join("")}</div>`;
+function inspStep1(){ const x = inspDr;
+  return inspBar() + `<div class="svc-card"><div class="in-g">
+    ${inspF("inInsp", "Inspector's full name", x.insp, 'maxlength="80" autocomplete="name"', 1)}
+    ${inspF("inUnit", "Truck #", x.unit, 'maxlength="30" placeholder="e.g. 125"')}${inspF("inMake", "Make (optional)", x.make, 'maxlength="40"')}
+    ${inspF("inPlate", "Truck plate", x.plate, 'maxlength="15" autocapitalize="characters"')}${inspF("inJur", "Province / state", x.jur, 'maxlength="20" autocapitalize="characters"')}
+    ${inspF("inOdo", "Odometer (km)", x.odo, 'type="number" min="0" step="1" inputmode="numeric"')}${inspF("inAt", "Date and time inspected", x.at, 'type="datetime-local"')}
+    ${inspF("inLoc", "Inspection location", x.loc, 'maxlength="160" placeholder="City, town or highway"', 1)}
+    <div class="wide in-btns"><button type="button" class="btn" id="inYard">Hymus yard</button><button type="button" class="btn" id="inGps">📍 Use my location</button></div>
+    <label class="in-chk wide"><input type="checkbox" id="inTr"${x.trailer ? " checked" : ""}><span>Trailer attached</span></label>
+    <div class="wide in-g" id="inTrF"${x.trailer ? "" : " hidden"}>${inspF("inTU", "Trailer # (optional)", x.tUnit, 'maxlength="30"')}${inspF("inTP", "Trailer plate", x.tPlate, 'maxlength="15" autocapitalize="characters"')}${inspF("inTJ", "Trailer province / state", x.tJur, 'maxlength="20" autocapitalize="characters"')}</div>
+    </div><p id="inErr" role="alert"></p><button type="button" class="btn primary svc-go" id="inNext1">Next: walkaround</button></div>`; }
+const inspDefForm = (r, later) => `<div class="svc-card in-df" id="inDF"><h4>${later ? "Defect found during the shift" : "Add a defect"}</h4>
+    ${r.trailer ? `<label class="in-f"><span>Which vehicle?</span><select id="dfV"><option value="truck">Truck</option><option value="trailer">Trailer</option></select></label>` : ""}
+    <label class="in-f"><span>Part of the vehicle</span><select id="dfP"><option value="">Choose a part</option>${INSP_S1.map(s => `<option value="${s[0]}">${s[0]}. ${esc(s[1])}</option>`).join("")}</select></label>
+    <label class="in-f"><span>What is wrong?</span><select id="dfC" disabled><option value="">Choose a part first</option></select></label>
+    <div id="dfS"></div>
+    <label class="in-f"><span>Where and what did you see?</span><textarea id="dfD" maxlength="600" placeholder="e.g. Left rear tire, outer sidewall"></textarea></label>
+    ${later ? inspF("dfT", "When was it found?", inspNowIn(), 'type="datetime-local"') : ""}
+    <p id="inErr" role="alert"></p><div class="in-btns"><button type="button" class="btn" id="dfX">✕ Cancel</button><button type="button" class="btn primary" id="dfOk">${later ? "Send defect" : "Save defect"}</button></div></div>`;
+function inspStep2(){ const x = inspDr;
+  return inspBar() + `<p>Walk around the vehicle and check each group. Tick a group only after you have checked it. Add every defect you find.</p>
+    ${INSP_GROUPS.map((g, i) => `<label class="in-grp"><input type="checkbox" data-g="${i}"${x.groups.includes(i) ? " checked" : ""}><span><strong>${esc(g[0])}</strong><small>${g[1].map(n => esc(INSP_S1.find(s => s[0] === n)[1])).join(", ")}</small></span></label>`).join("")}
+    <h4>Defects</h4>${x.def.map((d, i) => `<div class="in-def ${d.sev}"><div>${inspSev(d)} <strong>${esc(inspVeh(x, d.veh))} · ${esc(d.comp)}</strong></div><div>${esc(d.text)}</div><div class="in-sub">${esc(d.det)}</div><button type="button" class="btn" data-rm="${i}">Remove</button></div>`).join("") || `<p class="in-sub">None added.</p>`}
+    ${INSP.adding ? inspDefForm(x, false) : `<button type="button" class="btn svc-go" id="inAdd">＋ Add a defect</button><p id="inErr" role="alert"></p>
+    <div class="in-btns"><button type="button" class="btn" id="inPrev">‹ Previous</button><button type="button" class="btn" id="inS1">Read Schedule 1</button><button type="button" class="btn primary" id="inNext2">Next: certify</button></div>`}`; }
+const inspDoc = x => ({k: "r", rt: x.rt, by: String(pfMyName() || "Crew").slice(0, 80), op: INSP_OP, insp: x.insp, unit: x.unit, plate: x.plate, jur: x.jur, make: x.make, odo: x.odo, loc: x.loc, trailer: !!x.trailer, tUnit: x.trailer ? x.tUnit : "", tPlate: x.trailer ? x.tPlate : "", tJur: x.trailer ? x.tJur : "",
+  sec: eqSecNow(), groups: INSP_GROUPS.map(g => g[0]), def: x.def, decl: INSP_DECL, cert: Date.now(), ver: INSP_VER, app: APP_VER});
+function inspStep3(){ const x = inspDr, maj = x.def.some(d => d.sev === "major"), row = (a, b) => `<div><dt>${a}</dt><dd>${esc(b)}</dd></div>`;
+  return inspBar() + `<div class="svc-card"><dl class="in-dl">${row("Inspector", x.insp)}${row("Truck", inspVeh(x, "truck"))}${row("Truck plate", x.plate + " / " + x.jur)}${x.trailer ? row("Trailer", (x.tUnit ? x.tUnit + " · " : "") + x.tPlate + " / " + x.tJur) : ""}${row("Odometer", Number(x.odo).toLocaleString("en-CA") + " km")}${row("Inspected", inspWhen(x.rt))}${row("Location", x.loc)}</dl>
+    <h4>Defects</h4>${x.def.length ? inspDefs({r: x, defs: x.def}) : `<div class="in-st good"><strong>✓ <span>No major or minor defects were found.</span></strong></div>`}
+    ${maj ? `<div class="in-st bad"><strong>⛔ <span>DO NOT OPERATE</span></strong><div>Major defect. Submit this report and call the office right away.</div></div>` : ""}
+    <label class="in-chk"><input type="checkbox" id="inCert"><span>${esc(INSP_DECL)}</span></label><p id="inErr" role="alert"></p>
+    <div class="in-btns"><button type="button" class="btn" id="inPrev">‹ Previous</button><button type="button" class="btn primary" id="inSend">✓ Certify and submit</button></div></div>`; }
+function inspReport(){ const p = inspMine().find(y => y.id === INSP.rid); if (!p) return `<button type="button" class="btn" id="inBack">‹ Go back</button><p>That report isn't on this phone.</p>`;
+  const wait = inspQ().some(x => x.id === p.id || x.id.startsWith(p.id + "_"));
+  const defWait = inspQ().some(x => x.col === "eq" && x.id.startsWith(p.id + "_"));
+  return `<div class="in-btns"><button type="button" class="btn" id="inBack">‹ All reports</button><button type="button" class="btn" id="inS1">Read Schedule 1</button><button type="button" class="btn" id="inPrint">🖨 Print</button></div>
+    ${wait ? `<div class="in-st warn"><strong>⏳ <span>Waiting to send</span></strong><div>Saved on this phone. It sends by itself when there is signal.</div>${defWait ? `<div><b>The mechanics haven't received the defect yet. Call the office.</b></div>` : ""}</div>` : ""}
+    ${INSP.adding ? inspDefForm(p.r, true) : ""}<div class="svc-card">${inspBody(p)}</div>${INSP.adding ? "" : `<button type="button" class="btn svc-go" id="inLater">＋ Report a defect found since</button>`}`; }
+// Equipment note for one defect. Its id carries the report, so marking it repaired is written back on the report.
+const inspEq = (r, rid, d, n, t) => ({col: "eq", id: rid + "_d" + n, d: {by: String(r.insp || "Crew").slice(0, 80), name: inspVeh(r, d.veh).slice(0, 80), t,
+  desc: `[[${r.sec}:${d.sev === "major" ? "urgent" : "soon"}]] ${d.sev === "major" ? "MAJOR" : "MINOR"} DEFECT · Inspection\n${d.comp}: ${d.text}\n${d.det}\nPlate ${d.veh === "trailer" ? r.tPlate : r.plate}`.slice(0, 2000)}});
+function inspSend(btn){
+  const x = inspDr; if (!$("#inCert").checked) return inspErr("Tick the declaration first.");
+  if (Date.now() - x.rt >= INSP_DAY) return inspErr("This inspection is more than 24 hours old. Start a new one.");
+  btn.disabled = true;
+  const r = JSON.parse(JSON.stringify(inspDoc(x))), id = `insp_${r.rt}_${uid().replace(/[^a-z0-9]/gi, "")}`;
+  const q = r.def.map((d, n) => inspEq(r, id, d, n, Date.now())).concat([{col: "insp", id, d: r}]);
+  if (!inspQueue(q) || !inspKeep({[id]: Object.assign({id}, r)})){ const ids = new Set(q.map(y => y.id)); lsSet(INSP_Q, inspQ().filter(y => !ids.has(y.id))); btn.disabled = false; return inspErr("This phone couldn't save the report. Free up some space, or use a paper form."); }
+  const m = lsGet(INSP_U) || {}; m[r.unit.toLowerCase()] = {plate: r.plate, jur: r.jur, make: r.make}; lsSet(INSP_U, m);
+  inspDr = null; inspSaveDr(); INSP.view = "report"; INSP.rid = id; INSP.back = "home"; INSP.off = 0; inspDraw(true); inspFlush();
+}
+function inspGrab(){ if (!$("#inInsp")) return; const g = i => $(i).value.trim().replace(/\s+/g, " ");
+  Object.assign(inspDr, {insp: g("#inInsp"), unit: g("#inUnit"), make: g("#inMake"), plate: g("#inPlate").toUpperCase(), jur: g("#inJur").toUpperCase(), odo: g("#inOdo"), at: $("#inAt").value, loc: g("#inLoc"), trailer: $("#inTr").checked, tUnit: g("#inTU"), tPlate: g("#inTP").toUpperCase(), tJur: g("#inTJ").toUpperCase()}); inspSaveDr(); }
+function inspWire(){
+  const on = (q, f) => { const e = $(q); if (e) e.onclick = f; }, go = (v, st) => { INSP.view = v; if (st) INSP.step = st; INSP.adding = false; if (inspDr) inspSaveDr(); inspDraw(true); };
+  on("#inNew", () => { const dr = lsGet(INSP_D); if (dr && dr.who === pfMyName() && Date.now() - dr.t0 < INSP_DAY && (dr.groups.length || dr.def.length) && !confirm("Start over? The unfinished inspection will be cleared.")) return; inspDr = inspDraft(); go("form", 1); });
+  on("#inResume", () => { inspDr = lsGet(INSP_D); go("form", inspDr.step || 1); });
+  on("#inS1", () => { INSP.from = {v: INSP.view}; INSP.view = "s1"; inspDraw(true); });
+  on("#inBack", () => { if (INSP.view === "s1"){ INSP.view = (INSP.from || {}).v || "home"; inspDraw(true); } else go("home"); });
+  $("#dlgBody").querySelectorAll("[data-rid]").forEach(b => b.onclick = () => { INSP.rid = b.dataset.rid; go("report"); });
+  on("#inPrint", () => { const p = inspMine().find(y => y.id === INSP.rid); if (p) inspPrint(p); });
+  if ($("#inInsp")){
+    $("#dlgBody .in").oninput = inspGrab; $("#inTr").onchange = () => { $("#inTrF").hidden = !$("#inTr").checked; inspGrab(); };
+    $("#inUnit").onchange = () => { const k = (lsGet(INSP_U) || {})[$("#inUnit").value.trim().toLowerCase()] || {}; $("#inPlate").value = k.plate || ""; $("#inJur").value = k.jur || "ON"; $("#inMake").value = k.make || ""; inspGrab(); };   // never leave the last truck's plate on another truck
+    on("#inYard", () => { $("#inLoc").value = "201 Hymus Road, Toronto, ON"; inspGrab(); });
+    on("#inGps", async e => { const b = e.currentTarget; b.disabled = true; const pos = await gpsNow(), a = pos ? await reverse(pos) : ""; b.disabled = false; if (!$("#inLoc")) return;
+      if (a){ $("#inLoc").value = a.slice(0, 160); inspGrab(); } else inspErr("Couldn't get your location. Type it instead."); });
+    on("#inNext1", () => { inspGrab(); const x = inspDr, t = inspParseT(x.at), o = Number(x.odo);
+      if (!x.insp || !x.unit || !x.plate || !x.jur || !x.loc) return inspErr("Fill in the name, truck #, plate, province and location.");
+      if (x.odo === "" || !Number.isInteger(o) || o < 0) return inspErr("Enter the odometer in whole kilometres.");
+      if (!Number.isFinite(t) || t > Date.now() + 60e3 || Date.now() - t >= INSP_DAY) return inspErr("Enter when you inspected the vehicle, within the last 24 hours.");
+      if (x.trailer && (!x.tPlate || !x.tJur)) return inspErr("Enter the trailer's plate and province.");
+      const who = [x.unit, x.plate, x.jur, x.trailer, x.tUnit, x.tPlate, x.tJur].join("|");
+      if (x.key && x.key !== who && (x.groups.length || x.def.length)){ if (!confirm("The vehicle changed. The walkaround ticks and defects will be cleared.")) return; x.groups = []; x.def = []; }
+      x.key = who; x.rt = t; x.odo = o; go("form", 2); });
+  }
+  $("#dlgBody").querySelectorAll("[data-g]").forEach(c => c.onchange = () => { const i = +c.dataset.g; inspDr.groups = c.checked ? [...new Set([...inspDr.groups, i])] : inspDr.groups.filter(y => y !== i); inspSaveDr(); });
+  $("#dlgBody").querySelectorAll("[data-rm]").forEach(b => b.onclick = () => { inspDr.def.splice(+b.dataset.rm, 1); inspSaveDr(); inspDraw(); });
+  on("#inPrev", () => go("form", INSP.step - 1));
+  on("#inNext2", () => { if (inspDr.groups.length !== INSP_GROUPS.length) return inspErr("Check and tick all five groups first."); go("form", 3); });
+  on("#inSend", e => inspSend(e.currentTarget));
+  const addDf = () => { INSP.adding = true; inspDraw(); $("#inDF").scrollIntoView({block: "start"}); }; on("#inAdd", addDf); on("#inLater", addDf);
+  on("#dfX", () => { INSP.adding = false; inspDraw(); });
+  if ($("#dfP")){
+    $("#dfP").onchange = () => { const s = INSP_S1.find(y => y[0] === +$("#dfP").value); $("#dfC").disabled = !s; $("#dfS").innerHTML = "";
+      $("#dfC").innerHTML = s ? `<option value="">Choose the defect</option>` + [["minor", s[2]], ["major", s[3]]].map(([k, a]) => a.length ? `<optgroup label="${k.toUpperCase()}">${a.map((t, i) => `<option value="${k}:${i}">${esc(t)}</option>`).join("")}</optgroup>` : "").join("") : `<option value="">Choose a part first</option>`; };
+    $("#dfC").onchange = () => { const m = /^major/.test($("#dfC").value); $("#dfS").innerHTML = !$("#dfC").value ? "" : m ? `<div class="in-st bad"><strong>⛔ <span>DO NOT OPERATE</span></strong><div>Major defect. It must be repaired before the vehicle is used.</div></div>` : `<div class="in-st warn"><strong>⚠️ <span>Minor defect</span></strong></div>`; };
+    on("#dfOk", () => { const s = INSP_S1.find(y => y[0] === +$("#dfP").value), c = $("#dfC").value, det = $("#dfD").value.trim(); if (!s || !c || !det) return inspErr("Choose the part and the defect, then describe what you saw.");
+      const [sev, i] = c.split(":"), def = {veh: $("#dfV") ? $("#dfV").value : "truck", part: s[0], comp: s[1], sev, ref: `S1-${s[0]}-${sev}-${+i + 1}`, text: s[sev === "minor" ? 2 : 3][+i], det};
+      if (INSP.view === "form"){ inspDr.def.push(def); INSP.adding = false; inspSaveDr(); inspDraw(); return; }
+      const p = inspMine().find(y => y.id === INSP.rid), t = inspParseT($("#dfT").value); if (!Number.isFinite(t) || t > Date.now() + 60e3 || t < p.r.rt - 60e3) return inspErr("Enter when it was found, after the inspection and not in the future.");
+      const n = p.defs.reduce((a, d) => Math.max(a, d.n + 1), 0), id = p.id + "_a" + n, a = {k: "a", rid: p.id, rt: p.r.rt, n, t, rec: Date.now(), by: String(pfMyName() || p.r.insp).slice(0, 80), def}, q = [inspEq(Object.assign({}, p.r, {insp: a.by}), p.id, def, n, Date.now()), {col: "insp", id, d: a}];
+      if (!inspQueue(q) || !inspKeep({[id]: Object.assign({id}, a)})){ lsSet(INSP_Q, inspQ().filter(y => !q.some(z => z.id === y.id))); return inspErr("This phone couldn't save the report. Free up some space, or use a paper form."); }
+      INSP.adding = false; INSP.off = 0; inspDraw(true); inspFlush(); });
+  }
+}
+// ---- Equipment list: "Serviced". For an inspection defect the repair is written on the report first, then the note goes.
+async function eqDone(x){
+  const m = /^(insp_(\d+)_[a-z0-9]+)_d(\d+)$/i.exec(x.id); let note = "";
+  if (m){ note = prompt(`Mark "${x.name}" as repaired? It is recorded on the inspection report.\n\nWhat was done? (optional)`, ""); if (note === null) return; }
+  else if (!confirm(`Mark "${x.name}" as serviced and remove this note?`)) return;
+  let logged = true;
+  try {
+    if (m) try { await inspPut("insp", `${m[1]}_f${m[3]}`, {k: "f", rid: m[1], rt: +m[2], n: +m[3], o: x.u, u: window.firebase.auth().currentUser.uid, by: String(pfMyName() || "Office").slice(0, 80), t: Date.now(), note: note.trim().slice(0, 500), st: window.firebase.firestore.FieldValue.serverTimestamp()}); }
+      catch(e){ if (!e || e.code !== "permission-denied") throw e; logged = false; }
+    if (!logged){ toast("Couldn't record the repair on the report, so the note stays. The inspection rule isn't switched on in Firebase.", 5000); return; }
+    await FB.db.collection("eq").doc(x.id).delete(); delete EQ.docs[x.id]; eqDraw(); toast("✓ Marked serviced", 2500);
+  } catch(e){ toast("Couldn't remove it. Check your signal.", 3500); }
+}
+// ---- admin: reports live in the dashboard ("Vehicle inspections"), with every month of the last 24
+function inspWatch(W, from, to, cb){
+  if (W.un){ try { W.un(); } catch(e){} W.un = null; } W.docs = {}; W.ready = false; W.off = 0;
+  if (!eqReady() || !isAdminNow()) return;
+  W.un = FB.db.collection("insp").where("rt", ">=", from).where("rt", "<", to).onSnapshot(sn => { sn.docChanges().forEach(c => { if (c.type === "removed") delete W.docs[c.doc.id]; else W.docs[c.doc.id] = inspTidy(c.doc.id, c.doc.data()); }); W.ready = true; cb(); },
+    e => { console.warn("[firebase insp]", e && e.code); W.un = null; W.off = Date.now(); cb(); });
+}
+const inspYm = (back = 0) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - back); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); };
+function openInspReports(rid){
+  if (!isAdminNow()) return; PG.armed = Date.now(); FB.want = true; if (!FB.db) fbStart();
+  INSPA.rid = rid || ""; INSPA.q = ""; INSPA.filt = "all"; inspaMonth(rid ? (d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"))(new Date(+rid.split("_")[1])) : inspYm());
+  const d = $("#dlg"); $("#dlgBody").innerHTML = `<h3 id="inspaMark">📋 Inspection reports</h3><div class="in" id="inspaBox"></div>`; if (!d.open) d.showModal(); inspaDraw();
+}
+function inspaMonth(ym){ INSPA.ym = ym; const [y, m] = ym.split("-").map(Number); inspWatch(INSPA, +new Date(y, m - 1, 1), +new Date(y, m, 1), () => { if ($("#inspaMark")) inspaDraw(); }); }
+setInterval(() => { if ($("#inspaMark") && !INSPA.un && eqReady() && (!INSPA.off || Date.now() - INSPA.off > 60e3)) inspaMonth(INSPA.ym); else if (INSPA.un && !$("#inspaMark")){ INSPA.un(); INSPA.un = null; } }, 2000);
+$("#dlg").addEventListener("close", () => { if ($("#inspaMark")) $("#dlgBody").innerHTML = ""; });
+function inspaDraw(){
+  const box = $("#inspaBox"); if (!box) return; const all = inspReports(INSPA.docs), p = INSPA.rid && all.find(x => x.id === INSPA.rid);
+  if (INSPA.rid){
+    box.innerHTML = `<div class="in-btns"><button type="button" class="btn" id="iaBack">‹ All reports</button>${p ? `<button type="button" class="btn" id="iaPrint">🖨 Print</button>` : ""}</div><div class="svc-card">${p ? inspBody(p) : INSPA.ready ? "That report wasn't found." : "Loading…"}</div>`;
+    $("#iaBack").onclick = () => { INSPA.rid = ""; inspaDraw(); }; if (p) $("#iaPrint").onclick = () => inspPrint(p); return;
+  }
+  if (!$("#iaList")){
+    box.innerHTML = `<div class="in-tools"><select id="iaM" aria-label="Month">${Array.from({length: INSP_MONTHS + 1}, (_, i) => { const k = inspYm(i); return `<option value="${k}">${new Date(k + "-15T12:00").toLocaleDateString("en-CA", {month: "long", year: "numeric"})}</option>`; }).join("")}</select>
+      <input id="iaQ" type="search" placeholder="🔍 Search truck, plate or name" value="${esc(INSPA.q)}"></div>
+      <div class="eq-chips">${[["all", "All"], ["major", "Major defects"], ["minor", "Minor defects"], ["none", "No defects"]].map(([k, n]) => `<button type="button" data-iaf="${k}">${n} <b></b></button>`).join("")}</div><div id="iaList"></div>`;
+    $("#iaM").value = INSPA.ym; $("#iaM").onchange = () => { inspaMonth($("#iaM").value); inspaDraw(); }; $("#iaQ").oninput = () => { INSPA.q = $("#iaQ").value; inspaDraw(); };
+    box.querySelectorAll("[data-iaf]").forEach(b => b.onclick = () => { INSPA.filt = b.dataset.iaf; inspaDraw(); });
+  }
+  const has = (x, f) => f === "all" || (f === "none" ? !x.defs.length : x.defs.some(d => d.sev === f)), q = INSPA.q.trim().toLowerCase();
+  box.querySelectorAll("[data-iaf]").forEach(b => { const n = all.filter(x => has(x, b.dataset.iaf)).length; b.classList.toggle("on", b.dataset.iaf === INSPA.filt); b.querySelector("b").textContent = n || ""; });
+  const L = all.filter(x => has(x, INSPA.filt) && (!q || [x.r.unit, x.r.plate, x.r.tUnit, x.r.tPlate, x.r.insp, x.r.by, x.r.loc].join(" ").toLowerCase().includes(q)));
+  $("#iaList").innerHTML = L.map(x => { const t = inspTag(x); return `<button type="button" class="in-row ${t[0]}" data-ia="${esc(x.id)}"><span><strong>${esc(inspVeh(x.r, "truck"))} · ${esc(x.r.plate)}</strong><small>${esc(inspWhen(x.r.rt))} · ${esc(x.r.insp)}</small></span><span class="in-tag ${t[0]}">${t[1]}</span></button>`; }).join("")
+    || `<p class="in-sub">${INSPA.off ? "Inspection reports aren't switched on yet (Firebase rule)." : !INSPA.ready ? "Loading…" : all.length ? "Nothing matches." : "No inspections this month."}</p>`;
+  $("#iaList").querySelectorAll("[data-ia]").forEach(b => b.onclick = () => { INSPA.rid = b.dataset.ia; inspaDraw(); $("#dlg > .dlg").scrollTop = 0; });
+}
+function dashInspPaint(){
+  const pane = $("#dashPane"), fr = $("#dashFrame"); if (!pane || pane.style.display === "none" || !fr || !isAdminNow()) return;
+  let doc; try { doc = fr.contentDocument; } catch(e){ return; } const after = doc && (doc.getElementById("s-equip") || doc.getElementById("s-attention")); if (!after) return;
+  let sec = doc.getElementById("s-insp");
+  if (!sec){ sec = doc.createElement("section"); sec.id = "s-insp"; sec.className = "sec"; after.after(sec);
+    sec.addEventListener("click", e => { const b = e.target.closest("[data-insp]"); if (b) openInspReports(b.dataset.insp); }); }
+  const bc = doc.body.className, pick = /\bsvc-salt\b/.test(bc) ? "snow" : (/\bsvc-(disposal|commercial|services)\b/.exec(bc) || [])[1] || "all";
+  const L = inspReports(INSPW.docs).filter(p => pick === "all" || p.r.sec === pick), col = {bad: ["#fce8e6", "#b3261e"], warn: ["#fef3e0", "#9a4d00"], good: ["#e6f4ea", "#137333"]};
+  const html = `<div class="sec-h"><h2>📋 Vehicle inspections</h2><small style="color:var(--muted)">Last 7 days${L.length ? " · " + L.length : ""}</small></div><div class="sec">${L.slice(0, 6).map(p => { const t = inspTag(p), c = col[t[0]];
+      return `<div class="flag" data-insp="${esc(p.id)}" role="button" tabindex="0" style="cursor:pointer"><span class="ic" style="background:${c[0]};font-size:20px">📋</span><div style="flex:1;min-width:0"><b>${esc(inspVeh(p.r, "truck"))} <span style="font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;background:${c[0]};color:${c[1]}">${t[1]}</span></b><div><small>${esc(p.r.plate)} · ${esc(p.r.insp)} · ${esc(inspWhen(p.r.rt))}</small></div></div></div>`; }).join("")
+      || `<div class="flag" style="cursor:default"><span class="ic" style="background:#eef1f5;font-size:20px">📋</span><div><b>${INSPW.off ? "Inspection reports aren't switched on yet (Firebase rule)" : INSPW.ready ? "No inspections in the last 7 days" : "Connecting…"}</b></div></div>`}
+    <button type="button" data-insp="" style="margin-top:8px;font:600 14px Inter,sans-serif;padding:10px 14px;border-radius:10px;border:1px solid #1D3F8C;color:#1D3F8C;background:var(--card);cursor:pointer">All inspection reports (24 months)</button></div>`;
+  if (sec._h !== html){ sec.innerHTML = html; sec._h = html; }
+}
+setInterval(() => { const p = $("#dashPane"); if (p && p.style.display !== "none" && isAdminNow()){ if (!INSPW.un && eqReady() && (!INSPW.off || Date.now() - INSPW.off > 60e3)) inspWatch(INSPW, Date.now() - 7 * INSP_DAY, Date.now() + 2 * INSP_DAY, dashInspPaint); dashInspPaint(); }
+  else if (INSPW.un){ INSPW.un(); INSPW.un = null; } }, 2000);
 
 // Opening a share link (#map=...) loads that map as a separate copy
 window.addEventListener("hashchange", () => { if (/^#map=/.test(location.hash)) location.reload(); });

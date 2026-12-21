@@ -910,3 +910,28 @@ body:not(.sec-disposal):not(.sec-commercial):not(.sec-services).viewonly #hdrToo
   .emp-t td{border:0!important;padding:2px 0!important;text-align:left!important;position:static!important} .emp-t td[data-l]{display:flex;justify-content:space-between;gap:12px}
   .emp-t td[data-l]::before{content:attr(data-l);color:#6b7385;font-size:13px} .emp-t td.ldt-h::before{content:none} .emp-acts{justify-content:flex-start;margin:6px 0}
   .emp-t td.ldt-h{justify-content:flex-start!important;align-items:center;background:transparent!important;font-size:16px} .emp-tab{padding:6px 10px 8px;flex:1 1 0} .emp-r{width:100%;margin-left:0} }
+
+/* 📋 Inspection */
+body.viewonly #pxInsp{order:45} body:not(.viewonly) #pxInsp{display:none!important}
+body:not(.sec-disposal):not(.sec-commercial):not(.sec-services).viewonly #hdrTools > #pxInsp{order:4!important}
+.in{color:#1f2430;font-size:16px;line-height:1.45} .in h4{margin:18px 0 8px;font-size:17px} .in p{margin:8px 0}
+.in-sub{color:#565f70;font-size:14px} .in #inErr{color:#b3261e;font-weight:600;min-height:20px}
+.in .svc-go{margin-top:10px} .in-btns{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0} .in-btns .btn{min-height:46px} .in-btns .primary{margin-left:auto}
+.in-g{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px} .in-g[hidden]{display:none} .in .wide{grid-column:1/-1}
+.in-f{display:block;min-width:0} .in-f span{display:block} .in select,.in-tools input{width:100%;box-sizing:border-box;font:16px system-ui;padding:11px 13px;border:1.5px solid #c4c9d4;border-radius:12px;background:#fff;color:inherit}
+.in-f textarea{min-height:84px!important}
+.svc-card .in-chk,.in-grp{display:flex;gap:12px;align-items:flex-start;padding:12px;margin:10px 0;border:1.5px solid #c4c9d4;border-radius:12px;background:#fff;cursor:pointer;font-weight:600;font-size:15px;color:#1f2430}
+.svc-card .in-chk input,.in-grp input{width:24px;height:24px;margin:0;flex:none;accent-color:#188038} .in-grp:has(input:checked){border-color:#188038;background:#f0f8f2}
+.in-grp strong{display:block;font-size:16px} .in-grp small{font-weight:400;color:#565f70;font-size:14px}
+.in-steps{display:flex;gap:6px;margin:0 0 12px} .in-steps span{flex:1;text-align:center;padding:9px 4px;border-radius:10px;background:#e5eaf0;color:#4a5365;font-size:14px;font-weight:600} .in-steps i{font-style:normal}
+.in-steps .on{background:#14306E;color:#fff} .in-steps .ok{background:#d9efdf;color:#0f5c29}
+.in-st{border-radius:12px;padding:12px 14px;margin:10px 0;background:#eef1f5} .in-st strong{font-size:17px} .in-st.bad{background:#b3261e;color:#fff} .in-st.warn{background:#fef0d8;color:#6e3700} .in-st.good{background:#e0f3e6;color:#0f5c29}
+.in-dl{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px;margin:12px 0} .in-dl dt{font-size:13px;color:#565f70} .in-dl dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.in-def{border:1px solid #f0c78a;background:#fff9ef;border-radius:12px;padding:11px 13px;margin:8px 0;overflow-wrap:anywhere} .in-def.major{border-color:#e6a29c;background:#fff4f3} .in-def .btn{margin-top:8px}
+.in-sev{display:inline-block;font-size:12px;font-weight:800;padding:2px 8px;border-radius:999px;background:#9a4d00;color:#fff} .in-sev.major{background:#b3261e} .in-fix{color:#0f5c29;font-weight:600;font-size:14px;margin-top:4px}
+.in-row{display:flex;width:100%;align-items:center;gap:8px;text-align:left;font:inherit;color:inherit;background:#fff;border:1px solid #DDE5EC;border-radius:12px;padding:12px 14px;margin:8px 0;cursor:pointer;min-height:60px;flex-wrap:wrap} .in-row > span:first-child{flex:1 1 200px;min-width:0} .in-row small{display:block;color:#565f70;font-size:14px}
+.in-row.bad{border-color:#b3261e} .in-row.warn{border-color:#e0a24a}
+.in-tag{font-size:13px;font-weight:700;padding:4px 10px;border-radius:999px;background:#eef1f5;color:#4a5365;white-space:nowrap} .in-tag.bad{background:#fce8e6;color:#b3261e} .in-tag.warn{background:#fef0d8;color:#7a3f00} .in-tag.good{background:#e0f3e6;color:#0f5c29}
+.in-tools{display:grid;grid-template-columns:minmax(150px,220px) 1fr;gap:8px;margin-bottom:10px}
+.in-s1{background:#fff;border:1px solid #DDE5EC;border-radius:12px;padding:12px 14px;margin:8px 0} .in-2{display:grid;grid-template-columns:1fr 1fr;gap:14px;font-size:14px;margin-top:6px} .in-2 em{font-style:normal;font-weight:700;color:#7a3f00} .in-2 div + div em{color:#b3261e} .in-2 p{margin:4px 0}
+@media (max-width:480px){ .in-2,.in-tools{grid-template-columns:1fr} .in-steps span{font-size:13px} }
