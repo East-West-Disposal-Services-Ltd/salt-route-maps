@@ -182,7 +182,9 @@
   dialog#dlg.page.wide .tca-t{font-size:15px} dialog#dlg.page.wide .tca-t td,dialog#dlg.page.wide .tca-t th{padding-top:12px;padding-bottom:12px}
   dialog#dlg.page.wide .tca-tw{overflow:auto}
   .tca-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:-4px 0 12px}
-  .tca-top{position:relative;padding-right:112px}
+  .tca-top{position:relative;padding-right:250px}
+  .tca-tr{position:absolute;top:0;right:0;display:flex;gap:8px} .tca-tr .tca-filt{position:static}
+  @media (max-width:600px){ .tca-top{padding-right:0;padding-top:46px} }
   .tca-filt{position:absolute;top:0;right:0;border:1px solid var(--line);background:#fff;border-radius:10px;padding:7px 12px;font:600 14px system-ui;color:#3c4352;cursor:pointer}
   .tca-filt.on{border-color:#1a73e8;color:#1a73e8} .tca-filt b{display:inline-block;min-width:18px;border-radius:999px;background:#1a73e8;color:#fff;font-size:12px;text-align:center;margin-left:4px}
   .tca-secs{font-size:13px;font-weight:600;margin-top:4px;opacity:.95} .tca-sec{font-size:12.5px;color:#3c4352}

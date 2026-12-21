@@ -1464,7 +1464,7 @@ async function publishPins(){
   if (!n) return toast("No moved pins to publish. Disposal and Commercial stops come from the office databases automatically; drag a pin first to fix its spot.", 5000);
   toast("Publishing " + n + " pin" + (n === 1 ? "" : "s") + "…", 2500);
   const j = await adminApi("pins.save", {fix: pend});
-  if (j && j.ok){ localStorage.removeItem("routemaps:pinfixPending"); toast("✓ " + n + " pin" + (n === 1 ? "" : "s") + " published. Drivers get the new spot within a minute.", 4500); }
+  if (j && j.ok){ localStorage.removeItem("routemaps:pinfixPending"); toast("✓ " + n + " pin" + (n === 1 ? "" : "s") + " published. Employees get the new spot within a minute.", 4500); }
   else toast(j && j.error === "Unknown action" ? "This needs the updated Google script." : "Couldn't publish the pins: " + apiErr(j), 5000);
 }
 async function publishSite(){
@@ -1681,14 +1681,14 @@ async function openBulkSignin(G, arr){
     toast(`💬 Sign-in sent to ${sent} of ${ps.length}${bad.length ? " · failed: " + bad.join(", ") : ""}`, bad.length ? 8000 : 4000);
   };
 }
-// 👥 Drivers (admins): one place for every section, whichever section is open: ❄️ Snow · 🚛 Disposal · 🗑️ Commercial · 🎫 Others,
+// 👥 Employees (admins): one place for every section, whichever section is open: ❄️ Snow · 🚛 Disposal · 🗑️ Commercial · 🎫 Others,
 // each with its drivers and, under it, assigning that section's work (Disposal orders, Commercial routes, Commercial helpers).
 let DV_SEC = null;
 function dvTabs(sec, sub){
   const t = (k, l) => `<button type="button" class="dv-tab${sec === k ? " on" : ""}" data-dvsec="${k}">${l}</button>`;
   const s = (k, l) => `<button type="button" class="dv-sub${sub === k ? " on" : ""}" data-dvsub="${k}">${l}</button>`;
-  const subs = sec === "disposal" ? s("drivers", "👥 Drivers") + s("assign", "🚛 Assign today's orders")
-    : sec === "commercial" ? s("drivers", "👥 Drivers") + s("assign", "🚚 Assign routes") + s("helpers", "👷 Helpers") : "";
+  const subs = sec === "disposal" ? s("drivers", "👥 Employees") + s("assign", "🚛 Assign today's orders")
+    : sec === "commercial" ? s("drivers", "👥 Employees") + s("assign", "🚚 Assign routes") + s("helpers", "👷 Helpers") : "";
   return `<div class="dv-tabs">${t("snow", "❄️ Snow")}${t("disposal", "🚛 Disposal")}${t("commercial", "🗑️ Commercial")}${t("services", "🧰 Services")}${t("guests", "🎫 Others")}</div>${subs ? `<div class="dv-subs">${subs}</div>` : ""}`;
 }
 function dvWire(){
@@ -1706,12 +1706,12 @@ async function openDrivers(tab){
   DV_SEC = tab;
   if (tab === "disposal" || tab === "commercial" || tab === "services") return openSecDrivers(tab);
   tab = tab === "guests" ? "guests" : "drivers";
-  if (!logUrl()) return toast("Set up the completion log first (File → ⚙ Settings). Drivers are kept in that Google Sheet.", 5000);
+  if (!logUrl()) return toast("Set up the completion log first (File → ⚙ Settings). Employees are kept in that Google Sheet.", 5000);
   if (tab && tab !== DV_TAB){ DV_TAB = tab; DV_Q = ""; }
   const G = DV_TAB === "guests";
   const tabBtn = (k, label) => `<button class="btn ${DV_TAB === k ? "primary" : ""}" data-dvtab="${k}" style="flex:1;justify-content:center">${label}</button>`;
   const fld = "box-sizing:border-box;font-size:16px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;min-height:42px";
-  $("#dlgBody").innerHTML = `<h3>👥 Drivers</h3>${dvTabs(G ? "guests" : "snow")}
+  $("#dlgBody").innerHTML = `<h3>👥 Employees</h3>${dvTabs(G ? "guests" : "snow")}
     <button class="btn primary" id="dvBulk" style="width:100%;justify-content:center;min-height:44px;margin-bottom:8px">📤 Send sign-in to ${G ? "others" : "drivers"} (everyone or pick)</button>
     <div class="row" style="gap:8px;margin-bottom:4px;flex-wrap:nowrap">
       <input id="dvQ" type="search" value="${esc(DV_Q)}" placeholder="🔍 Search ${G ? "others" : "drivers"}" style="${fld};flex:1;min-width:0">
@@ -1790,7 +1790,7 @@ async function openDrivers(tab){
 async function openSecDrivers(sec){
   screenIs(openSecDrivers, arguments, "#sdAdd,#sdLoad");
   sec = sec || DV_SEC || window.__SECTION; DV_SEC = sec; const SN = SEC_NAME[sec], d = $("#dlg");
-  $("#dlgBody").innerHTML = `<h3>👥 Drivers</h3>${dvTabs(sec, "drivers")}<p id="sdLoad">Loading…</p><footer><button class="btn" id="sdClose">Close</button></footer>`;
+  $("#dlgBody").innerHTML = `<h3>👥 Employees</h3>${dvTabs(sec, "drivers")}<p id="sdLoad">Loading…</p><footer><button class="btn" id="sdClose">Close</button></footer>`;
   if (!d.open) d.showModal(); $("#sdClose").onclick = () => d.close(); dvWire();
   const j = await adminApi("drivers.list", {section: sec}); if (!d.open || DV_SEC !== sec || !$("#sdLoad")) return;
   if (!j || !j.ok){ $("#sdLoad").textContent = "Couldn't load the drivers: " + apiErr(j); return; }
@@ -1798,7 +1798,7 @@ async function openSecDrivers(sec){
   if (j.v < 4){ $("#sdLoad").innerHTML = "Separate driver lists for Snow, Disposal and Commercial need the updated Google Sheet script. Paste the new <b>Code.gs</b> and deploy a new version, then try again."; return; }
   const drs = (j.drivers || []).slice().sort((a, b) => a.name.localeCompare(b.name)), others = (j.others || []).slice().sort((a, b) => a.name.localeCompare(b.name));
   const card = inner => `<div style="border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0">${inner}</div>`;
-  $("#dlgBody").innerHTML = `<h3>👥 Drivers</h3>${dvTabs(sec, "drivers")}
+  $("#dlgBody").innerHTML = `<h3>👥 Employees</h3>${dvTabs(sec, "drivers")}
     <p style="margin-top:0;color:#6b7385;font-size:14px">Only ${SN} uses this list. Removing someone here doesn't remove them from the other sections. Name, PIN and phone are the person's own, so editing them changes them everywhere they drive.</p>
     <div style="max-height:52vh;overflow:auto">${drs.length ? drs.map((x, i) => card(`
       <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b style="font-size:16px">${esc(x.name)}</b>
@@ -2027,7 +2027,7 @@ async function resaveDrivers(){
   for (const x of j.drivers || []) await adminApi("drivers.save", {driver: {...x, runNames: accessPlain(x.runs, x.stops), keys: await accessKeys(ak, x.runs, x.stops)}});
   const g = await adminApi("guests.list");
   if (g && g.ok) for (const x of g.guests || []) await adminApi("guests.save", {guest: {...x, runNames: accessPlain(x.runs, x.stops), keys: await accessKeys(ak, x.runs, x.stops)}});
-  toast("Drivers updated with the new locks", 3000);
+  toast("Employees updated with the new locks", 3000);
 }
 // Drivers: pick up changes the office makes (runs added/removed, PIN changed, driver deleted)
 let RELOAD_AFTER_NAV = false;
@@ -3127,7 +3127,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-21 w";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-21 z";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3866,7 +3866,7 @@ function openTimecard(off, who){
     <div class="tc-tot"><div>Today<b>${hm(list.filter(x => x.s >= new Date().setHours(0,0,0,0)).reduce((t, x) => t + len(x), 0))}</b></div><div>This week<b>${hm(total)}</b></div></div>
     ${rows || `<p style="color:#6b7385">No shifts this week.</p>`}
     <p style="font-size:12.5px;color:#6b7385;margin-top:10px">${tcWho ? "From their phone, live. The office log stays the official record." : "Shifts started and ended on this phone. The office keeps the official log."}</p>
-    <footer>${tcWho ? `<button class="btn" id="tcBack">‹ ${tcBackTo === "cards" ? "Crew Time Cards" : "Employees"}</button>` : `<button class="btn" id="tcClock">⏱️ Clock</button>`}<button class="btn primary" id="tcOk">Close</button></footer>`;
+    <footer>${tcWho ? `<button class="btn" id="tcBack">‹ ${tcBackTo === "cards" ? "Crew Time Cards" : "Employee Hours"}</button>` : `<button class="btn" id="tcClock">⏱️ Clock</button>`}<button class="btn primary" id="tcOk">Close</button></footer>`;
   const d = $("#dlg"); if (!d.open) d.showModal(); $("#tcOk").onclick = () => d.close();
   $("#tcPrev").onclick = () => openTimecard(tcWeek - 1); $("#tcNext").onclick = () => { if (tcWeek < 0) openTimecard(tcWeek + 1); };
   if ($("#tcClock")) $("#tcClock").onclick = () => openClock();
@@ -3988,7 +3988,7 @@ function tmShifts(x, now){ const out = (x.tc || []).map(e => ({s: e.s, e: e.e, b
   out.forEach(e => e.w = Math.max(0, (e.e || now) - e.s - e.b)); return out; }
 // ---------- Admin Time Cards: Summary (everyone, per pay week) + Entries ----------
 let TCA = {tab: "sum", wk: 0, timer: 0, f: {emp: "", grp: "", pos: "", act: "active", sec: "", type: ""}, panel: false, pt: "week", c1: "", c2: "", ppl: {}, pplUn: null};
-const TC_GRPS = ["Drivers", "Labour", "Office", "Other", "Shop", "Snow"], TC_POSS = ["Admin", "Employee", "Manager", "Supervisor"];
+const TC_GRPS = ["Employees", "Labour", "Office", "Other", "Shop", "Snow"], TC_POSS = ["Admin", "Employee", "Manager", "Supervisor"];
 const tcKey = x => String((x && x.n) || x || "").trim().toLowerCase();
 const tcIso = t => { const x = new Date(t); return x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0"); };
 const tcDay0 = t => { const x = new Date(t); x.setHours(0, 0, 0, 0); return +x; };
@@ -4010,7 +4010,7 @@ function tcPplListen(){ if (TCA.pplUn || !FB.db) return;
 const TC_SEC = {snow: "❄️ Snow", disposal: "🚛 Disposal", commercial: "🗑️ Commercial", services: "🧰 Services", "": "❄️ Snow"};
 const tcIsAdm = x => (x.g || "") === "admin" || /\(admin\)\s*$/i.test(x.n || "");
 const tcPos = x => ((TCA.ppl[tcKey(x)] || {}).p) || (tcIsAdm(x) ? "Admin" : "Employee");
-const tcGrp = x => ((TCA.ppl[tcKey(x)] || {}).g) || (tcIsAdm(x) ? "Office" : x.g === "helper" ? "Labour" : x.g === "guest" ? "Other" : x.g === "driver" ? "Drivers" : "Other");
+const tcGrp = x => (g => g === "Drivers" ? "Employees" : g)(((TCA.ppl[tcKey(x)] || {}).g)) || (tcIsAdm(x) ? "Office" : x.g === "helper" ? "Labour" : x.g === "guest" ? "Other" : x.g === "driver" ? "Employees" : "Other");
 function openTimeCards(tab, wk){
   if (tab) TCA.tab = tab; if (wk !== undefined) TCA.wk = wk;
   const d = $("#dlg"); d.classList.add("wide");
@@ -4040,7 +4040,7 @@ function openTimeCards(tab, wk){
     const nF = ["emp", "grp", "pos", "sec", "type"].filter(k => F[k]).length + (F.act !== "active" ? 1 : 0);
     const secTot = {}; people.forEach(p => Object.entries(p.bySec).forEach(([k, v]) => secTot[k] = (secTot[k] || 0) + v));
     const secLine = o => Object.entries(o).filter(([, v]) => v >= 60000).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${TC_SEC[k] || k} ${hm(v)}`).join(" · ");
-    const head = `<div class="tca-top"><button type="button" class="tca-filt${nF ? " on" : ""}" id="tcaFilt">⚙ Filter${nF ? ` <b>${nF}</b>` : ""}</button><button class="tca-nav" id="tcaPrev" aria-label="Previous" ${TCA.pt === "custom" ? "disabled" : ""}>‹</button><button class="tca-nav" id="tcaNext" aria-label="Next" ${TCA.wk >= 0 || TCA.pt === "custom" ? "disabled" : ""}>›</button>
+    const head = `<div class="tca-top"><div class="tca-tr"><button type="button" class="tca-filt${nF ? " on" : ""}" id="tcaFilt">⚙ Filter${nF ? ` <b>${nF}</b>` : ""}</button><button type="button" class="tca-filt" id="tcaBack" title="Back to Employee Hours">← Employee Hours</button></div><button class="tca-nav" id="tcaPrev" aria-label="Previous" ${TCA.pt === "custom" ? "disabled" : ""}>‹</button><button class="tca-nav" id="tcaNext" aria-label="Next" ${TCA.wk >= 0 || TCA.pt === "custom" ? "disabled" : ""}>›</button>
       <b class="tca-wk">${esc(plabel)}</b><span class="tca-tabs"><button data-tab="sum" class="${TCA.tab === "sum" ? "on" : ""}">Summary</button><button data-tab="ent" class="${TCA.tab === "ent" ? "on" : ""}">Entries</button></span>
       <button class="tca-x" id="tcaX" aria-label="Close">✕</button></div>`;
     let body;
@@ -4104,6 +4104,7 @@ function openTimeCards(tab, wk){
       $("#dlgBody").querySelectorAll(".tcf-sel").forEach(x => x.addEventListener("change", () => x.classList.toggle("set", !!x.value)));
     }
     $("#tcaX").onclick = () => d.close();
+    $("#tcaBack").onclick = () => { clearInterval(TCA.timer); document.querySelectorAll(".tcf-panel,.tcf-scrim").forEach(x => x.remove()); TCA.panel = false; openEmployees(); };
     $("#tcaPrev").onclick = () => openTimeCards(null, TCA.wk - 1); $("#tcaNext").onclick = () => { if (TCA.wk < 0) openTimeCards(null, TCA.wk + 1); };
     $("#dlgBody").querySelectorAll("[data-tab]").forEach(b => b.onclick = () => openTimeCards(b.dataset.tab));
     $("#dlgBody").querySelectorAll("[data-tm]").forEach(b => b.onclick = () => { clearInterval(TCA.timer); d.classList.remove("wide"); tcBackTo = "cards"; openTimecard(undefined, b.dataset.tm); });
@@ -4515,7 +4516,7 @@ function openEmployees(){
     $("#efGo").onclick = () => { pn.querySelectorAll("[data-ef]").forEach(x => F[x.dataset.ef] = x.value); close(); draw(); };
     $("#efClr").onclick = () => { Object.keys(F).forEach(k => F[k] = ""); close(); draw(); };
   };
-  $("#dlgBody").innerHTML = `<h3 id="empMark">👷 Employees</h3><div id="empBody"></div>`;
+  $("#dlgBody").innerHTML = `<h3 id="empMark">👷 Employee Hours</h3><div id="empBody"></div>`;
   if (!d.open) d.showModal();
   EMP.at = Date.now(); draw();
   TM.onChange = () => { EMP.at = Date.now(); };
@@ -5024,7 +5025,7 @@ async function openCrewLive(){
   LIVE.on = true; $("#crewLiveBtn").classList.add("primary");
   if (!LIVE.timer) LIVE.timer = setInterval(() => { if (LIVE.on && !document.hidden) liveFetch(); }, 15000);
   $("#dlgBody").innerHTML = `<h3>📍 Crew locations</h3>
-    <p style="font-size:14px;color:#6b7385;margin-top:0">Drivers and helpers signed in to the app. Phones report every 30 seconds while the app is open. Green = within the last minute, orange = no signal for 1–5 min, grey = longer or signed out.</p>
+    <p style="font-size:14px;color:#6b7385;margin-top:0">Employees signed in to the app. Phones report every 30 seconds while the app is open. Green = within the last minute, orange = no signal for 1–5 min, grey = longer or signed out.</p>
     <div id="lvList"><p>Loading…</p></div>
     <footer><button class="btn" type="button" id="lvHide">Hide from map</button><button class="btn primary" type="button" id="lvClose">Close</button></footer>`;
   const d = $("#dlg"); if (!d.open) d.showModal();
@@ -5040,15 +5041,15 @@ if (window.__SECTION === "commercial" && ADMIN){ $("#helpersBtn").style.display 
 async function openHelpers(pick, sec){
   screenIs(openHelpers, arguments, "#hpDrv");
   sec = sec || DV_SEC || window.__SECTION; DV_SEC = sec;
-  $("#dlgBody").innerHTML = `<h3>👥 Drivers</h3>${dvTabs(sec, "helpers")}<p>Loading drivers…</p><footer><button class="btn" id="hpClose">Close</button></footer>`;
+  $("#dlgBody").innerHTML = `<h3>👥 Employees</h3>${dvTabs(sec, "helpers")}<p>Loading drivers…</p><footer><button class="btn" id="hpClose">Close</button></footer>`;
   const d = $("#dlg"); if (!d.open) d.showModal(); $("#hpClose").onclick = () => d.close(); dvWire();
   const j = await adminApi("drivers.list", {section: sec}); if (!d.open) return;
   if (!j || !j.ok){ $("#dlgBody").querySelector("p").textContent = "Couldn't load the drivers: " + apiErr(j); return; }
   const drs = (j.drivers || []).slice().sort((a, b) => a.name.localeCompare(b.name));
   const cur = drs.find(x => x.id === pick) || null;
   const fld = "width:100%;box-sizing:border-box;font-size:16px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;min-height:42px";
-  $("#dlgBody").innerHTML = `<h3>👥 Drivers</h3>${dvTabs(sec, "helpers")}
-    <p style="margin-top:0;color:#6b7385;font-size:14px">A helper rides with one driver and sees that driver's work in every section (Snow, Disposal, Commercial). Their PIN is the same everywhere. The helper's phone number must already be in 👥 Drivers › 🎫 Others.</p>
+  $("#dlgBody").innerHTML = `<h3>👥 Employees</h3>${dvTabs(sec, "helpers")}
+    <p style="margin-top:0;color:#6b7385;font-size:14px">A helper rides with one driver and sees that driver's work in every section (Snow, Disposal, Commercial). Their PIN is the same everywhere. The helper's phone number must already be in 👥 Employees › 🎫 Others.</p>
     <label style="font-weight:600">Driver</label>
     <select id="hpDrv" style="${fld};margin:4px 0 10px"><option value="">— Pick a driver —</option>${drs.map(x => `<option value="${esc(x.id)}" ${cur && cur.id === x.id ? "selected" : ""}>${esc(x.name)}${(x.helpers || []).length ? " · " + x.helpers.length + " helper" + (x.helpers.length === 1 ? "" : "s") : ""}</option>`).join("")}</select>
     <div id="hpBody">${cur ? "" : `<p style="color:#6b7385">Pick a driver to see or add their helpers.</p>`}</div>
@@ -5102,16 +5103,16 @@ if (window.__SECTION === "commercial"){
 async function openCommAssign(){
   screenIs(openCommAssign, arguments, "[data-cnum],#caClose");
     DV_SEC = "commercial";
-    $("#dlgBody").innerHTML = `<h3>👥 Drivers</h3>${dvTabs("commercial", "assign")}<p>Loading…</p>`;
+    $("#dlgBody").innerHTML = `<h3>👥 Employees</h3>${dvTabs("commercial", "assign")}<p>Loading…</p>`;
     const d = $("#dlg"); if (!d.open) d.showModal(); dvWire();
     let j = null; try { j = await adminApi("commercial.list"); } catch(e){} if (!d.open || DV_SEC !== "commercial") return;
-    if (!j || !j.ok){ $("#dlgBody").innerHTML = `<h3>👥 Drivers</h3>${dvTabs("commercial", "assign")}<p>Couldn't load the routes: ${esc(apiErr(j))}</p><footer><button class="btn" id="caClose">Close</button></footer>`; $("#caClose").onclick = () => d.close(); dvWire(); return; }
+    if (!j || !j.ok){ $("#dlgBody").innerHTML = `<h3>👥 Employees</h3>${dvTabs("commercial", "assign")}<p>Couldn't load the routes: ${esc(apiErr(j))}</p><footer><button class="btn" id="caClose">Close</button></footer>`; $("#caClose").onclick = () => d.close(); dvWire(); return; }
     const drs = (j.drivers || []).slice().sort((a, b) => a.name.localeCompare(b.name)), sync = j.sync;
     const opts = r => `<option value="">— No driver —</option>` + drs.map(x => `<option value="${esc(x.id)}" ${x.id === r.driverId ? "selected" : ""}>${esc(x.name)}</option>`).join("");
     const grp = g => { const rs = (j.routes || []).filter(r => r.group === g); return rs.length ? rs.map(r => `<div class="row" style="justify-content:space-between;gap:8px;margin:12px 0;align-items:center;flex-wrap:nowrap">
         <span style="min-width:0"><b style="font-size:17px">${esc(g)}</b><br><small style="color:#6b7385">Today: ${esc(r.name.replace(/^.*?·\s*/, ""))} · ${r.stops.length} stop${r.stops.length === 1 ? "" : "s"} due</small></span>
         <select data-cnum="${esc(r.num)}" style="font-size:16px;padding:8px;border:1px solid var(--line);border-radius:10px;max-width:55%">${opts(r)}</select></div>`).join("") : ""; };
-    $("#dlgBody").innerHTML = `<h3>👥 Drivers</h3>${dvTabs("commercial", "assign")}
+    $("#dlgBody").innerHTML = `<h3>👥 Employees</h3>${dvTabs("commercial", "assign")}
       <p style="margin-top:0;color:#6b7385;font-size:14px">Pick who drives M-F and who drives MP M-S. It stays the same every day: each morning they (and their helpers) see that day's stops under East-West Commercial. M-F only shows what the run-sheet calendar says is due that day.</p>
       ${grp("M-F")}${grp("MP M-S")}
       <p style="font-size:13px;color:#6b7385;margin-top:14px">${sync ? "Routes last synced from the commercial database " + new Date(sync.t).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"}) + "." : "No routes synced yet."} To update them, use ⟳ Sync commercial on the commercial database page (Menu › ⚙ Settings has the button).</p>
@@ -5158,7 +5159,7 @@ async function openAssign(fromHub){
   screenIs(openAssign, arguments, "#asList");
   DV_SEC = "disposal";
   if (window.__SECTION !== "disposal" && (fromHub || !window.__DISP_ADM)){
-    const d0 = $("#dlg"); $("#dlgBody").innerHTML = `<h3>👥 Drivers</h3>${dvTabs("disposal", "assign")}<p>Loading today's orders…</p>`; if (!d0.open) d0.showModal(); dvWire();
+    const d0 = $("#dlg"); $("#dlgBody").innerHTML = `<h3>👥 Employees</h3>${dvTabs("disposal", "assign")}<p>Loading today's orders…</p>`; if (!d0.open) d0.showModal(); dvWire();
     let f = null; try { f = await adminApi("disposal.list"); } catch(e){} if (!d0.open || DV_SEC !== "disposal") return;
     if (!f || !f.ok){ $("#dlgBody").querySelector("p").textContent = "Couldn't load today's orders: " + apiErr(f); return; }
     window.__DISP_ADM = f; }
@@ -5175,7 +5176,7 @@ async function openAssign(fromHub){
         ${o.dispatchDriver && !/^(HOLD|TBD|NONE)\W*$/i.test(o.dispatchDriver) ? `<label style="display:flex;gap:6px;align-items:center;font-size:13px;color:#6b7385;width:100%"><input type="checkbox" data-arem="${esc(o.id)}"> Always match "${esc(o.dispatchDriver)}" to this driver</label>` : ""}
       </div></div>`;
   const chk = (j.orders || []).filter(o => o.status === "check"), ok = (j.orders || []).filter(o => o.status !== "check");
-  $("#dlgBody").innerHTML = `<h3>👥 Drivers</h3>${dvTabs("disposal", "assign")}
+  $("#dlgBody").innerHTML = `<h3>👥 Employees</h3>${dvTabs("disposal", "assign")}
     <p style="font-size:14px;margin-top:0;color:${stale ? "var(--danger)" : "#6b7385"}">${sync ? `Orders from dispatch updated ${dispAgo(sync.t)} · ${sync.count} orders` : "No orders received from dispatch yet."}${stale ? ` Is the dispatch sync tab open on the office computer? <a href="${esc(DSYNC_BOOKMARKLET)}" data-bm="1" style="font-weight:600">⟳ Sync dispatch</a> (drag to the bookmarks bar there)` : ""}</p>
     <div id="asList">${chk.length ? `<h4 style="margin:10px 0 0;color:#b06000">⚠️ Check these (${chk.length}). Not sent to anyone until confirmed</h4>${chk.map(row).join("")}` : ""}
     <h4 style="margin:14px 0 0">Assigned (${ok.length})</h4>${ok.map(row).join("") || `<p style="color:#6b7385">None yet.</p>`}</div>
