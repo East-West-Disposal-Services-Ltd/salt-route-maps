@@ -402,8 +402,10 @@ function showSiteMap(p){
   const fit = () => { z = 1; tx = 0; ty = 0; zoomAt(zMin(), W() / 2, H() / 2); };   // opens all the way out: the whole site map shows
   img.onload = fit; if (img.complete) setTimeout(fit, 0);
   const rel = e => { const r = box.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
-  const pts = new Map(); let last = null, pinch = null, lastTap = 0, moved = false;
-  box.addEventListener("pointerdown", e => { box.setPointerCapture(e.pointerId); pts.set(e.pointerId, rel(e)); moved = false;
+  const pts = new Map(); let last = null, lastC = null, pinch = null, lastTap = 0, moved = false;
+  const scroller = () => { for (let n = box.parentElement; n; n = n.parentElement){ const cs = getComputedStyle(n);
+    if (/(auto|scroll)/.test(cs.overflowY) && n.scrollHeight > n.clientHeight + 1) return n; } return document.scrollingElement; };
+  box.addEventListener("pointerdown", e => { box.setPointerCapture(e.pointerId); pts.set(e.pointerId, rel(e)); moved = false; lastC = [e.clientX, e.clientY];
     if (pts.size === 2){ const [a, b] = [...pts.values()]; pinch = {dist: Math.hypot(a[0] - b[0], a[1] - b[1]), z, mid: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]}; }
     last = rel(e); });
   box.addEventListener("pointermove", e => { if (!pts.has(e.pointerId)) return; const pt = rel(e); pts.set(e.pointerId, pt);
@@ -412,12 +414,17 @@ function showSiteMap(p){
       tx += mid[0] - pinch.mid[0]; ty += mid[1] - pinch.mid[1]; pinch.mid = mid;   // two fingers also move the picture
       zoomAt(pinch.z * dist / Math.max(1, pinch.dist), mid[0], mid[1]); moved = true;
     } else if (pts.size === 1 && last){
-      const dx = pt[0] - last[0], dy = pt[1] - last[1]; if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
-      tx += dx; ty += dy; last = pt; paint(); box.style.cursor = "grabbing";
+      // one finger: move the picture; once it can't go any further up or down, the rest of the drag scrolls the window,
+      // so dragging the site map itself gets you to the top or bottom (uses screen positions: the box moves while scrolling)
+      const c = [e.clientX, e.clientY], lc = lastC || c, dx = c[0] - lc[0], dy = c[1] - lc[1]; lastC = c;
+      if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
+      const ty0 = ty; tx += dx; ty += dy; const want = ty; last = pt; paint(); box.style.cursor = "grabbing";
+      const left = want - ty;   // the part of the drag the picture couldn't use
+      if (Math.abs(left) > 0.5){ const sc = scroller(); if (sc) sc.scrollTop -= left; }
     } });
   const up = e => { pts.delete(e.pointerId);
     if (pts.size < 2) pinch = null;
-    if (pts.size === 1){ last = [...pts.values()][0]; }
+    if (pts.size === 1){ last = [...pts.values()][0]; lastC = null; }
     if (!pts.size){ last = null; paint();
       if (!moved && e.type === "pointerup"){ const now = Date.now(), [cx, cy] = rel(e);
         if (now - lastTap < 320){ lastTap = 0; z > zMin() * 1.2 ? fit() : zoomAt(Math.max(z * 2.5, zFill()), cx, cy); } else lastTap = now; } } };
@@ -3093,7 +3100,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-21 r";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-21 s";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
