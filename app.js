@@ -897,8 +897,8 @@ function startSession(){
   ACCESS.fresh = false;
   // where they signed in: shown as "Sign in: map" in the Map cell of each row they record
   // and a "Signed in" row on today's log, so the office sees them even before a shift or any work
-  const signedIn = async () => { const g = await gpsNow(); if (g) lsSet("routemaps:signinPos", {lat: +g.lat.toFixed(6), lng: +g.lng.toFixed(6), t: Date.now()}); else localStorage.removeItem("routemaps:signinPos");
-    logEvent("signin", null, null, "", "", {pos: g || undefined, noGps: !g}); };
+  // 📍 no location at sign-in: GPS is only recorded from Start shift until End shift
+  const signedIn = async () => { localStorage.removeItem("routemaps:signinPos"); logEvent("signin", null, null, "", "", {noGps: true}); };
   if (IS_HELPER) return signedIn();
   signedIn.skippable = true;
   if (window.__SECTION === "services") return signedIn();   // East-West Services has no trucks / runs
@@ -1242,7 +1242,7 @@ function wireShift(){
       b.disabled = true; b.textContent = "Starting…";
       const g = await gpsNow();
       const ns = {t: Date.now(), lat: g ? +g.lat.toFixed(6) : "", lng: g ? +g.lng.toFixed(6) : "", sec: window.__SECTION || "snow"};
-      lsSet(SHIFT, ns); shiftAwake(); try { tmPush(); } catch(e){}
+      lsSet(SHIFT, ns); shiftAwake(); try { tmPush(); } catch(e){} setTimeout(() => { try { livePing(); } catch(e){} }, 300);   // live location starts with the shift
       logEvent("shiftstart", null, null, "", "", {shift: ns, t: ns.t, pos: g || undefined, noGps: !g});
       toast("▶ Shift started" + (g ? "" : " (no GPS fix, location not recorded)"), 3000); return redraw();
     }
@@ -1261,6 +1261,7 @@ function wireShift(){
       localStorage.removeItem(SHIFT);
       try { tmPush(); } catch(e){}
       try { if (window.__bgSync) window.__bgSync(); } catch(e){}
+      setTimeout(() => { try { livePing(); } catch(e){} }, 300);   // live location stops with the shift
       shiftAwake(); back(); toast("■ Shift ended", 3000); redraw();
       (async () => { const pos = pos0 || await Promise.race([gpsNow().catch(() => null), new Promise(r => setTimeout(() => r(null), 4000))]);
         await logEvent("shiftend", null, null, "", "", {shift: sh, t: tEnd, ...(pos ? {pos} : {noGps: true})}); })();
@@ -1352,11 +1353,12 @@ async function signOutSite(toAdmin){
   else try { await Promise.race([pushUntag(), new Promise(r => setTimeout(r, 800))]); } catch(e){}   // a shared phone stops getting this driver's notifications
   if (ACCESS && ACCESS.role === "crew" && logUrl()){
     toast("Signing out…", 2500);
-    const pos = LIVEME.last && Date.now() - (LIVEME.lastT || 0) < 120e3 ? LIVEME.last
+    const pos = !lsGet(SHIFT) ? null : LIVEME.last && Date.now() - (LIVEME.lastT || 0) < 120e3 ? LIVEME.last
       : await Promise.race([gpsNow().catch(() => null), new Promise(r => setTimeout(() => r(null), 1500))]);
-    const ex = pos ? {pos} : {noGps: true};
+    const ex = pos ? {pos} : {noGps: true};   // only used for the shift end
     const open = lsGet(SHIFT); if (open){ await logEvent("shiftend", null, null, "", "", {...ex, shift: open}); localStorage.removeItem(SHIFT); }
-    await logEvent("signout", null, null, "", "", ex);
+    try { await Promise.race([clkPush(), new Promise(r => setTimeout(r, 1500))]); } catch(e){}   // other devices see the shift ended
+    await logEvent("signout", null, null, "", "", {noGps: true});
     (lsGet(LOGQ) || []).slice(-25).forEach(e => keep({...e, key: CREW_PW}));
     if (ACCESS.pin && (ACCESS.kind || "driver") !== "guest") keep({action: "crew.ping", pin: ACCESS.pin, off: true, lat: "", lng: "", acc: "", shift: false, truck: "", nav: ""});
     try { localStorage.removeItem("routemaps:signinPos"); localStorage.removeItem("routemaps:timerPos"); } catch(e){}
@@ -2156,7 +2158,8 @@ async function logEvent(event, l, p, num, photo, extra = {}){
   l = l || {name: ""}; p = p || {name: ""};
   const t = extra.t || Date.now(), eid = uid() + uid();
   try { fbEv(eid, event, l, p, num, dv, t, extra); } catch(err){}   // dashboards see it now; the Sheet row follows in a few seconds
-  const g = extra.noGps ? null : (extra.pos || await gpsNow());
+  const offShift = ACCESS && ACCESS.role === "crew" && !lsGet(SHIFT) && event !== "shiftstart" && event !== "shiftend";
+  const g = extra.noGps || offShift ? null : (extra.pos || await gpsNow());
   const dist = g && hasLoc(p) ? Math.round(hav([g.lat, g.lng], [p.lat, p.lng])) : "";
   const e = {id: eid, t, event, run: l.name, stop: num, name: p.name, address: p.address || "", driver: dv.name, truck: dv.truck || "", helpers: (dv.helpers || []).join(", "),
     lat: g ? +g.lat.toFixed(6) : "", lng: g ? +g.lng.toFixed(6) : "", acc: g && g.acc ? Math.round(g.acc) : "", dist: extra.dist ?? dist,
@@ -3051,7 +3054,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-21 g";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-21 i";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3807,7 +3810,72 @@ function tmPush(){
     FB.db.collection("tm").doc(u.uid).set(d).catch(e => console.warn("[firebase tm]", e && e.code));
     TM.beat = Date.now();
   } catch(e){}
+  try { clkPush(); } catch(e){}
 }
+// ⏱️ Clock synced across devices: the running shift / admin clock, the break and the time card live in Firestore clk/{person},
+// so signing in as the same person on another phone or computer picks up the same running clock. The person is their PIN
+// (drivers and helpers) or their admin name; the document id is a one-way hash of it, so nobody can look anyone else up.
+// Whichever device changed last wins; time card entries from both are kept.
+const CLK = {key: "", id: "", un: null, ready: false, busy: false};
+const clkWhoKey = () => isAdminNow() ? (adminWho() ? "adm:" + String(adminWho()).trim().toLowerCase() : "") : (ACCESS && ACCESS.role === "crew" && ACCESS.pin ? "pin:" + String(ACCESS.pin).trim() : "");
+async function clkDocId(k){ const h = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode("ew-clock:" + k))); return "p_" + [...h].slice(0, 20).map(x => x.toString(16).padStart(2, "0")).join(""); }
+const clkShiftKey = () => isAdminNow() ? ASHIFT : SHIFT;
+function clkLocal(){ const sh = lsGet(clkShiftKey()) || null, b = sh ? brkGet(sh) : null, cut = Date.now() - 35 * 864e5;
+  return {s: sh ? {t: sh.t, sec: String(sh.sec || "")} : null, b: b && (b.tot || b.cur) ? {s: b.s, tot: Math.round(b.tot || 0), cur: b.cur || null, n: b.n || 0} : null,
+    tc: timecardList().filter(x => x.s > cut).slice(-60).map(x => ({s: x.s, e: x.e, b: Math.round(x.b || 0), sec: x.sec || ""}))}; }
+const clkSig = o => JSON.stringify([o.s ? [o.s.t, o.s.sec] : 0, o.b ? [o.b.s, o.b.tot, o.b.cur] : 0, (o.tc || []).map(x => x.s + ":" + x.e).sort()]);
+const clkMetaK = () => "routemaps:clkMeta:" + CLK.key;
+function clkPush(force){
+  if (!CLK.ready || !CLK.id || !FB.db) return;
+  const u = window.firebase && window.firebase.auth && window.firebase.auth().currentUser; if (!u) return;
+  const loc = clkLocal(), sig = clkSig(loc), meta = lsGet(clkMetaK()) || {};
+  if (!force && meta.sig === sig) return;
+  const t = Date.now(); lsSet(clkMetaK(), {sig, t});
+  return FB.db.collection("clk").doc(CLK.id).set({s: loc.s, b: loc.b, tc: loc.tc, t, by: u.uid}).catch(e => console.warn("[firebase clk]", e && e.code));
+}
+function clkApply(r){
+  const isAdm = isAdminNow(), k = clkShiftKey(), hadShift = !!lsGet(k);
+  if (r.s && r.s.t){ const cur = lsGet(k) || {}; lsSet(k, cur.t === r.s.t ? cur : {t: r.s.t, sec: r.s.sec || window.__SECTION || "snow"}); }
+  else localStorage.removeItem(k);
+  if (r.b && r.s && r.b.s === r.s.t) lsSet(BRK, {s: r.b.s, tot: r.b.tot || 0, cur: r.b.cur || null, n: r.b.n || 0}); else localStorage.removeItem(BRK);
+  // time card: keep every entry from both devices (one per shift start)
+  const by = {}; timecardList().concat((r.tc || []).map(x => x.sec ? x : {s: x.s, e: x.e, b: x.b})).forEach(x => { if (x && x.s && (!by[x.s] || (x.e || 0) > (by[x.s].e || 0))) by[x.s] = x; });
+  lsSet(TIMECARD, Object.values(by).sort((a, b) => a.s - b.s).slice(-200));
+  lsSet(clkMetaK(), {sig: clkSig(r), t: r.t || Date.now()});
+  // bring the screen, background GPS and live location in line with the shared clock
+  try { const w = $("#shiftWrap"); if (w){ w.innerHTML = shiftBtnHtml(); wireShift(); } } catch(e){}
+  try { if (!isAdm) shiftAwake(); } catch(e){}
+  try { if (window.__bgSync) window.__bgSync(); } catch(e){}
+  try { livePing(); } catch(e){}
+  try { if ($("#dlgBody .clk")) openClock(); } catch(e){}
+  try { if (typeof syncPx === "function") syncPx(); } catch(e){}
+  if (!!lsGet(k) !== hadShift) toast(lsGet(k) ? "⏱️ Clock picked up from your other device" : "■ Clocked out on your other device", 3500);
+  setTimeout(() => { try { tmPush(); } catch(e){} }, 200);   // also merges in this device's own time card entries if it had extra ones
+}
+async function clkSync(){
+  const k = clkWhoKey(); if (!k){ if (CLK.un){ try { CLK.un(); } catch(e){} CLK.un = null; } CLK.key = ""; CLK.ready = false; return; }
+  FB.want = true; if (!FB.db){ try { fbStart(); } catch(e){} return; }
+  if (CLK.key === k && CLK.un) return; if (CLK.busy) return;
+  CLK.busy = true;
+  try {
+    if (CLK.un){ try { CLK.un(); } catch(e){} CLK.un = null; }
+    CLK.key = k; CLK.id = await clkDocId(k); CLK.ready = false;
+    const me = () => (window.firebase.auth().currentUser || {}).uid;
+    CLK.un = FB.db.collection("clk").doc(CLK.id).onSnapshot(snap => {
+      const r = snap.exists ? snap.data() : null, meta = lsGet(clkMetaK()) || {}, first = !CLK.ready; CLK.ready = true;
+      const owner = lsGet("routemaps:clkWho");
+      if (first && owner && owner !== k){   // this device was last used by someone else: their running clock isn't this person's
+        localStorage.removeItem(clkShiftKey()); localStorage.removeItem(BRK); }
+      lsSet("routemaps:clkWho", k);
+      if (!r){ clkPush(true); return; }
+      if (r.by === me() && !first) return;                  // our own write coming back
+      if ((r.t || 0) > (meta.t || 0) || (first && owner && owner !== k)) clkApply(r);
+      else if (clkSig(clkLocal()) !== clkSig(r)) clkPush(true);   // this device's change is the newer one
+    }, e => { console.warn("[firebase clk]", e && e.code); try { CLK.un && CLK.un(); } catch(_){} CLK.un = null; CLK.ready = false; CLK.off = Date.now(); });
+  } catch(e){ console.warn("[clk]", e); }
+  finally { CLK.busy = false; }
+}
+setInterval(() => { if (!CLK.off || Date.now() - CLK.off > 60e3) clkSync(); }, 3000);
 setInterval(() => { if (FB.on && FB.db && (!TM.beat || Date.now() - TM.beat > (clkShift() ? 300e3 : 3600e3))) tmPush(); }, 15000);
 function tmListen(){ if (TM.unsub || !FB.db) return;
   TM.unsub = FB.db.collection("tm").onSnapshot(sn => { sn.docChanges().forEach(c => { if (c.type === "removed") delete TM.docs[c.doc.id]; else TM.docs[c.doc.id] = c.doc.data(); }); try { TM.onChange && TM.onChange(); } catch(e){} },
@@ -4908,7 +4976,7 @@ const LIVEME = {last: null, lastT: 0, pos: null, watch: null, warned: false};
 // Keep the GPS running while the app is open: a one-off reading often returns a rough cell-tower/Wi-Fi fix (±1-3 km)
 // before the GPS locks on. Watching continuously gives the satellite fix (usually ±5-30 m).
 function liveWatch(){
-  if (LIVEME.watch != null || !navigator.geolocation || document.hidden) return;
+  if (LIVEME.watch != null || !navigator.geolocation || document.hidden || !lsGet(SHIFT)) return;
   LIVEME.watch = navigator.geolocation.watchPosition(q => {
     const f = {lat: q.coords.latitude, lng: q.coords.longitude, acc: q.coords.accuracy || 9999, t: Date.now()}, old = LIVEME.pos;
     // keep a sharp fix over a rough one, unless the sharp one is getting old
@@ -4930,6 +4998,9 @@ async function liveFix(){
 const onBreakNow = () => { try { const sh = lsGet(SHIFT); return !!(sh && brkGet(sh).cur); } catch(e){ return false; } };
 async function livePing(off){
   if (!(ACCESS && ACCESS.role === "crew" && ACCESS.pin && (ACCESS.kind || "driver") !== "guest") || !logUrl()) return;
+  // 📍 only between Start shift and End shift: off shift, nothing is sent (one "signed off" ping right after the shift ends)
+  if (!off && !lsGet(SHIFT)){ liveUnwatch(); if (!LIVEME.onShift) return; off = true; }
+  LIVEME.onShift = !off;
   // on break: location sharing pauses (one "signed off" ping, then nothing) until the break ends
   if (!off && onBreakNow()){ if (LIVEME.brk) return; LIVEME.brk = true; liveUnwatch(); off = true; }
   else if (!off && LIVEME.brk){ LIVEME.brk = false; liveWatch(); }
@@ -4945,7 +5016,7 @@ if (ACCESS && ACCESS.role === "crew" && (ACCESS.kind || "driver") !== "guest"){
   setTimeout(() => livePing(), 4000); setInterval(() => livePing(), 30000);   // every 30 s, so the office can tell when a phone loses signal
   LIVEME.since = Date.now(); liveWatch();
   document.addEventListener("visibilitychange", () => { if (!document.hidden){ LIVEME.lastT = 0; liveWatch(); livePing(); } else liveUnwatch(); });
-  if (!lsGet("routemaps:liveNote")){ lsSet("routemaps:liveNote", 1); setTimeout(() => toast("📍 While this app is open, your location is shared with the office.", 6000), 4000); }
+  if (!lsGet("routemaps:liveNote")){ lsSet("routemaps:liveNote", 1); setTimeout(() => toast("📍 Your location is shared with the office only while you're on shift.", 6000), 4000); }
 }
 // ---------- Android app: background GPS from Shift start to Shift end ----------
 // Keeps arrivals / "Left site" and the office's live map going with the screen off, only while a shift is started.
