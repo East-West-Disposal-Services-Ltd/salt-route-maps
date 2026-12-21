@@ -1024,20 +1024,23 @@ async function openSms(){
   };
 }
 // 🔔 Send notification (admin): pick drivers / helpers and write the message; it shows on phones that turned notifications on
-async function openPushSend(){
+async function openPushSend(board){
   if (!ADMIN) return;
+  board = board || "";
   screenIs(null, []);
   $("#dlgBody").innerHTML = `<h3>🔔 Send notification</h3><p>Loading the crew…</p><footer><button class="btn" id="pnClose">Close</button></footer>`;
   const d = $("#dlg"); if (!d.open) d.showModal(); $("#pnClose").onclick = () => d.close();
   const dj = await adminApi("drivers.list"); if (!d.open) return;
   if (!dj || !dj.ok){ $("#dlgBody").querySelector("p").textContent = "Couldn't load the crew: " + apiErr(dj); return; }
-  const SECN = {snow: "Snow", disposal: "Disposal", commercial: "Commercial"}, people = [];
+  const SECN = {snow: "Snow", disposal: "Disposal", commercial: "Commercial", services: "Services"}, people = [];
   (dj.drivers || []).forEach(x => { const secs = (x.sections || []).map(s => SECN[s] || s);
     people.push({tag: "p_d" + x.id, kind: "Driver", name: x.name, secs: x.sections || [], info: secs.join(", ")});
     (x.helpers || []).forEach(h => people.push({tag: "p_h" + h.id, kind: "Helper", name: h.name || "Helper", secs: x.sections || [], info: "helps " + x.name})); });
   people.sort((a, b) => a.name.localeCompare(b.name));
   const fld = "width:100%;box-sizing:border-box;font-size:16px;padding:9px 11px;border:1px solid var(--line);border-radius:10px";
   $("#dlgBody").innerHTML = `<h3>📣 New bulletin message</h3>
+    <label style="display:block;font-weight:700;margin:0 0 4px">Board</label>
+    <select id="pnBoard" style="${fld};margin:0 0 10px">${BUL_SECS.map(([k, l]) => `<option value="${k}" ${k === board ? "selected" : ""}>${l}${k ? " (only people in " + SECN[k] + ")" : " (everyone)"}</option>`).join("")}</select>
     <div class="row" style="justify-content:space-between;align-items:center"><b>To</b><span style="font-size:14px"><a href="#" id="pnAllD">All drivers</a> · <a href="#" id="pnAll">Everyone</a> · <a href="#" id="pnNone">None</a></span></div>
     <div style="font-size:14px;margin:4px 0">Section: <a href="#" data-pnsec="snow">❄ Snow</a> · <a href="#" data-pnsec="disposal">🚛 Disposal</a> · <a href="#" data-pnsec="commercial">🏢 Commercial</a></div>
     <input id="pnQ" type="search" placeholder="🔍 Search" style="${fld};margin:6px 0">
@@ -1058,18 +1061,22 @@ async function openPushSend(){
   const setAll = f => e => { e.preventDefault(); boxes().forEach(b => b.checked = f(people[+b.dataset.pnx])); upd(); };
   $("#pnAllD").onclick = setAll(p => p.kind === "Driver"); $("#pnAll").onclick = setAll(() => true); $("#pnNone").onclick = setAll(() => false);
   $("#dlgBody").querySelectorAll("[data-pnsec]").forEach(a => a.onclick = setAll(p => !p.secs.length || p.secs.indexOf(a.dataset.pnsec) > -1));
+  // a section board only lists (and ticks) the people in that section; General lists everyone
+  const inBoard = p => { const b = $("#pnBoard").value; return !b || !p.secs.length || p.secs.indexOf(b) > -1; };
+  const boardChanged = () => { boxes().forEach(x => { const pp = people[+x.dataset.pnx], ok = inBoard(pp); x.closest("label").style.display = ok ? "" : "none"; x.checked = ok && !!$("#pnBoard").value; }); upd(); };
+  $("#pnBoard").onchange = boardChanged; if (board) boardChanged();
   $("#pnClose").onclick = () => { if (BUL.back){ BUL.back = false; openBulletin(); } else d.close(); };
   $("#pnGo").onclick = async () => {
-    const list = picked(), body = $("#pnText").value.trim(), title = $("#pnTitle").value.trim(); if (!list.length || !body) return;
+    const sec = $("#pnBoard").value, list = picked().filter(inBoard), body = $("#pnText").value.trim(), title = $("#pnTitle").value.trim(); if (!list.length || !body) return;
     if (list.length > 1 && !confirm(`Send this notification to ${list.length} people?`)) return;
     const go = $("#pnGo"); go.disabled = true; go.textContent = "Sending…";
-    const all = list.length === people.length, posted = await bulPost({k: "a", to: all ? ["all"] : [...new Set(list.map(p => pfKey(p.name)))].slice(0, 200),
-      tn: all ? "Everyone" : list.map(p => p.name).join(", ").slice(0, 380), title: title.slice(0, 80), msg: body.slice(0, 1000)});
+    const all = list.length === people.filter(inBoard).length, posted = await bulPost({k: "a", to: all ? ["all"] : [...new Set(list.map(p => pfKey(p.name)))].slice(0, 200),
+      tn: all ? (sec ? "Everyone in " + SECN[sec] : "Everyone") : list.map(p => p.name).join(", ").slice(0, 380), title: title.slice(0, 80), msg: body.slice(0, 1000), sec});
     let r = null; try { r = await adminApi("push.send", {to: list.map(p => p.tag), title, body}); } catch(e){}
     go.textContent = "📣 Send"; upd();
     if (posted && !(r && r.ok)){ toast("📣 Posted to the bulletin." + (r && r.error === "nobody subscribed" ? " Nobody you picked has phone notifications on, so no alert went out." : " The phone alert didn't go out (" + apiErr(r) + ")."), 6000); }
     if (posted || (r && r.ok)){ if (r && r.ok) toast(posted ? "📣 Posted and sent" : "🔔 Notification sent (couldn't post it to the bulletin)", 3500); $("#pnText").value = ""; $("#pnTitle").value = ""; upd();
-      if (BUL.back){ BUL.back = false; openBulletin(); } }
+      if (BUL.back){ BUL.back = false; openBulletin(sec); } }
     else toast(r && r.error === "nobody subscribed" ? "Nobody you picked has notifications turned on yet." : r && r.error === "no key" ? "Notifications aren't set up yet: add ONESIGNAL_KEY to the Google script's Script properties." : r && r.error === "Unknown action" ? "This needs the updated Google script." : "Couldn't send: " + apiErr(r), 6000);
   };
 }
@@ -1638,7 +1645,7 @@ function dvTabs(sec, sub){
   const s = (k, l) => `<button type="button" class="dv-sub${sub === k ? " on" : ""}" data-dvsub="${k}">${l}</button>`;
   const subs = sec === "disposal" ? s("drivers", "👥 Drivers") + s("assign", "🚛 Assign today's orders")
     : sec === "commercial" ? s("drivers", "👥 Drivers") + s("assign", "🚚 Assign routes") + s("helpers", "👷 Helpers") : "";
-  return `<div class="dv-tabs">${t("snow", "❄️ Snow")}${t("disposal", "🚛 Disposal")}${t("commercial", "🗑️ Commercial")}${t("guests", "🎫 Others")}</div>${subs ? `<div class="dv-subs">${subs}</div>` : ""}`;
+  return `<div class="dv-tabs">${t("snow", "❄️ Snow")}${t("disposal", "🚛 Disposal")}${t("commercial", "🗑️ Commercial")}${t("services", "🧰 Services")}${t("guests", "🎫 Others")}</div>${subs ? `<div class="dv-subs">${subs}</div>` : ""}`;
 }
 function dvWire(){
   $("#dlgBody").querySelectorAll("[data-dvsec]").forEach(b => b.onclick = () => openDrivers(b.dataset.dvsec));
@@ -1651,9 +1658,9 @@ async function openDrivers(tab){
   if (!ADMIN) return;
   screenIs(openDrivers, arguments, "#dvBody");
   if (tab === "drivers") tab = "snow";
-  if (!tab) tab = DV_SEC || (window.__SECTION === "disposal" || window.__SECTION === "commercial" ? window.__SECTION : (DV_TAB === "guests" ? "guests" : "snow"));
+  if (!tab) tab = DV_SEC || (["disposal", "commercial", "services"].includes(window.__SECTION) ? window.__SECTION : (DV_TAB === "guests" ? "guests" : "snow"));
   DV_SEC = tab;
-  if (tab === "disposal" || tab === "commercial") return openSecDrivers(tab);
+  if (tab === "disposal" || tab === "commercial" || tab === "services") return openSecDrivers(tab);
   tab = tab === "guests" ? "guests" : "drivers";
   if (!logUrl()) return toast("Set up the completion log first (File → ⚙ Settings). Drivers are kept in that Google Sheet.", 5000);
   if (tab && tab !== DV_TAB){ DV_TAB = tab; DV_Q = ""; }
@@ -1743,6 +1750,7 @@ async function openSecDrivers(sec){
   if (!d.open) d.showModal(); $("#sdClose").onclick = () => d.close(); dvWire();
   const j = await adminApi("drivers.list", {section: sec}); if (!d.open || DV_SEC !== sec || !$("#sdLoad")) return;
   if (!j || !j.ok){ $("#sdLoad").textContent = "Couldn't load the drivers: " + apiErr(j); return; }
+  if (sec === "services" && j.section !== "services"){ $("#sdLoad").innerHTML = "East-West Services drivers need the updated office script (one small change to Code.gs). Everything else works now."; return; }
   if (j.v < 4){ $("#sdLoad").innerHTML = "Separate driver lists for Snow, Disposal and Commercial need the updated Google Sheet script. Paste the new <b>Code.gs</b> and deploy a new version, then try again."; return; }
   const drs = (j.drivers || []).slice().sort((a, b) => a.name.localeCompare(b.name)), others = (j.others || []).slice().sort((a, b) => a.name.localeCompare(b.name));
   const card = inner => `<div style="border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0">${inner}</div>`;
@@ -1945,7 +1953,7 @@ function endGuest(x){
   $("#geYes").onclick = async () => { $("#geYes").disabled = true; const j = await adminApi("guests.end", {code: x.code});
     if (!j || !j.ok) toast(apiErr(j) || "Couldn't end their access", 4000); else toast(x.name + "'s access ended"); openDrivers("guests"); };
 }
-const SEC_NAME = {snow: "Snow", disposal: "Disposal", commercial: "Commercial"};
+const SEC_NAME = {snow: "Snow", disposal: "Disposal", commercial: "Commercial", services: "East-West Services"};
 function deleteDriver(x){
   const elsewhere = (x.sections || []).filter(k => k !== "snow");
   if (elsewhere.length){
@@ -1987,7 +1995,7 @@ async function refreshAccess(){
   if (!j || !j.ok) return;
   const nk = j.keys || {}, ok = ACCESS.keys || {};
   const same = Object.keys(nk).length === Object.keys(ok).length && Object.keys(nk).every(k => JSON.stringify(nk[k]) === JSON.stringify(ok[k]));
-  save({role: "crew", name: j.name, keys: nk, logKey: j.logKey || "", pin: ACCESS.pin, runs: j.runs || [], kind: j.kind || "driver", driverName: j.driverName || "", truck: j.truck || "", canSubmit: j.canSubmit !== false, spot: !!j.spot, signedAt: ACCESS.signedAt});
+  save({role: "crew", name: j.name, keys: nk, logKey: j.logKey || "", pin: ACCESS.pin, runs: j.runs || [], kind: j.kind || "driver", driverName: j.driverName || "", truck: j.truck || "", canSubmit: j.canSubmit !== false, sections: Array.isArray(j.sections) ? j.sections : null, spot: !!j.spot, signedAt: ACCESS.signedAt});
   if (!!j.spot !== !!ACCESS.spot){ ACCESS.spot = !!j.spot; if (window.__ACCESS) window.__ACCESS.spot = !!j.spot;   // 🔍 Spot Checker switched on/off by the office
     toast(j.spot ? "🔍 You're now a Spot Checker" : "Spot Checker turned off", 3000); try { renderSide(); } catch(e){} }
   if (IS_HELPER && (j.canSubmit !== false) !== (ACCESS.canSubmit !== false)){ toast(j.canSubmit === false ? "Your driver set you to view only" : "You can now record work", 3000); setTimeout(() => location.reload(), 1500); return; }
@@ -3048,7 +3056,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-20 f";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-20 g";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3657,7 +3665,12 @@ function bulListen(){ if (BUL.un.length || !FB.db) return;
 }
 setInterval(() => { if (BUL.un.length && BUL.adm !== isAdminNow()){ bulStop(); BUL.docs = {}; }
   if (FB.db && FB.on && (isAdminNow() || (ACCESS && ACCESS.role === "crew")) && (!BUL.off || Date.now() - BUL.off > 600e3)) bulListen(); }, 3000);
-const bulForMe = x => { if (isAdminNow()) return true; const u = window.firebase && window.firebase.auth && window.firebase.auth().currentUser;
+// Sub-boards: General (everyone) plus one per section. Crew see a section's board if they belong to that section,
+// whichever section they have open right now. (Phones that signed in before sections were sent see every board.)
+const BUL_SECS = [["", "📋 General"], ["snow", "❄️ Snow"], ["disposal", "🚛 Disposal"], ["commercial", "🗑️ Commercial"], ["services", "🧰 Services"]];
+const bulMySecs = () => ACCESS && Array.isArray(ACCESS.sections) && ACCESS.sections.length ? ACCESS.sections : null;
+const bulCanSee = sec => !sec || isAdminNow() || !bulMySecs() || bulMySecs().includes(sec);
+const bulForMe = x => { if (!bulCanSee(x.sec || "")) return false; if (isAdminNow()) return true; const u = window.firebase && window.firebase.auth && window.firebase.auth().currentUser;
   if (x.k === "c") return !!u && x.u === u.uid; const to = x.to || []; return to.includes("all") || to.includes(pfKey(pfMyName())); };
 const bulList = () => Object.values(BUL.docs).filter(x => x && x.msg && bulForMe(x) && x.t > Date.now() - 90 * 864e5).sort((a, b) => b.t - a.t);
 function bulUnread(){ const me = (window.firebase && window.firebase.auth && window.firebase.auth().currentUser || {}).uid, seen = +lsGet(bulSeenK) || 0;
@@ -3669,36 +3682,49 @@ async function bulPost(x){
   try { const ref = await FB.db.collection("bul").add(doc); BUL.docs[ref.id] = Object.assign({id: ref.id}, doc); try { BUL.onChange && BUL.onChange(); } catch(e){} return true; }
   catch(e){ console.warn("[firebase bul]", e && e.code); return false; }
 }
-function openBulletin(){
+function openBulletin(board){
   const d = $("#dlg"), adm = isAdminNow();
+  if (board !== undefined) BUL.board = board;
+  if (BUL.board === undefined) BUL.board = adm ? "*" : "";
+  if (BUL.board !== "*" && !bulCanSee(BUL.board)) BUL.board = "";
   const fmtD = t => { const x = new Date(t), td = new Date(); const y = new Date(); y.setDate(y.getDate() - 1);
     return x.toDateString() === td.toDateString() ? "Today" : x.toDateString() === y.toDateString() ? "Yesterday" : x.toLocaleDateString("en-US", {weekday: "long", month: "short", day: "numeric", year: x.getFullYear() === td.getFullYear() ? undefined : "numeric"}); };
   const fmtT = t => new Date(t).toLocaleTimeString("en-US", {hour: "numeric", minute: "2-digit"});
   const draw = () => {
     if (!$("#bulMark")) { BUL.onChange = null; return; }
-    const L = bulList(); let day = "", h = "";
+    const all = bulList(), L = BUL.board === "*" ? all : all.filter(x => (x.sec || "") === BUL.board); let day = "", h = "";
+    const tabs = $("#bulTabs"); if (tabs){
+      tabs.innerHTML = (adm ? [["*", "🗂 All"], ...BUL_SECS] : BUL_SECS.filter(([k]) => bulCanSee(k))).map(([k, l]) => {
+        const n = all.filter(x => (k === "*" || (x.sec || "") === k) && x.t > BUL.seenAt && (adm ? x.k === "c" : x.k === "a")).length;
+        return `<button type="button" class="dv-sub${BUL.board === k ? " on" : ""}" data-bulb="${k}">${l}${n ? ` <b class="bul-n">${n}</b>` : ""}</button>`; }).join("");
+      tabs.querySelectorAll("[data-bulb]").forEach(b => b.onclick = () => { BUL.board = b.dataset.bulb; draw(); }); }
+    const secName = k => (BUL_SECS.find(([v]) => v === (k || "")) || ["", ""])[1];
     L.forEach(x => { const dd = fmtD(x.t); if (dd !== day){ day = dd; h += `<div class="bul-day">${esc(dd)}</div>`; }
       const office = x.k === "a";
       h += `<div class="bul-card${office ? " office" : ""}">
-        <div class="bul-top"><b>${esc(x.from || (office ? "Office" : "Crew"))}</b><span class="bul-tag">${office ? "Office" : "Crew"}</span><span class="bul-time">${esc(fmtT(x.t))}</span></div>
+        <div class="bul-top"><b>${esc(x.from || (office ? "Office" : "Crew"))}</b><span class="bul-tag">${office ? "Office" : "Crew"}</span>${BUL.board === "*" ? `<span class="bul-tag" style="background:#f1f3f7;color:#3c4352">${esc(secName(x.sec))}</span>` : ""}<span class="bul-time">${esc(fmtT(x.t))}</span>${adm ? `<button type="button" class="bul-del" data-buldel="${esc(x.id)}" title="Delete this message" aria-label="Delete this message">🗑</button>` : ""}</div>
         ${adm && office && x.tn ? `<div class="bul-to">To: ${esc(x.tn)}</div>` : !office && !adm ? `<div class="bul-to">To: the office</div>` : ""}
         ${x.title ? `<div class="bul-title">${esc(x.title)}</div>` : ""}<div class="bul-msg">${esc(x.msg)}</div></div>`; });
     const box = $("#bulList"); if (!box) return;
     box.innerHTML = h || `<p style="color:#6b7385;text-align:center;margin:28px 0">${BUL.off ? "The bulletin isn't switched on yet. Ask the office." : !FB.on ? "Connecting…" : "No messages yet."}</p>`;
+    box.querySelectorAll("[data-buldel]").forEach(b => b.onclick = async () => { if (!confirm("Delete this message for everyone? This can't be undone.")) return;
+      try { await FB.db.collection("bul").doc(b.dataset.buldel).delete(); delete BUL.docs[b.dataset.buldel]; draw(); toast("🗑 Message deleted", 2500); }
+      catch(e){ toast("Couldn't delete it. Check your signal and try again.", 3500); } });
     lsSet(bulSeenK, Date.now()); try { syncPx(); } catch(e){}
   };
-  $("#dlgBody").innerHTML = `<h3 id="bulMark">📣 Bulletin board</h3>
+  BUL.seenAt = +lsGet(bulSeenK) || 0;   // unread counts per board stay until the board is closed
+  $("#dlgBody").innerHTML = `<h3 id="bulMark">📣 Bulletin board</h3><div class="dv-subs" id="bulTabs"></div>
     ${adm ? `<button type="button" class="btn primary" id="bulNew" style="width:100%;min-height:48px;font-size:16px;margin:4px 0 10px">✏️ New message to the crew</button>`
           : `<div class="bul-write"><textarea id="bulText" maxlength="1000" placeholder="Write a message to the office…"></textarea>
              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px"><small id="bulMsg" style="color:#6b7385"></small><button type="button" class="btn primary" id="bulSend" disabled>📣 Send to office</button></div></div>`}
     <div id="bulList"></div>`;
   PG.armed = Date.now(); if (!d.open) d.showModal();
   BUL.onChange = draw; draw();
-  if (adm) $("#bulNew").onclick = () => { BUL.back = true; openPushSend(); };
+  if (adm) $("#bulNew").onclick = () => { BUL.back = true; openPushSend(BUL.board === "*" ? "" : BUL.board); };
   else { const ta = $("#bulText"), sb = $("#bulSend");
     ta.oninput = () => { sb.disabled = !ta.value.trim(); };
     sb.onclick = async () => { const m = ta.value.trim(); if (!m) return; sb.disabled = true; $("#bulMsg").textContent = "Sending…";
-      const ok = await bulPost({k: "c", msg: m.slice(0, 1000)});
+      const ok = await bulPost({k: "c", msg: m.slice(0, 1000), sec: BUL.board === "*" ? "" : BUL.board});
       $("#bulMsg").textContent = ok ? "" : "Couldn't send. Check your signal and try again.";
       if (ok){ ta.value = ""; toast("📣 Sent to the office", 3000); } else sb.disabled = false; }; }
 }
@@ -4249,7 +4275,9 @@ function openClock(){
       if (on && brkGet(clkShift()).cur) brkToggle();   // clocking out ends the break first
       clearInterval(clkTimer); g.disabled = true; g.textContent = on ? "…" : "Starting…";
       window.__fromClock = on; $("#shiftBtn").click(); if (!on) setTimeout(function wait(){ if (clkShift()) { if (d.open) openClock(); } else if (d.open) setTimeout(wait, 400); }, 400); };
-    const k = $("#clkBrk"); if (k) k.onclick = () => { if (tooSoon()) return; brkToggle(); draw(); };
+    const k = $("#clkBrk"); if (k) k.onclick = () => { if (tooSoon()) return; brkToggle(); draw();
+      try { if (window.__bgSync) window.__bgSync(); } catch(e){} try { livePing(); } catch(e){}   // GPS off for the break, back on after
+      toast(onBreakNow() ? "☕ On break: location sharing is paused" : "📍 Break over: location sharing is back on", 3000); };
     d.dataset.shiftWas = sh ? "1" : "";
   };
   clearInterval(clkTimer); draw(); if (!d.open) d.showModal();
@@ -4868,8 +4896,12 @@ async function liveFix(){
   const p = LIVEME.pos; if (p && Date.now() - p.t < 60000) return p;
   return gpsNow();
 }
+const onBreakNow = () => { try { const sh = lsGet(SHIFT); return !!(sh && brkGet(sh).cur); } catch(e){ return false; } };
 async function livePing(off){
   if (!(ACCESS && ACCESS.role === "crew" && ACCESS.pin && (ACCESS.kind || "driver") !== "guest") || !logUrl()) return;
+  // on break: location sharing pauses (one "signed off" ping, then nothing) until the break ends
+  if (!off && onBreakNow()){ if (LIVEME.brk) return; LIVEME.brk = true; liveUnwatch(); off = true; }
+  else if (!off && LIVEME.brk){ LIVEME.brk = false; liveWatch(); }
   if (!off && document.hidden && !BGEO.on) return;
   if (!off) liveWatch();
   const g = off ? null : await liveFix(); if (!off && !g) return;
@@ -4889,7 +4921,7 @@ if (ACCESS && ACCESS.role === "crew" && (ACCESS.kind || "driver") !== "guest"){
 // Uses a foreground service (Android shows a notification while it runs), started only after the driver agrees.
 const BGEO = {id: null, on: false, busy: false, plugin: null};
 const bgPlugin = () => BGEO.plugin || (NATIVE ? (BGEO.plugin = capPlugin("BackgroundGeolocation")) : null);
-const bgWanted = () => NATIVE && ACCESS && ACCESS.role === "crew" && (ACCESS.kind || "driver") !== "guest" && !!lsGet(SHIFT);
+const bgWanted = () => NATIVE && ACCESS && ACCESS.role === "crew" && (ACCESS.kind || "driver") !== "guest" && !!lsGet(SHIFT) && !onBreakNow();
 function bgAsk(go){
   const ov = mkOverlay("bgAsk");
   ov.style.cssText = OV_BASE + "display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.45)";
@@ -5595,19 +5627,21 @@ if (window.__SECTION === "services"){
   { const ph = $("#pxHome"); if (ph) ph.textContent = "🧰 Service"; }
   const pane = document.createElement("section"); pane.id = "svcPane";
   pane.innerHTML = `<div class="svc-wrap"><div class="svc-card"><h3>🧰 Submit work</h3>
-      <label for="svcName">Name</label><input id="svcName" maxlength="120" autocomplete="off" placeholder="What job? (e.g. Fence repair – 12 Elm St)">
+      <label for="svcName">Title</label><input id="svcName" maxlength="120" autocomplete="off" placeholder="What job? (e.g. Fence repair – 12 Elm St)">
       <label for="svcDesc">Description</label><textarea id="svcDesc" maxlength="2000" placeholder="What did you do?"></textarea>
-      <button type="button" class="btn primary svc-go" id="svcGo" disabled>✓ Submit work</button><p id="svcMsg" style="min-height:18px;margin:8px 0 0;color:#6b7385;font-size:14px"></p></div>
+      <button type="button" class="btn primary svc-go" id="svcGo">✓ Submit work</button><p id="svcMsg" style="min-height:18px;margin:8px 0 0;color:#6b7385;font-size:14px"></p></div>
     <div class="svc-h"><h4 id="svcListH">${isAdminNow() ? "📋 Work submitted by the crew" : "📋 Your submitted work"}</h4></div>
-    ${isAdminNow() ? `<input id="svcQ" type="search" placeholder="🔍 Search name, job or description" style="width:100%;box-sizing:border-box;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;margin:4px 0 6px">` : ""}
+    ${isAdminNow() ? `<input id="svcQ" type="search" placeholder="🔍 Search name, title or description" style="width:100%;box-sizing:border-box;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;margin:4px 0 6px">` : ""}
     <div id="svcList"></div></div>`;
   $("#app").appendChild(pane);
   const nm = $("#svcName"), ds = $("#svcDesc"), go = $("#svcGo");
-  const upd = () => { go.disabled = !nm.value.trim() || !ds.value.trim(); };
+  const upd = () => { go.disabled = false; };
   nm.oninput = upd; ds.oninput = upd; if ($("#svcQ")) $("#svcQ").oninput = svcDraw;
   go.onclick = async () => {
+    if (!nm.value.trim() || !ds.value.trim()){ $("#svcMsg").textContent = !nm.value.trim() ? "Add a title first." : "Add a description first."; (!nm.value.trim() ? nm : ds).focus(); return; }
+    if (!FB.db) try { fbStart(); } catch(e){}
     const u = window.firebase && window.firebase.auth && window.firebase.auth().currentUser;
-    if (!FB.db || !u){ $("#svcMsg").textContent = "Not connected yet. Check your signal and try again in a moment."; return; }
+    if (!FB.db || !u){ $("#svcMsg").textContent = "Still connecting… try again in a few seconds."; return; }
     go.disabled = true; $("#svcMsg").textContent = "Sending…";
     const doc = {u: u.uid, by: String(pfMyName() || (isAdminNow() ? "Office" : "Crew")).slice(0, 80), name: nm.value.trim().slice(0, 120), desc: ds.value.trim().slice(0, 2000), t: Date.now()};
     try { const ref = await FB.db.collection("svc").add(doc); SVC.docs[ref.id] = Object.assign({id: ref.id}, doc);
