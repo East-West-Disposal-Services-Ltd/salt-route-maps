@@ -379,14 +379,13 @@ function bindPhoto(el){
 function showSiteMap(p){
   const src = SM[p.smimg]; if (!src) return;
   const d = $("#dlg");
-  $("#dlgBody").innerHTML = `<h3 style="margin-bottom:6px">📄 Site map · ${esc(p.name)}</h3>
+  $("#dlgBody").innerHTML = `<h3 style="margin-bottom:6px;position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:10px;padding-right:12px!important"><span style="flex:1;min-width:0">📄 Site map · ${esc(p.name)}</span><button type="button" id="smClose" aria-label="Close" title="Close" style="flex:none;width:40px;height:40px;border-radius:12px;border:1.5px solid rgba(255,255,255,.5);background:rgba(255,255,255,.14);color:#fff;font:700 20px system-ui;cursor:pointer;display:flex;align-items:center;justify-content:center">✕</button></h3>
     <div class="row" style="flex-wrap:wrap;gap:8px;margin-bottom:8px">
       <button class="btn" id="smSave">⬇ Save image</button>
     </div>
     <div id="smBox" style="position:relative;height:min(76vh,76dvh);overflow:hidden;border:1px solid var(--line);border-radius:10px;background:#fafafa;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab">
       <img id="smImg" src="${src}" alt="Site map for ${esc(p.name)}" draggable="false" style="position:absolute;left:0;top:0;width:100%;height:auto;transform-origin:0 0;will-change:transform;pointer-events:none"></div>
-    <p style="margin:6px 0 0;font-size:13px;color:#6b7385">Drag with one finger to move around. Spread two fingers to zoom in, pinch to zoom out. Double-tap to zoom in or back out.</p>
-    <footer><button class="btn primary" id="smClose">Close</button></footer>`;
+    <p style="margin:6px 0 0;font-size:13px;color:#6b7385">Drag with one finger to move around. Spread two fingers to zoom in, pinch to zoom out. Double-tap to zoom in or back out.</p>`;
   d.style.maxWidth = "min(980px,96vw)"; d.showModal();
   // 🔍 pinch / spread to zoom, drag to move, double-tap, mouse wheel, and the ＋ / － / Fit buttons
   const box = $("#smBox"), img = $("#smImg"), MAXZ = 8;
@@ -3052,7 +3051,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-21 d";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-21 e";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
