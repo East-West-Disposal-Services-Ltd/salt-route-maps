@@ -3054,7 +3054,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-21 j";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-21 k";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -5699,13 +5699,14 @@ function toast(msg, ms=2200){ const t = $("#toast"); t.textContent = msg; t.clas
 
 // 📞 Call List (☰, under Bulletin; admins only): the office's own notes on calls. Each entry: Property (title), Customer (optional),
 // Description, and who wrote it. Firestore "calls": {u, by, prop, cust, desc, t}; only admins can read or write it.
-const CALLS = {docs: {}, un: null, off: 0};
+const CALLS = window.__CALLS = {docs: {}, un: null, off: 0, open: null};
 function callsListen(){ if (CALLS.un || !FB.db || !isAdminNow()) return;
   CALLS.un = FB.db.collection("calls").orderBy("t", "desc").limit(500).onSnapshot(sn => { sn.docChanges().forEach(c => { if (c.type === "removed") delete CALLS.docs[c.doc.id]; else CALLS.docs[c.doc.id] = Object.assign({id: c.doc.id}, c.doc.data()); }); CALLS.off = 0; callsDraw(); },
     e => { console.warn("[firebase calls]", e && e.code); CALLS.un = null; if (e && e.code === "permission-denied"){ CALLS.off = Date.now(); callsDraw(); } }); }
 setInterval(() => { if (!$("#callMark")) return; if (!FB.db) fbStart(); if (!CALLS.off || Date.now() - CALLS.off > 60e3) callsListen(); }, 2000);
-function callsDraw(){
+function callsDraw(force){
   const box = $("#callList"); if (!box) return;
+  if (!force && CALLS.open && box.querySelector(`[data-callasg="${CALLS.open}"]`)) return;   // an Assign to Drivers panel is open: leave it as it is
   const q = (($("#callQ") || {}).value || "").trim().toLowerCase();
   const L = Object.values(CALLS.docs).filter(x => x && x.t && (!q || ((x.prop || "") + " " + (x.cust || "") + " " + (x.desc || "") + " " + (x.by || "")).toLowerCase().includes(q))).sort((a, b) => b.t - a.t);
   const fmtD = t => { const x = new Date(t), td = new Date(), y = new Date(); y.setDate(y.getDate() - 1);
@@ -5713,14 +5714,90 @@ function callsDraw(){
   const fmtT = t => new Date(t).toLocaleTimeString("en-US", {hour: "numeric", minute: "2-digit"});
   box.innerHTML = L.map(x => `<div class="bul-card office">
       <div class="bul-top"><b class="pf-skip">📍 ${esc(x.prop || "")}</b><span class="bul-time">${esc(fmtD(x.t))} ${esc(fmtT(x.t))}</span><button type="button" class="bul-del" data-calldel="${esc(x.id)}" title="Delete this entry" aria-label="Delete this entry">🗑</button></div>
+      <div style="display:flex;justify-content:flex-end;margin-top:4px"><button type="button" class="btn" data-callasgbtn="${esc(x.id)}" style="font-size:13.5px;padding:5px 10px;min-height:0">👥 Assign to Drivers ${CALLS.open === x.id ? "▴" : "▾"}</button></div>
       ${x.cust ? `<div class="bul-to">Customer: ${esc(x.cust)}</div>` : ""}
       <div class="bul-msg">${esc(x.desc || "")}</div>
-      <div class="eq-meta">Added by ${esc(x.by || "Office")}</div></div>`).join("")
+      <div class="eq-meta">Added by ${esc(x.by || "Office")}</div>
+      ${CALLS.open === x.id ? `<div class="call-asg" data-callasg="${esc(x.id)}" style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px"></div>` : ""}</div>`).join("")
     || `<p style="color:#6b7385;text-align:center;margin:20px 0">${CALLS.off ? "The Call List isn't switched on yet (Firebase rule)." : !FB.db ? "Connecting…" : q ? "Nothing matches." : "No calls yet."}</p>`;
+  box.querySelectorAll("[data-callasgbtn]").forEach(b => b.onclick = () => { CALLS.open = CALLS.open === b.dataset.callasgbtn ? null : b.dataset.callasgbtn; callsDraw(true);
+    if (CALLS.open) callAssign(CALLS.open); });
   box.querySelectorAll("[data-calldel]").forEach(b => b.onclick = async () => { const x = CALLS.docs[b.dataset.calldel]; if (!x) return;
     if (!confirm(`Delete the call for "${x.prop}"? This can't be undone.`)) return;
     try { await FB.db.collection("calls").doc(x.id).delete(); delete CALLS.docs[x.id]; callsDraw(); toast("🗑 Deleted", 2500); }
     catch(e){ toast("Couldn't delete it. Check your signal.", 3500); } });
+}
+// 👥 Assign to Drivers (on a Call List entry): who has the run with that property. Tick / untick drivers, then choose how to tell
+// them (SMS, phone notification, Bulletin, any mix, or none). Saved the same way as the Drivers page.
+async function callAssign(id){
+  const x = CALLS.docs[id], pane = () => $(`[data-callasg="${id}"]`); if (!x || !pane()) return;
+  const low = v => String(v || "").trim().toLowerCase(), want = low(x.prop);
+  const runs = snowLists().filter(l => (l.places || []).some(p => low(p.name) === want || (p.address && low(p.address).startsWith(want))));
+  if (!runs.length){ pane().innerHTML = `<p style="margin:0;color:#6b7385;font-size:14px">“${esc(x.prop)}” isn't on any run. Pick the property from the list when adding a call to assign it.</p>`; return; }
+  pane().innerHTML = `<p style="margin:0;color:#6b7385;font-size:14px">Loading drivers…</p>`;
+  const j = await adminApi("drivers.list", {section: "snow"}); if (!pane()) return;
+  if (!j || !j.ok){ pane().innerHTML = `<p style="margin:0;color:#c5221f;font-size:14px">Couldn't load the drivers: ${esc(apiErr(j))}</p>`; return; }
+  const drivers = (j.drivers || []).slice().sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  let rid = runs[0].id;
+  const draw = () => {
+    const has = d => (d.runs || []).includes(rid);
+    pane().innerHTML = `${runs.length > 1 ? `<label style="display:block;font-weight:700;font-size:13.5px;margin:0 0 4px">Run</label>
+        <select id="caRun" style="width:100%;box-sizing:border-box;font-size:15px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px">${runs.map(l => `<option value="${esc(l.id)}"${l.id === rid ? " selected" : ""}>${esc(l.name)}</option>`).join("")}</select>`
+        : `<div style="font-size:13.5px;margin-bottom:6px">Run: <b>${esc(runs[0].name)}</b></div>`}
+      <div style="font-weight:700;font-size:13.5px;margin:2px 0 4px">Who has this run</div>
+      <div style="display:flex;flex-direction:column;gap:4px;max-height:240px;overflow:auto">${drivers.map(d => `<label style="display:flex;align-items:center;gap:10px;padding:7px 8px;border:1px solid var(--line);border-radius:10px;cursor:pointer;font-size:15px">
+        <input type="checkbox" data-cad="${esc(d.id)}"${has(d) ? " checked" : ""} style="width:19px;height:19px;margin:0"> <span style="flex:1">${esc(d.name)}</span>${has(d) ? `<small style="color:#137333">has it</small>` : ""}</label>`).join("") || "<p>No drivers yet.</p>"}</div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:10px"><button type="button" class="btn" id="caCancel">Cancel</button><button type="button" class="btn primary" id="caSave">Save</button></div>
+      <p id="caMsg" style="min-height:18px;margin:6px 0 0;font-size:13.5px;color:#6b7385"></p>`;
+    if ($("#caRun")) $("#caRun").onchange = () => { rid = $("#caRun").value; draw(); };
+    $("#caCancel").onclick = () => { CALLS.open = null; callsDraw(true); };
+    $("#caSave").onclick = () => {
+      const pick = new Set([...pane().querySelectorAll("[data-cad]")].filter(c => c.checked).map(c => c.dataset.cad));
+      const added = drivers.filter(d => pick.has(String(d.id)) && !has(d)), removed = drivers.filter(d => !pick.has(String(d.id)) && has(d));
+      if (!added.length && !removed.length){ $("#caMsg").textContent = "Nothing changed."; return; }
+      ask(added, removed);
+    };
+  };
+  // step 2: tell them? SMS / Notifications / Bulletin, any mix
+  const ask = (added, removed) => {
+    const rn = (runs.find(l => l.id === rid) || {}).name || "the run";
+    pane().innerHTML = `<div style="font-weight:700;font-size:14.5px">Let the drivers know?</div>
+      <div style="font-size:13.5px;color:#3c4352;margin:4px 0 8px">${added.length ? `Adding: <b>${esc(added.map(d => d.name).join(", "))}</b>` : ""}${added.length && removed.length ? "<br>" : ""}${removed.length ? `Removing: <b>${esc(removed.map(d => d.name).join(", "))}</b>` : ""}</div>
+      ${[["sms", "💬 SMS text"], ["push", "🔔 Phone notification"], ["bul", "📣 Bulletin"]].map(([k, l]) => `<label style="display:flex;align-items:center;gap:10px;padding:7px 8px;border:1px solid var(--line);border-radius:10px;margin-bottom:4px;cursor:pointer;font-size:15px"><input type="checkbox" data-cnt="${k}" style="width:19px;height:19px;margin:0"> ${l}</label>`).join("")}
+      <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:8px"><button type="button" class="btn" id="caBack">Back</button><button type="button" class="btn" id="caQuiet">Save, don't notify</button><button type="button" class="btn primary" id="caGo">Save &amp; notify</button></div>
+      <p id="caMsg" style="min-height:18px;margin:6px 0 0;font-size:13.5px;color:#6b7385"></p>`;
+    $("#caBack").onclick = draw;
+    const go = async how => {
+      if (how && !how.length){ $("#caMsg").textContent = "Tick at least one way to tell them, or tap Save, don't notify."; return; }
+      $("#caGo").disabled = $("#caQuiet").disabled = true; $("#caMsg").textContent = "Saving…";
+      const ak = await getAdminKeys(); if (!ak){ openCalls(); return; }
+      if (!ak.keys[rid]){ if (pane()) $("#caMsg").textContent = `Publish first: ${rn} isn't on the site yet.`; return; }
+      let bad = [];
+      for (const d of added.concat(removed)){
+        const on = added.includes(d), r2 = on ? [...new Set([...(d.runs || []), rid])] : (d.runs || []).filter(v => v !== rid), st = {...(d.stops || {})}; delete st[rid];
+        const r = await adminApi("drivers.save", {section: "snow", driver: {...d, runs: r2, stops: st, runNames: accessPlain(r2, st), keys: await accessKeys(ak, r2, st)}});
+        if (r && r.ok) d.runs = r2; else bad.push(d.name);
+      }
+      const ok = d => !bad.includes(d.name), A = added.filter(ok), R = removed.filter(ok);
+      const msgFor = on => on ? `You've been given ${rn} for a call at ${x.prop}${x.cust ? " (" + x.cust + ")" : ""}: ${x.desc}` : `${rn} has been taken off your runs.`;
+      let sent = [];
+      if (how && how.length){
+        for (const [grp, on] of [[A, true], [R, false]]) if (grp.length){
+          const body = msgFor(on), title = on ? "📞 New call: " + x.prop : "Run change";
+          if (how.includes("sms")){ const ph = grp.map(d => d.phone).filter(Boolean);
+            if (ph.length) try { const r = await adminApi("sms.send", {to: ph, text: body, app: smsLine()}); if (r && r.ok) sent.push("SMS"); } catch(e){} }
+          if (how.includes("push")) try { const r = await adminApi("push.send", {to: grp.map(d => "p_d" + d.id), title: ("From " + String(pfMyName() || "the office") + " · " + title).slice(0, 80), body}); if (r && r.ok) sent.push("notification"); } catch(e){}
+          if (how.includes("bul")){ const okb = await bulPost({k: "a", to: [...new Set(grp.map(d => pfKey(d.name)))], tn: grp.map(d => d.name).join(", ").slice(0, 380), title: title.slice(0, 80), msg: body.slice(0, 1000), sec: "snow"}); if (okb) sent.push("bulletin"); }
+        }
+      }
+      toast((bad.length ? "Saved, except " + bad.join(", ") + ". " : "✓ Saved. ") + (sent.length ? "Sent by " + [...new Set(sent)].join(", ") + "." : how && how.length ? "Couldn't send the message." : "Nobody was notified."), 5000);
+      if (!$("#callMark")) return openCalls();
+      if (pane()) { draw(); }
+    };
+    $("#caQuiet").onclick = () => go(null);
+    $("#caGo").onclick = () => go([...pane().querySelectorAll("[data-cnt]")].filter(c => c.checked).map(c => c.dataset.cnt));
+  };
+  draw();
 }
 function callPropOpts(){
   const seen = {}, out = [];
@@ -5731,7 +5808,7 @@ function callPropOpts(){
 }
 function openCalls(){
   if (!isAdminNow()) return;
-  const d = $("#dlg"); PG.armed = Date.now();
+  const d = $("#dlg"); PG.armed = Date.now(); CALLS.open = null;
   $("#dlgBody").innerHTML = `<h3 id="callMark">📞 Call List</h3>
     <div class="svc-card">
       <label for="callProp">Property</label><input id="callProp" maxlength="120" autocomplete="off" list="callProps" placeholder="🔍 Search a property or type an address">
@@ -5763,7 +5840,7 @@ function openCalls(){
   if (!FB.db) fbStart(); else callsListen();
   callsDraw();
 }
-window.__openCalls = openCalls;
+window.__openCalls = openCalls; window.__callsDraw = f => callsDraw(f);
 
 // 🔧 Equipment (☰ menu, every section, crew and admins): notes on vehicles / equipment that need servicing or maintenance.
 // Firestore "eq": {u, by, name: unit, desc: notes, t, sec, pri}. Crew see the notes they wrote; admins see everyone's, every section,
