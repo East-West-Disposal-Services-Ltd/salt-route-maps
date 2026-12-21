@@ -59,7 +59,7 @@ function normalize(m){
   m.lists.forEach((l,i) => { l.id = l.id || uid(); l.name = l.name || ("List " + (i+1));
     l.color = l.color || COLORS[i % COLORS.length]; l.visible = l.visible !== false;
     l.places = (l.places || []).map(p => ({id: p.id || uid(), name: p.name || "", address: p.address || "",
-      note: p.note || "", sitemap: p.sitemap || "", smimg: p.smimg || "", lat: p.lat == null ? null : +p.lat, lng: p.lng == null ? null : +p.lng, ...(p.stopNo ? {stopNo: String(p.stopNo)} : {}), ...(p.sb != null && p.sb !== "" ? {sb: +p.sb} : {})})); });
+      note: p.note || "", sitemap: p.sitemap || "", smimg: p.smimg || "", lat: p.lat == null ? null : +p.lat, lng: p.lng == null ? null : +p.lng, ...(p.stopNo ? {stopNo: String(p.stopNo)} : {}), ...(p.sb != null && p.sb !== "" ? {sb: +p.sb} : {}), ...(p.tags ? {tags: String(p.tags)} : {})})); });
   m.lists.forEach(l => { l.places = mergeMulti(l.places); });
   return m;
 }
@@ -691,7 +691,9 @@ function notesOf(p){
 const OPEN_NOTES = new Set();
 const notesBtn = p => { const n = notesOf(p); if (!n) return "";
   return `<div class="notesw${OPEN_NOTES.has(p.id) ? " open" : ""}" data-nw="${esc(p.id)}"><button type="button" class="notesbtn" data-nbtn="${esc(p.id)}">📝 Notes <span class="ncaret">▾</span></button><div class="notes-txt">${esc(n)}</div></div>`; };
-const sbHtml = p => sbLine(p) + notesBtn(p);
+// 🏷 Location tags from the snow database (Jeep Call, Key/FOB, No Salt, …), always shown under Notes
+const tagLine = p => p.tags ? `<div class="tagline">🏷 Tag: <b>${esc(p.tags)}</b></div>` : "";
+const sbHtml = p => sbLine(p) + notesBtn(p) + tagLine(p);
 document.addEventListener("click", e => {
   const b = e.target.closest && e.target.closest("[data-nbtn]"); if (!b) return;
   e.preventDefault(); e.stopPropagation();
@@ -983,13 +985,19 @@ async function openCrewAdmin(){
     <div style="display:flex;gap:8px;margin-bottom:8px"><input id="ccQ" type="search" placeholder="🔍 Search name or truck" style="${fld};flex:1"><button type="button" class="btn" id="ccMany" style="white-space:nowrap">💬 Text several</button></div>
     <div id="ccList" style="max-height:62vh;overflow:auto">${list.map(p => `<div data-q="${esc((p.name + " " + p.kind + " " + (p.with || "") + " " + (p.truck || "") + " " + p.phone).toLowerCase())}" style="border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:6px 0;display:flex;gap:8px;align-items:center">
       <div style="flex:1;min-width:0"><b>${esc(p.name)}</b><small style="display:block;color:#6b7385">${kindTxt(p)} · ${esc(fmt(p.phone))}</small></div>
-      <a class="btn" href="tel:+1${esc(p.phone)}" style="min-height:40px;text-decoration:none">📞</a><a class="btn" href="sms:+1${esc(p.phone)}" style="min-height:40px;text-decoration:none">💬</a></div>`).join("") || `<p style="color:#6b7385">No phone numbers saved yet.</p>`}</div>
+      <a class="btn" href="tel:+1${esc(p.phone)}" data-cctel="1" style="min-height:40px;text-decoration:none">📞</a><a class="btn" href="sms:+1${esc(p.phone)}" data-ccsms="${esc(p.phone)}" style="min-height:40px;text-decoration:none">💬</a></div>`).join("") || `<p style="color:#6b7385">No phone numbers saved yet.</p>`}</div>
     <footer><button class="btn" id="ccClose">Close</button></footer>`;
   $("#ccClose").onclick = () => d.close();
   $("#ccMany").onclick = () => openSms();
+  // on a computer: 💬 goes to the office SMS page with that person ticked; 📞 can't place a call
+  const desk = !NATIVE && !(window.matchMedia && matchMedia("(pointer: coarse)").matches);
+  if (desk){
+    $("#ccList").querySelectorAll("[data-cctel]").forEach(a => a.onclick = e => { e.preventDefault(); toast("📞 Calling Unavailable On Desktop", 3000); });
+    $("#ccList").querySelectorAll("[data-ccsms]").forEach(a => a.onclick = e => { e.preventDefault(); openSms(a.dataset.ccsms); });
+  }
   $("#ccQ").oninput = () => { const q = $("#ccQ").value.trim().toLowerCase(); $("#ccList").querySelectorAll("[data-q]").forEach(x => x.style.display = !q || x.dataset.q.includes(q) ? "" : "none"); };
 }
-async function openSms(){
+async function openSms(pre){
   if (!ADMIN) return;
   screenIs(null, []);
   $("#dlgBody").innerHTML = `<h3>💬 Text crew</h3><p>Loading phone numbers…</p><footer><button class="btn" id="smClose">Close</button></footer>`;
@@ -1014,6 +1022,8 @@ async function openSms(){
     <small id="smCount" style="color:#6b7385"></small>
     <footer><button class="btn" id="smClose">Close</button><button class="btn primary" id="smGo" disabled>📲 Send</button></footer>`;
   $("#smFrom").value = smsLine();
+  if (pre){ const n = String(pre).replace(/\D/g, "").replace(/^1(?=\d{10}$)/, ""); [...$("#smList").querySelectorAll("[data-smx]")].forEach(b => { if (String(ok[+b.dataset.smx].phone || "").replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "") === n) b.checked = true; });
+    setTimeout(() => { try { $("#smText").focus(); } catch(e){} }, 50); }
   const boxes = () => [...$("#smList").querySelectorAll("[data-smx]")];
   const norm = x => String(x || "").replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
   const people2 = () => { const t = boxes().filter(b => b.checked).map(b => ({phone: norm(ok[+b.dataset.smx].phone), name: ok[+b.dataset.smx].name}));
@@ -3083,7 +3093,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-21 o";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-21 p";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;

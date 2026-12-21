@@ -234,6 +234,23 @@
         say(`Salt boxes: ${Object.values(boxes).reduce((a, b) => a + b, 0)} deployed at ${Object.keys(boxes).length} addresses.`); }
     } catch(e){ boxes = null; }
     if (!boxes) say("⚠ Couldn't read Manage Salt Boxes, so salt box counts come from the Master List this time.");
+    // 🏷 Location tags (Ice Melt, Jeep Call, Key/FOB, No Salt, Sunday Morning, …) from "List Locs/Routes by Tags", one list per tag.
+    // V-Blade, Salt Inc, Plow Day and Plow Night aren't shown to the crew.
+    const TAG_SKIP = /^(v-?blade|salt inc|plow day|plow night)$/i;
+    let tagsBy = null;
+    try {
+      const td = new DOMParser().parseFromString(await (await fetch("ListLocJobsByTags.php", {method: "POST", credentials: "include", cache: "no-store"})).text(), "text/html");
+      const opts = [...((td.querySelector('select[name="incTags[]"]') || {}).options || [])].map(o => ({v: o.value, t: o.text.trim()})).filter(o => o.v && !TAG_SKIP.test(o.t));
+      if (opts.length){ tagsBy = {};
+        for (const o of opts){
+          const d2 = new DOMParser().parseFromString(await (await fetch("ListLocJobsByTags.php", {method: "POST", credentials: "include", cache: "no-store",
+            headers: {"Content-Type": "application/x-www-form-urlencoded"}, body: "incTags%5B%5D=" + encodeURIComponent(o.v) + "&tagLocViewBy=Address"})).text(), "text/html");
+          [...d2.querySelectorAll("a")].filter(a => /EditLocations\.php/.test(a.getAttribute("href") || "")).forEach(a => { const k = bnorm(a.textContent); if (!k) return;
+            (tagsBy[k] ||= []); if (!tagsBy[k].includes(o.t)) tagsBy[k].push(o.t); });
+        }
+        say(`Tags: ${Object.keys(tagsBy).length} locations tagged (${opts.map(o => o.t).join(", ")}).`); }
+    } catch(e){ tagsBy = null; }
+    if (!tagsBy) say("⚠ Couldn't read the location tags, so tags stay as they were this time.");
     let boxHit = 0;
     const dbRuns = [];
     for (const r of list){
@@ -243,6 +260,7 @@
       const rows = [...doc.querySelectorAll("table")].filter(t => t.rows[0] && t.rows[0].cells[0] && t.rows[0].cells[0].textContent.trim() === "#")
         .flatMap(t => [...t.rows].slice(1).map(tr => [...tr.cells].map(c => c.textContent.replace(/\s+/g, " ").trim()))).filter(c => c.length >= 10 && c[0]);
       const xml = new DOMParser().parseFromString(await (await fetch(`GMapgenxml.php?routeNum=${encodeURIComponent(r.num)}&routeType=Salt`, {credentials: "include"})).text(), "text/xml");
+      if (tagsBy) rows.forEach(c => { c.tags = (tagsBy[bnorm(c[2])] || []).join(", "); });
       if (boxes) rows.forEach(c => { const n = boxes[bnorm(c[2])] || 0;   // c[2] = Location, c[8] = SB
         if (n){ c[8] = String(n); boxHit++; } else if (String(c[8] || "").trim()) c[8] = "0"; });   // listed with a box before, none deployed now → 0
       dbRuns.push({num: r.num, name: r.name, stops: rows.map(C.rowToStop),

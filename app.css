@@ -444,6 +444,8 @@
   .sbline{margin-top:4px;font-size:.95em;color:#3c4352;background:#f1f3f4;border-radius:8px;padding:2px 8px;display:inline-block;white-space:nowrap}
   .sbline b,.scope-notes b{display:inline!important}
   .notesw{margin-top:6px}
+  .tagline{margin-top:6px;font-size:.95em;color:#3c4352;background:#eef3fd;border-radius:8px;padding:3px 9px;display:inline-block;max-width:100%;box-sizing:border-box;white-space:normal}
+  .tagline b{color:#14306E} #side.focusing .tagline{font-size:19px;padding:4px 10px} body.dark .tagline{background:#1d2a44;color:#c9d5ee} body.dark .tagline b{color:#e8eaed}
   .notesbtn{font:inherit;font-size:.95em;font-weight:600;border:1px solid var(--line);background:#fff;color:#174ea6;border-radius:8px;padding:4px 10px;cursor:pointer;white-space:nowrap}
   .notesw.open .notesbtn{background:#e8f0fe;border-color:#c6dafc}
   .notesw.open .ncaret{display:inline-block;transform:rotate(180deg)}
