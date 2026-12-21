@@ -3127,7 +3127,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-21 u";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-21 v";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -5797,7 +5797,7 @@ function callsDraw(force){
       <div class="bul-msg">${esc(x.desc || "")}</div>
       <div class="eq-meta">Added by ${esc(x.by || "Office")}</div>
       ${CALLS.open === x.id ? `<div class="call-asg" data-callasg="${esc(x.id)}" style="margin-top:10px;border-top:1px solid var(--line);padding-top:10px"></div>` : ""}</div>`).join("")
-    || `<p style="color:#6b7385;text-align:center;margin:20px 0">${CALLS.off ? "The Call List isn't switched on yet (Firebase rule)." : !FB.db ? "Connecting…" : q ? "Nothing matches." : "No calls yet."}</p>`;
+    || `<p style="color:#6b7385;text-align:center;margin:20px 0">${CALLS.off ? "Follow-Up isn't switched on yet (Firebase rule)." : !FB.db ? "Connecting…" : q ? "Nothing matches." : "No calls yet."}</p>`;
   box.querySelectorAll("[data-callasgbtn]").forEach(b => b.onclick = () => { CALLS.open = CALLS.open === b.dataset.callasgbtn ? null : b.dataset.callasgbtn; callsDraw(true);
     if (CALLS.open) callAssign(CALLS.open); });
   box.querySelectorAll("[data-calldel]").forEach(b => b.onclick = async () => { const x = CALLS.docs[b.dataset.calldel]; if (!x) return;
@@ -5911,13 +5911,13 @@ function callSugWire(inp, box){
 function openCalls(){
   if (!isAdminNow()) return;
   const d = $("#dlg"); PG.armed = Date.now(); CALLS.open = null;
-  $("#dlgBody").innerHTML = `<h3 id="callMark">📞 Call List</h3>
+  $("#dlgBody").innerHTML = `<h3 id="callMark">📞 Follow-Up</h3>
     <div class="svc-card">
       <label for="callProp">Property</label><div style="position:relative"><input id="callProp" maxlength="120" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="🔍 Search a property or type an address">
       <div id="callSug" style="display:none;position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:5;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 18px rgba(16,40,89,.15);overflow:hidden"></div></div>
       <label for="callCust">Customer <span style="font-weight:400;color:#6b7385">(optional)</span></label><input id="callCust" maxlength="120" autocomplete="off" placeholder="Who called">
       <label for="callDesc">Description</label><textarea id="callDesc" maxlength="2000" placeholder="What the call was about" style="min-height:76px"></textarea>
-      <button type="button" class="btn primary svc-go" id="callGo">＋ Add to Call List</button>
+      <button type="button" class="btn primary svc-go" id="callGo">＋ Add to Follow-Up</button>
       <p id="callMsg" style="min-height:18px;margin:8px 0 0;color:#6b7385;font-size:14px"></p>
     </div>
     <input id="callQ" type="search" placeholder="🔍 Search property, customer, description or name" style="width:100%;box-sizing:border-box;font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;margin:14px 0 6px">
@@ -5936,8 +5936,8 @@ function openCalls(){
     const doc = {u: u.uid, by: String(pfMyName() || "Office").slice(0, 80), prop: pr.value.trim().slice(0, 120), desc: ds.value.trim().slice(0, 2000), t: Date.now()};
     if (cu.value.trim()) doc.cust = cu.value.trim().slice(0, 120);
     try { const ref = await FB.db.collection("calls").add(doc); CALLS.docs[ref.id] = Object.assign({id: ref.id}, doc);
-      pr.value = ""; cu.value = ""; ds.value = ""; $("#callMsg").textContent = ""; toast("📞 Added to the Call List", 2500); callsDraw(); }
-    catch(e){ $("#callMsg").textContent = e && e.code === "permission-denied" ? "The Call List isn't switched on yet (Firebase rule)." : "Couldn't save. Check your signal and try again."; }
+      pr.value = ""; cu.value = ""; ds.value = ""; $("#callMsg").textContent = ""; toast("📞 Added to Follow-Up", 2500); callsDraw(); }
+    catch(e){ $("#callMsg").textContent = e && e.code === "permission-denied" ? "Follow-Up isn't switched on yet (Firebase rule)." : "Couldn't save. Check your signal and try again."; }
     go.disabled = false;
   };
   if (!FB.db) fbStart(); else callsListen();

@@ -139,6 +139,10 @@
   .svc-go{width:100%;min-height:52px;margin-top:12px;font-size:17px;justify-content:center}
   .svc-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:22px 2px 4px} .svc-h h4{margin:0;font-size:17px}
   .botNav{display:none;align-items:stretch;justify-content:space-around;background:#fff;border-top:1px solid var(--line)}
+  #runsBar{display:none;position:fixed;left:10px;right:10px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:1300;align-items:center;gap:10px;justify-content:space-between;
+    background:#14306E;color:#fff;border-radius:14px;padding:10px 10px 10px 16px;box-shadow:0 6px 22px rgba(8,20,48,.35);font:600 15px system-ui}
+  #runsBar button{flex:none;border:0;border-radius:10px;background:#fff;color:#14306E;font:800 15px system-ui;padding:10px 14px;cursor:pointer}
+  body:not(.has-bn) #runsBar{bottom:calc(14px + env(safe-area-inset-bottom))}
   #botNav{position:fixed;left:0;right:0;bottom:0;z-index:1150;height:calc(62px + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom)}
   body.has-bn:not(.navmode) #botNav{display:flex}
   body.has-bn:not(.navmode) #app{padding-bottom:calc(62px + env(safe-area-inset-bottom))}
@@ -862,3 +866,31 @@ body.hicon .btn{border-color:#14306E}
 #q{border:1px solid #C4D0E6;border-radius:12px;background:#fff}
 #q:focus{border-color:#1F4FB4;outline:2px solid #E3EEFC}
 #runTime{background:#E3EEFC;border-color:#C4D0E6;color:#14306E}
+
+/* ☰ order in East-West Snow (other sections keep their own). Admins: Dashboard (Live / Full / Crew Time / Time Cards), Bulletin,
+   Drivers, Truck & helpers, Map, Crew, Equipment, Follow-Up, Salt Depot, ── line ──, East-West sections, Settings, Sign out, Español.
+   Drivers / helpers: Truck & helpers, Bulletin, Crew, Equipment, ── line ──, East-West sections, Settings, Español. Anything else sits below. */
+body:not(.sec-disposal):not(.sec-commercial):not(.sec-services):not(.viewonly) #hdrTools > #pxDash{order:1!important}
+body:not(.sec-disposal):not(.sec-commercial):not(.sec-services):not(.viewonly) #hdrTools > #pxLiveDash{order:2!important}
+body:not(.sec-disposal):not(.sec-commercial):not(.sec-services):not(.viewonly) #hdrTools > #dashBtn{order:3!important}
+body:not(.sec-disposal):not(.sec-commercial):not(.sec-services):not(.viewonly) #hdrTools > #pxCrewTime{order:4!important}
+body:not(.sec-disposal):not(.sec-commercial):not(.sec-services):not(.viewonly) #hdrTools > #pxTimeCards{order:5!important}
+body:not(.sec-disposal):not(.sec-commercial):not(.sec-services):not(.viewonly) #hdrTools > #pxNotify{order:10!important}
+body:not(.sec-disposal):not(.sec-commercial):not(.sec-services):not(.viewonly) #hdrTools > #driversBtn{order:11!important;display:flex!important;padding-left:22px!important;background:transparent!important}
+body:not(.sec-disposal):not(.sec-commercial):not(.sec-services):not(.viewonly) #hdrTools > #pxTruck{order:12!important}
+body:not(.sec-disposal):not(.sec-commercial):not(.sec-services):not(.viewonly) #hdrTools > #crewLiveBtn{order:13!important;border-top:0!important;margin-top:0!important}
+body:not(.sec-disposal):not(.sec-commercial):not(.sec-services):not(.viewonly) #hdrTools > #pxSms{order:14!important}
+body:not(.sec-disposal):not(.sec-commercial):not(.sec-services):not(.viewonly) #hdrTools > #pxEquip{order:15!important}
+body:not(.sec-disposal):not(.sec-commercial):not(.sec-services):not(.viewonly) #hdrTools > #pxCalls{order:16!important}
+body:not(.sec-disposal):not(.sec-commercial):not(.sec-services):not(.viewonly) #hdrTools > #pxSalt{order:17!important}
+body:not(.sec-disposal):not(.sec-commercial):not(.sec-services):not(.viewonly) #hdrTools > #pxSections{order:18!important;border-top:1px solid rgba(255,255,255,.22)!important;margin-top:6px}
+body:not(.sec-disposal):not(.sec-commercial):not(.sec-services):not(.viewonly) #hdrTools > #fileMenu{order:19!important}
+body:not(.sec-disposal):not(.sec-commercial):not(.sec-services):not(.viewonly) #hdrTools > #pxAdminOut{order:20!important}
+body:not(.sec-disposal):not(.sec-commercial):not(.sec-services):not(.viewonly) #hdrTools > #pxLang.on{order:21!important;display:flex!important}
+body:not(.sec-disposal):not(.sec-commercial):not(.sec-services).viewonly #hdrTools > #pxTruck{order:1!important;border-top:0!important;margin-top:0!important}
+body:not(.sec-disposal):not(.sec-commercial):not(.sec-services).viewonly #hdrTools > #pxNotify{order:2!important}
+body:not(.sec-disposal):not(.sec-commercial):not(.sec-services).viewonly #hdrTools > #pxContacts{order:3!important}
+body:not(.sec-disposal):not(.sec-commercial):not(.sec-services).viewonly #hdrTools > #pxEquip{order:4!important}
+body:not(.sec-disposal):not(.sec-commercial):not(.sec-services).viewonly #hdrTools > #pxSections{order:5!important;border-top:1px solid rgba(255,255,255,.22)!important;margin-top:6px}
+body:not(.sec-disposal):not(.sec-commercial):not(.sec-services).viewonly #hdrTools > #fileMenu{order:6!important}
+body:not(.sec-disposal):not(.sec-commercial):not(.sec-services).viewonly #hdrTools > #pxLang{order:7!important}
