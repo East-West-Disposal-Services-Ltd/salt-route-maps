@@ -2531,6 +2531,7 @@ if (/^#live/.test(location.hash)) { const tryLive = (n) => { if (typeof isAdminN
 setInterval(() => { fbStart(); if (FB.pending) wdMerge(); if (FB.on && FB.db && wdCut() > FB.cut + 1800e3) fbListen(); }, 5000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) wdPoll(); });
 // ---------- Completion form: scope of work, materials, comments ----------
+const SALT_UNITS = ["LBS", "Buckets", "Buckets (Kubota)"];   // Bulk Salt Used asks which unit
 const MATERIALS = ["Bulk Salt Used", "Salt Bags Used", "Ice Melt Bags Used", "Salt Box Empty/Needs Re-fill", "Re-filled Salt Box"];
 // "#4 - Driveway; Parking; Walkways Notes: Salt Required" -> ["Driveway", "Parking", "Walkways"]
 function scopeItems(places){
@@ -2817,7 +2818,7 @@ function doneForm(l, places, num, onSave, opts = {}){
       askQty(MATERIALS[i], QTY[i] || "", q => {
         if (q === null){ b.checked = false; delete QTY[i]; lab.textContent = MATERIALS[i]; return; }   // Cancel: not used
         if (q){ QTY[i] = q; lab.innerHTML = esc(MATERIALS[i]) + ` <b style="color:#1F4FB4">· ${esc(q)}</b>`; }   // OK with an amount
-        else { delete QTY[i]; lab.textContent = MATERIALS[i]; } }); };                                            // OK, left blank: still used
+        else { delete QTY[i]; lab.textContent = MATERIALS[i]; } }, /Bulk Salt/i.test(MATERIALS[i]) ? "Quantity, then pick the unit" : "", /Bulk Salt/i.test(MATERIALS[i]) ? SALT_UNITS : null); };   // OK, left blank: still used
   });
   // Work already done this storm: ticked, greyed out and locked so nobody records it twice
   // Tapping a greyed item asks "Would you like to reservice this property?" (it snowed again, sidewalk needs a second pass…)
@@ -2879,20 +2880,32 @@ function showOv(ov){
   ov.focus({preventScroll: true});
   const ae = document.activeElement; if (ae && ae !== ov && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) ae.blur();
 }
-function askQty(label, val, done, sub){
+// units (optional): e.g. ["LBS","Buckets","Buckets (Kubota)"]: the driver picks one, and the answer comes back as "3 Buckets"
+function askQty(label, val, done, sub, units){
   const host = $("#dlg").open ? $("#dlg") : document.body;
   const old = document.getElementById("qtyAsk"); if (old) old.remove();
   const ov = mkOverlay("qtyAsk");
   ov.style.cssText = OV_BASE + "display:flex;align-items:center;justify-content:center;padding:16px";
   ov.innerHTML = `<form style="background:#fff;border-radius:18px;padding:16px;width:min(420px,100%);box-shadow:0 8px 30px rgba(0,0,0,.3)">
       <b style="font-size:18px">${esc(label)}</b><div style="color:#6b7385;margin:4px 0 10px">${esc(sub || "Quantity")}</div>
-      <input type="text" inputmode="text" autocomplete="off" enterkeyhint="done" style="display:block;width:100%;height:auto;min-height:48px;box-sizing:border-box;margin:0;font:20px system-ui,sans-serif;color:#1f2430;background:#fff;padding:10px 12px;border:1.5px solid #c4c9d4;border-radius:12px;outline:none;-webkit-appearance:none;appearance:none">
-      <div style="display:flex;gap:10px;margin-top:12px"><button type="button" class="btn" style="flex:1">Cancel</button><button type="submit" class="btn primary" style="flex:1">OK</button></div></form>`;
+      <input type="text" inputmode="${units ? "decimal" : "text"}" autocomplete="off" enterkeyhint="done" style="display:block;width:100%;height:auto;min-height:48px;box-sizing:border-box;margin:0;font:20px system-ui,sans-serif;color:#1f2430;background:#fff;padding:10px 12px;border:1.5px solid #c4c9d4;border-radius:12px;outline:none;-webkit-appearance:none;appearance:none">
+      ${units ? `<div class="qunits" style="display:grid;gap:8px;margin-top:10px">${units.map((u, k) => `<button type="button" class="btn" data-unit="${k}" style="min-height:46px;font-size:17px;justify-content:center">${k + 1}. ${esc(u)}</button>`).join("")}</div>
+        <p class="qneed" style="color:#d93025;font-weight:600;margin:6px 0 0;min-height:0"></p>` : ""}
+      <div style="display:flex;gap:10px;margin-top:12px"><button type="button" class="btn" data-cancel style="flex:1">Cancel</button><button type="submit" class="btn primary" style="flex:1">OK</button></div></form>`;
   showOv(ov);
-  const inp = ov.querySelector("input"); inp.value = val;   // no auto-focus: the keyboard opens only when the driver taps the box
+  const inp = ov.querySelector("input");   // no auto-focus: the keyboard opens only when the driver taps the box
+  let unit = -1;
+  const pickUnit = k => { unit = k; ov.querySelectorAll("[data-unit]").forEach(b => { const on = +b.dataset.unit === k; b.classList.toggle("primary", on); b.setAttribute("aria-pressed", on); });
+    const nd = ov.querySelector(".qneed"); if (nd) nd.textContent = ""; };
+  if (units){ const v = String(val || ""), k = units.map((u, k) => [u, k]).sort((a, b) => b[0].length - a[0].length).find(([u]) => v.endsWith(" " + u));   // reopening: split "3 Buckets (Kubota)"
+    inp.value = k ? v.slice(0, -k[0].length - 1) : v; if (k) pickUnit(k[1]);
+    ov.querySelectorAll("[data-unit]").forEach(b => b.onclick = () => pickUnit(+b.dataset.unit)); }
+  else inp.value = val;
   const end = q => { ov.remove(); done(q); };
-  ov.querySelector("form").onsubmit = e => { e.preventDefault(); end(inp.value.trim()); };
-  ov.querySelector("button[type=button]").onclick = () => end(null);
+  ov.querySelector("form").onsubmit = e => { e.preventDefault(); const q = inp.value.trim();
+    if (units && q && unit < 0){ ov.querySelector(".qneed").textContent = "Pick LBS, Buckets or Buckets (Kubota)."; return; }   // an amount needs a unit
+    end(units && q ? q + " " + units[unit] : q); };
+  ov.querySelector("button[data-cancel]").onclick = () => end(null);
 }
 // Marks a stop done (with the form) or undoes it; cb(on) after.
 function completeStop(l, p, i, cb){
@@ -3139,7 +3152,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-22 zf";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-22 zg";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
