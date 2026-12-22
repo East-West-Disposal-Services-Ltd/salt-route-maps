@@ -727,6 +727,14 @@
   #side.focusing .place-body .note{font-size:19px;white-space:pre-wrap}
   #side.focusing .num{min-width:44px;height:44px;font-size:20px;line-height:44px}
   #side.focusing .drivebtn,#side.focusing .donebtn,#side.focusing .photobtn,#side.focusing .wlbtn{transform:scale(1.2);transform-origin:top right;margin-bottom:10px}
+  /* one property open: real-size buttons (no scaling, so they don't crowd the tags), more space between them and from the details */
+  #side.focusing .drivebtn,#side.focusing .donebtn,#side.focusing .photobtn,#side.focusing .wlbtn,#side.focusing .svcbtn{transform:none!important;margin:0!important;width:100%;box-sizing:border-box;min-height:62px;font-size:19px}
+  #side.focusing .drivebtn{font-size:19px;padding:8px 6px}
+  #side.focusing .actcol i{font-size:22px}
+  #side.focusing .actcol{gap:18px;width:122px}
+  #side.focusing .place-head{gap:14px}
+  #side.focusing .place-body{padding-right:22px;min-width:0}
+  @media (max-width:520px){ #side.focusing .actcol{width:108px;gap:16px} #side.focusing .place-body{padding-right:16px} }
   #mapToggle.on{background:#e8f0fe;border-color:#aecbfa;color:#174ea6}
 
   /* ---- Drive mode ---- */
