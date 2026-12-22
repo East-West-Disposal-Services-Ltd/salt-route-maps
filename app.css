@@ -714,6 +714,10 @@
   #side.focusing .detail-head,#side.focusing .search,#side.focusing > .toolbar,#side.focusing .section-title,#side.focusing #runTime,#side.focusing .hint{display:none!important}
   .focusbar{display:none}
   #side.focusing .focusbar{display:flex;align-items:center;gap:10px;margin:0 0 12px}
+  /* the one property fills the rest of the screen (still scrolls if it's longer) */
+  #side.focusing{display:flex;flex-direction:column}
+  #side.focusing #places{flex:1 0 auto;display:flex;flex-direction:column}
+  #side.focusing #places > .place{flex:1 0 auto;margin-bottom:0}
   .focusbar button{font-size:17px;font-weight:700;padding:10px 16px;border-radius:12px;border:1px solid var(--line,#dadce0);background:#fff;cursor:pointer}
   #side.focusing .place{font-size:20px;border-width:2px}
   #side.focusing .place .handle,#side.focusing .place [data-up],#side.focusing .place [data-down]{display:none}
