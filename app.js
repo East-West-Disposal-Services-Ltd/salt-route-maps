@@ -474,9 +474,10 @@ function renderMap(){
     if (isHid(l) && ui.openList !== l.id) return;
     if (ui.openList ? ui.openList !== l.id : !l.visible) return;
     const dim = ui.openList && ui.openList !== l.id;
+    const iso = ui.isoPlace && ui.isoPlace === ui.focusPlace && ui.openList === l.id ? ui.isoPlace : null;   // 🔍 Find a property: just that one
     const pts = [];
     l.places.forEach((p, i) => {
-      if (!hasLoc(p)) return;
+      if (!hasLoc(p) || (iso && p.id !== iso)) return;
       pts.push([p.lat, p.lng]);
       const editable = ui.openList === l.id;
       const m = L.marker([p.lat, p.lng], {icon: pinIcon(l.color, stopNum(p, i), dim), draggable: editable && ADMIN, zIndexOffset: dim ? 0 : 1000})
@@ -485,7 +486,7 @@ function renderMap(){
       m.on("dragend", e => { const ll = e.target.getLatLng(); commit(() => { p.lat = +ll.lat.toFixed(6); p.lng = +ll.lng.toFixed(6); }, {noFit: true}); notePinFix(p); toast(isDispLike() ? "Pin moved. Tap ⬆ Publish to site so drivers get it." : "Pin moved"); });
       m.addTo(layer); markers[p.id] = m;
     });
-    if (S.showLines && pts.length > 1) L.polyline(pts, {color: l.color, weight: 3, opacity: dim ? .35 : .8, dashArray: "6 6"}).addTo(layer);
+    if (S.showLines && pts.length > 1 && !iso) L.polyline(pts, {color: l.color, weight: 3, opacity: dim ? .35 : .8, dashArray: "6 6"}).addTo(layer);
   });
 }
 // A property pop-up opens in the middle of the map and always fits: it gets the map's height minus a margin (scrolling
@@ -636,11 +637,11 @@ function detailView(l){
       <input class="title" id="lName" value="${esc(l.name)}" aria-label="List name" ${ADMIN ? "" : "readonly"}>
     </div>
     <form class="search" id="searchForm"><input id="q" placeholder="Search an address or place, press Enter" autocomplete="off" value="${esc(ui.q||"")}">
-      ${ui.results ? `<div class="results">${ui.results.length ? ui.results.map((r,i) => `<div data-res="${i}"><b>${esc(r.name)}</b><small>${esc(r.full)}</small></div>`).join("") : `<div style="cursor:default"><small>No matches. Try adding the city, or drop a pin instead.</small></div>`}</div>` : ""}
+      ${ui.results ? `<div class="results">${ui.results.length ? ui.results.map((r,i) => `<div data-res="${i}"><b>${esc(r.name)}</b><small>${esc(r.full)}</small></div>`).join("") : `<div style="cursor:default"><small>No matches. Try adding the city.</small></div>`}</div>` : ""}
     </form>
     <div class="toolbar">
       <button class="btn primary" id="drive">🚗 Drive</button>
-      <button class="btn" id="dropPin">📍 Drop pin</button>
+      <div class="pfind"><input id="pFind" type="search" placeholder="🔍 Find a property" autocomplete="off" enterkeyhint="search" aria-label="Find a property in this run"><div class="results" id="pFindRes" hidden></div></div>
       ${ADMIN ? `<div class="menu" id="listMenu"><button class="btn" id="listMenuBtn">More ▾</button>
         <div class="menu-pop">
           <button data-lact="dup">Duplicate list</button>
@@ -657,7 +658,7 @@ function detailView(l){
     <div class="focusbar"><button type="button" id="focusBack">‹ Back to list</button></div>
     <div id="places">${(() => { const fi = ui.focusPlace ? l.places.findIndex(p => p.id === ui.focusPlace) : -1;
       return fi >= 0 ? placeCard(l, l.places[fi], fi, others) : l.places.map((p,i) => placeCard(l,p,i,others)).join(""); })()}</div>
-    ${l.places.length ? `<div class="hint edit-hint">Drag ⋮⋮ (or use ▲▼) to change order. Drag a pin on the map to move it.</div>` : `<div class="hint">Search above or drop a pin to add the first place.</div>`}`;
+    ${l.places.length ? `<div class="hint edit-hint">Drag ⋮⋮ (or use ▲▼) to change order. Drag a pin on the map to move it.</div>` : `<div class="hint">Search above to add the first place.</div>`}`;
 }
 // 🚗 starts the app's own Drive (turn-by-turn) from where the phone is now to this property
 const driveBtn = (p, label) => hasLoc(p) ? `<button type="button" class="drivebtn" data-drive="${p.id}" title="Drive here from where you are">${label || "<i>🚗</i>Drive"}</button>` : "";
@@ -755,17 +756,28 @@ function addPlace(l, data){
 }
 function bindDetailView(l){
   const side = $("#side");
-  $("#back").onclick = () => { ui.openList = null; ui.focusPlace = null; ui.selPlace = ui.editPlace = null; ui.results = null; ui.q = ""; render(); };
+  $("#back").onclick = () => { ui.openList = null; ui.focusPlace = ui.isoPlace = null; ui.selPlace = ui.editPlace = null; ui.results = null; ui.q = ""; render(); };
   $("#lName").onchange = e => commit(() => { l.name = e.target.value.trim() || "Untitled list"; }, {noFit: true});
   $("#lColor").onchange = e => commit(() => { l.color = e.target.value; });
   showRunTime(l);
   $("#drive").onclick = () => { unlockSpeech(); driveRun(l); };
-  $("#dropPin").onclick = () => startPick("Click the map to add a place to “" + l.name + "”", async ll => {
-    const p = addPlace(l, {name: "", lat: +ll.lat.toFixed(6), lng: +ll.lng.toFixed(6)});
-    ui.editPlace = p.id; renderSide(); scrollToPlace(p.id);
-    const addr = await reverse(ll);
-    if (addr){ p.address = addr; if (!p.name) p.name = addr.split(",")[0]; save(); render({noFit: true}); }
-  });
+  // 🔍 Find a property (everyone): type part of a name, address, stop #, tag or note, pick it, and only that property shows (list and map)
+  { const pf = $("#pFind"), pr = $("#pFindRes");
+    const hay = (p, i) => [stopNum(p, i), p.name, p.address, p.note, p.tags].filter(Boolean).join(" ").toLowerCase();
+    const pick = id => { const p = l.places.find(x => x.id === id); if (!p) return;
+      ui.selPlace = ui.focusPlace = ui.isoPlace = id; ui.editPlace = null; render(); $("#side").scrollTop = 0;
+      if (hasLoc(p)){ map.setView([p.lat, p.lng], Math.max(map.getZoom(), 17)); setTimeout(() => markers[id] && markers[id].openPopup(), 80); } };
+    const draw = () => { const q = pf.value.trim().toLowerCase(); if (!q){ pr.hidden = true; pr.innerHTML = ""; return; }
+      const words = q.split(/\s+/);
+      const hits = l.places.map((p, i) => ({p, i})).filter(x => { const h = hay(x.p, x.i); return words.every(w => h.includes(w)); }).slice(0, 15);
+      pr.innerHTML = hits.length ? hits.map(x => `<div data-pf="${x.p.id}"><b>${esc(stopNum(x.p, x.i))}. ${esc(x.p.name || x.p.address || "Stop")}</b>${x.p.address && x.p.address !== x.p.name ? `<small>${esc(x.p.address)}</small>` : ""}</div>`).join("")
+        : `<div style="cursor:default"><small>No property in this run matches.</small></div>`;
+      pr.hidden = false;
+      pr.querySelectorAll("[data-pf]").forEach(el => el.onmousedown = el.onclick = ev => { ev.preventDefault(); pick(el.dataset.pf); }); };
+    pf.oninput = draw; pf.onfocus = draw;
+    pf.onkeydown = e => { if (e.key === "Enter"){ e.preventDefault(); const f = pr.querySelector("[data-pf]"); if (f) pick(f.dataset.pf); }
+      if (e.key === "Escape"){ pf.value = ""; draw(); } };
+    pf.onblur = () => setTimeout(() => { pr.hidden = true; }, 200); }
   $("#searchForm").onsubmit = async e => {
     e.preventDefault(); const q = $("#q").value.trim(); ui.q = q; if (!q){ ui.results = null; renderSide(); return; }
     toast("Searching…");
@@ -789,8 +801,8 @@ function bindDetailView(l){
     if (a === "del"){ if (!confirm(`Delete “${l.name}” and its ${l.places.length} places? (You can Undo.)`)) return; commit(() => S.lists.splice(S.lists.indexOf(l), 1)); ui.openList = null; render(); toast("List deleted. Undo to restore."); }
   });
   // places
-  const fb = $("#focusBack"); if (fb) fb.onclick = () => { const id = ui.focusPlace; ui.focusPlace = null; renderSide(); $("#side").scrollTop = 0; if (id) setTimeout(() => scrollToPlace(id), 30); };
-  side.querySelectorAll("[data-go]").forEach(el => el.onclick = () => { const f = findPlace(el.dataset.go); ui.selPlace = f.place.id; ui.focusPlace = f.place.id; renderSide(); $("#side").scrollTop = 0;
+  const fb = $("#focusBack"); if (fb) fb.onclick = () => { const id = ui.focusPlace, iso = ui.isoPlace; ui.focusPlace = ui.isoPlace = null; renderSide(); if (iso) renderMap(); $("#side").scrollTop = 0; if (id) setTimeout(() => scrollToPlace(id), 30); };
+  side.querySelectorAll("[data-go]").forEach(el => el.onclick = () => { const f = findPlace(el.dataset.go); ui.selPlace = f.place.id; ui.focusPlace = f.place.id; if (ui.isoPlace && ui.isoPlace !== f.place.id){ ui.isoPlace = null; renderMap(); } renderSide(); $("#side").scrollTop = 0;
     if (hasLoc(f.place)){ map.setView([f.place.lat, f.place.lng], Math.max(map.getZoom(), 17)); markers[f.place.id] && markers[f.place.id].openPopup(); } });
   side.querySelectorAll("[data-edit]").forEach(el => el.onclick = () => { ui.editPlace = ui.editPlace === el.dataset.edit ? null : el.dataset.edit; ui.selPlace = el.dataset.edit; renderSide(); scrollToPlace(el.dataset.edit); });
   const move = (id, d) => { const i = l.places.findIndex(p => p.id === id), j = i + d; if (j < 0 || j >= l.places.length) return; commit(() => { const [x] = l.places.splice(i,1); l.places.splice(j,0,x); }, {noFit: true}); };
@@ -3127,7 +3139,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-21 zc";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-22 zd";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3600,6 +3612,13 @@ async function openDash(){
     $("#dashFrame").addEventListener("load", () => {
       try { const d = $("#dashFrame").contentDocument; ["click", "keydown", "input", "change"].forEach(ev => d.addEventListener(ev, () => { DASH_TOUCHED = true; }, true)); } catch(e){}
       let ok = false;
+      // more room between the dashboard's buttons (section toggles, page tabs, and the Night mode / GPS / Refresh row)
+      try { const doc = $("#dashFrame").contentDocument; if (doc && doc.head && !doc.getElementById("ewSpace")){ const st = doc.createElement("style"); st.id = "ewSpace";
+        st.textContent = "header.top{row-gap:16px!important;column-gap:22px!important;padding-bottom:16px!important}"
+          + "header.top nav.views,header.top div.controls{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:12px!important}"
+          + "header.top nav.views>*,header.top div.controls>*{margin:0!important}"
+          + "header.top .brand div:has(>button),header.top .brand nav{gap:10px!important;flex-wrap:wrap}";
+        doc.head.appendChild(st); } } catch(e){}
       try { const doc = $("#dashFrame").contentDocument, rb = doc && [...doc.querySelectorAll("button")].find(b => b.textContent.trim() === "Refresh");
         if (rb && !doc.getElementById("ewClose")){ const c = rb.cloneNode(false); c.id = "ewClose"; c.type = "button"; c.textContent = "✕ Close"; c.title = "Close the dashboard";
           c.style.marginLeft = "6px"; c.onclick = () => { pane.style.display = "none"; }; rb.after(c);

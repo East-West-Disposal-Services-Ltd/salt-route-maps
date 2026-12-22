@@ -487,6 +487,10 @@
   .detail-head input.title{flex:1;min-width:0;font-weight:650;font-size:15px;border:1px solid transparent;border-radius:6px;padding:4px 6px}
   .detail-head input.title:hover,.detail-head input.title:focus{border-color:var(--line);outline:none}
   .toolbar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+  .toolbar .pfind{position:relative;flex:1 1 170px;min-width:150px}
+  .pfind input{width:100%;box-sizing:border-box;min-height:40px;font-size:16px;padding:8px 12px;border:1px solid var(--line,#dadce0);border-radius:10px;background:#fff}
+  .pfind .results{position:absolute;left:0;right:0;top:100%;z-index:1600;max-height:50vh;overflow:auto;box-shadow:0 6px 20px #0002}
+  .pfind .results small{display:block;color:var(--muted,#5f6368)}
   .sortable-ghost{opacity:.35}
   .pin{width:28px;height:28px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:2px solid #fff;box-shadow:0 1px 4px #0006;display:grid;place-items:center}
   .pin span{transform:rotate(45deg);color:#fff;font-weight:700;font-size:11px;font-family:system-ui,sans-serif}
@@ -539,7 +543,7 @@
   .menu-pop button:hover{background:#f1f3f7}
   .menu-pop hr{border:none;border-top:1px solid var(--line);margin:4px 0}
   body.viewonly .handle, body.viewonly [data-up], body.viewonly [data-down], body.viewonly [data-edit], body.viewonly #newList,
-  body.viewonly #dropPin, body.viewonly #searchForm, body.viewonly #undoBtn, body.viewonly .edit-only, body.viewonly [data-act="import"],
+  body.viewonly #searchForm, body.viewonly #undoBtn, body.viewonly .edit-only, body.viewonly [data-act="import"],
   body.viewonly [data-lact="dup"], body.viewonly [data-lact="reverse"], body.viewonly [data-lact="del"], body.viewonly .edit-hint{display:none!important}
   body.viewonly input.swatch{pointer-events:none}
   body.viewonly #mapTitle, body.viewonly .detail-head input.title{pointer-events:none}
