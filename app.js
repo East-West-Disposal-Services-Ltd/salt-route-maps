@@ -744,7 +744,7 @@ function placeCard(l,p,i,others){
           if (!isDispLike() && !t0 && stopAnyDone(l, num0)) return `<button class="donebtn playsub resv" data-resv="${esc(l.name)}" data-resvnum="${esc(num0)}" title="Reservice this property"><i>↻</i>Re-<br>Service</button>`;
           return isDone && !t0 && isDispLike() ? `<button class="donebtn on" data-done="${p.id}" title="Mark not done">✓ Done</button>`
             : t0 ? `<button class="donebtn run" data-done="${p.id}" title="Stop and record progress">■ <span data-tclock="${t0}">${fmtClock(Date.now() - t0)}</span></button>`
-            : `<button class="donebtn playsub" data-done="${p.id}" title="Start service"><i>▶</i>${isDispLike() ? "Submit<br>Work" : "See<br>Scope"}</button>`; })()}${!isDispLike() && isSpot() ? `<button class="donebtn playsub spotb" data-spot="${p.id}" title="Spot check this property"><i>🔍</i>Spot<br>Check</button>` : ""}${!isDispLike() ? svcBtnHtml(l, stopNum(p, i), p.id) : ""}${logUrl() ? `<button class="photobtn" data-pphoto="${p.id}" title="Take or upload photos">📷</button>` : ""}${logUrl() && window.__SECTION === "disposal" ? wlBtnHtml(l, stopNum(p, i), `type="button" class="wlbtn" data-wl="${p.id}"`) : ""}</div>
+            : `<button class="donebtn playsub" data-done="${p.id}" title="Start service"><i>▶</i>${isDispLike() ? "Submit<br>Work" : "See<br>Scope"}</button>`; })()}${!isDispLike() && isSpot() ? `<button class="donebtn playsub spotb" data-spot="${p.id}" title="Spot check this property"><i>🔍</i>Spot<br>Check</button>` : ""}${!isDispLike() ? svcBtnHtml(l, stopNum(p, i), p.id) : ""}${VIEW_ONLY ? `<button class="donebtn playsub vscopebtn" data-vscope="${p.id}" title="See what needs to be done"><i>👀</i>See<br>Scope</button>` : ""}${logUrl() ? `<button class="photobtn" data-pphoto="${p.id}" title="Take or upload photos">📷</button>` : ""}${logUrl() && window.__SECTION === "disposal" ? wlBtnHtml(l, stopNum(p, i), `type="button" class="wlbtn" data-wl="${p.id}"`) : ""}</div>
       </div>
     </div>
     ${editing ? `<form class="edit" data-form="${p.id}">
@@ -819,6 +819,7 @@ function bindDetailView(l){
     const num = stopNum(f.place, f.index);
     if (!noSvcTimer() && !getDone(f.list).has(num) && !timerGet(f.list, num)){ timerStart(f.list, num); renderSide(); toast("⏱ Service started at stop " + num); return; }
     completeStop(f.list, f.place, f.index, on => { renderSide(); toast(on ? "Stop " + num + " done ✓" : "Marked not done"); }); });
+  side.querySelectorAll("[data-vscope]").forEach(el => el.onclick = ev => { ev.stopPropagation(); const f = findPlace(el.dataset.vscope); if (f) viewScope(f.list, f.place, f.index); });
   side.querySelectorAll("[data-svc]").forEach(el => el.onclick = ev => { ev.stopPropagation(); const f = findPlace(el.dataset.svc); if (f) svcTap(f.list, stopNum(f.place, f.index), f.place, renderSide); });
   side.querySelectorAll("[data-up]").forEach(el => el.onclick = () => move(el.dataset.up, -1));
   side.querySelectorAll("[data-down]").forEach(el => el.onclick = () => move(el.dataset.down, 1));
@@ -910,17 +911,19 @@ async function initCrew(){
 function startSession(){
   if (!ACCESS || ACCESS.role !== "crew") return;
   if (IS_HELPER){
+    if (VIEW_ONLY) document.body.classList.add("helperlook");   // first, so the recording buttons are hidden even if anything below fails
     const dv = lsGet("routemaps:driver") || {}; lsSet("routemaps:driver", {...dv, name: ACCESS.name, truck: ACCESS.truck || dv.truck || "", helpers: []});
     const hb = document.createElement("button"); hb.className = "btn"; hb.id = "helperOut";
     hb.style.cssText = "background:#d93025;border-color:#d93025;color:#fff;font-weight:700";
     hb.textContent = "Sign out (helper)"; hb.title = "Signs this helper out";
-    const hc = $("#hdrCrew"); if (hc) hc.prepend(hb); else { const hdr = $("header"); hdr.insertBefore(hb, hdr.querySelector(".spacer") || null); }
+    const hc = $("#hdrCrew"), hdr = $("header"); if (hc) hc.prepend(hb); else if (hdr) hdr.insertBefore(hb, hdr.querySelector(".spacer") || null);
     hb.onclick = () => { $("#dlgBody").innerHTML = `<h3>Sign out?</h3><p>${esc(ACCESS.name)} will be signed out on this phone. Your location is recorded in the log.</p>
       <footer><button class="btn" id="hoNo">Cancel</button><button class="btn danger" id="hoYes">Sign out</button></footer>`;
       const d = $("#dlg"); if (!d.open) d.showModal(); $("#hoNo").onclick = () => d.close(); $("#hoYes").onclick = () => { d.close(); signOutSite(false); }; };
     const banner = document.createElement("div");
     banner.style.cssText = "background:#e6f4ea;color:#137333;font-size:14px;text-align:center;padding:4px 8px;flex:1 1 100%";
-    banner.textContent = (VIEW_ONLY ? "👀 View only · " : "") + "👷 Helper with " + ACCESS.driverName + (ACCESS.truck ? " · Truck " + ACCESS.truck : ""); hdr.appendChild(banner);
+    banner.textContent = (VIEW_ONLY ? "👀 View only · " : "") + "👷 Helper with " + ACCESS.driverName + (ACCESS.truck ? " · Truck " + ACCESS.truck : ""); banner.id = "helperBanner";
+    { const sd = $("#side"); if (sd && sd.parentElement) sd.parentElement.insertBefore(banner, sd); else if (hdr) hdr.appendChild(banner); }   // above the list, in the page flow (the top bar floats)
     if (VIEW_ONLY) document.body.classList.add("helperlook");   // view-only helper: no recording buttons
   }
   if (!ACCESS.fresh) return;
@@ -2187,6 +2190,8 @@ const knownDriver = () => (ACCESS && ACCESS.role === "crew" && ACCESS.name) || "
 const IS_HELPER = !!(ACCESS && ACCESS.role === "crew" && ACCESS.kind === "helper");
 const VIEW_ONLY = IS_HELPER && ACCESS.canSubmit === false;   // a helper who can look but not record work
 const IS_DRIVER = !!(ACCESS && ACCESS.role === "crew" && (ACCESS.kind || "driver") === "driver");
+// 👀 View-only helpers: can see runs, scope and notes, but can't record or send anything (clocking their own shift and Spot Checks, if they're a Spot Checker, still work)
+function viewOnlyStop(){ if (typeof VIEW_ONLY === "undefined" || !VIEW_ONLY) return false; toast("👀 You're view only. Ask your driver or the office to let you record work.", 3500); return true; }
 if (ACCESS && ACCESS.role === "crew" && ACCESS.kind === "guest"){   // "Others" don't bring helpers: menu says just "Truck"
   const relabel = () => document.querySelectorAll('[data-act="truck"], #pxTruck').forEach(b => { if (/helpers/i.test(b.textContent)) b.textContent = "🚚 Truck"; });
   relabel(); setTimeout(relabel, 0); setTimeout(relabel, 1500);
@@ -2415,6 +2420,7 @@ async function wdPoll(){
 }
 // Quick share of finished items (no photo, no log row): retried a few times so it reaches the office even on weak signal
 async function wdSend(l, num, parts, wid, tries = 0, t0 = Date.now()){
+  if (viewOnlyStop()) return;
   if (!parts.length || !logUrl()) return;
   if (!tries) fbWork(l.name, num, parts, wid, t0);
   let j = null; try { j = await apiCall({action: "work.add", key: CREW_PW || undefined, pin: ACCESS && ACCESS.pin || undefined, run: l.name, stop: String(num), parts, wid, t: t0}, 12000); } catch(e){}
@@ -2550,12 +2556,13 @@ async function fbStart(){
     const auth = fb.auth();
     await new Promise(r => { const off = auth.onAuthStateChanged(() => { off(); r(); }); });   // wait for a saved sign-in
     const u = auth.currentUser || (await auth.signInAnonymously()).user;
-    const jk = "routemaps:fbJoin", j0 = lsGet(jk) || {};
-    if (j0.uid !== u.uid || !(j0.exp > Date.now() + 6 * 3600e3)){
+    const jk = "routemaps:fbJoin", j0 = lsGet(jk) || {}, role = isAdminNow() ? "a" : "c", vo = typeof VIEW_ONLY !== "undefined" && !!VIEW_ONLY;
+    // a new pass when it's running out, or when this phone switched between admin / crew or between view-only / record work
+    if (j0.uid !== u.uid || !(j0.exp > Date.now() + 6 * 3600e3) || j0.r !== role || !!j0.vo !== vo){
       const r = await apiCall({action: "fb.join", uid: u.uid, key: CREW_PW || undefined, pin: ACCESS && ACCESS.pin || undefined,
         admin: isAdminNow() ? window.__ADMIN_PW || undefined : undefined, name: wdMe()}, 15000);
       if (!r || !r.ok) throw new Error((r && r.error) || "join");
-      lsSet(jk, {uid: u.uid, exp: r.exp});
+      lsSet(jk, {uid: u.uid, exp: r.exp, r: role, vo});
     }
     FB.db = fb.firestore(); if (isDispLike()) FB.lite = true; else fbListen();   // disposal / commercial: Firebase only for 🔧 Equipment
   } catch(e){ console.warn("[firebase]", e && (e.code || e.message || e)); }
@@ -2645,6 +2652,7 @@ function svcBtnHtml(l, num, pid){
   return `<button class="svcbtn" data-svc="${pid}" title="Service ended"><i>✓</i>Service<br>ended<small>${fmtClockT(v.s)}–${fmtClockT(v.e)}</small></button>`;
 }
 function svcTap(l, num, p, after){
+  if (viewOnlyStop()) return;
   const v = svcGet(l, num), name = (p && p.name) || "this property";
   if (!v || v.e){
     askYes(v ? "Start service again?" : "Start service?", (v ? "This replaces the earlier start and end times at " : "Start the service time at ") + name + "?", "⏱️ Start Service", () => {
@@ -2998,7 +3006,22 @@ function askQty(label, val, done, sub, units){
   ov.querySelector("button[data-cancel]").onclick = () => end(null);
 }
 // Marks a stop done (with the form) or undoes it; cb(on) after.
+// 👀 View-only helpers: the scope, what's already done (by anyone) and the notes; nothing to tick or send
+function viewScope(l, p, i){
+  const num = stopNum(p, i), places = l.places.filter((q, k) => stopNum(q, k) === num), pl = places.length ? places : [p];
+  const items = scopeItems(pl), p0 = pl[0];
+  const owner = items.map(t => pl.find(q => scopeItems([q]).some(x => wdNorm(x) === wdNorm(t))) || p0);
+  const notes = (noteOf(pl.find(q => /Notes?:/i.test(noteOf(q))) || p0).split(/Notes?:/i)[1] || "").trim();
+  $("#dlgBody").innerHTML = `<h3>👀 Scope · Stop ${esc(num)}</h3><p style="margin-top:0"><b>${esc(p0.name)}</b></p>
+    <p class="vo-note">👀 You're view only: you can see the work, but your driver records it.</p>
+    ${items.length ? `<b>Work to do</b><div class="vo-list">${items.map((t, k) => { const st = wdState(l, num, owner[k].name)[wdNorm(t)];
+      return `<div class="vo-row${st ? " done" : ""}"><span class="vo-ck">${st ? "✓" : "○"}</span><span>${esc(t)}${st ? `<small>Done${st.by ? " by " + esc(st.by) : ""}</small>` : ""}</span></div>`; }).join("")}</div>` : `<p>No scope listed for this stop.</p>`}
+    ${notes ? `<b>📝 Notes</b><div class="vo-notes">${esc(notes)}</div>` : ""}
+    <footer><button class="btn primary" id="voClose">Close</button></footer>`;
+  const d = $("#dlg"); if (!d.open) d.showModal(); $("#voClose").onclick = () => d.close();
+}
 function completeStop(l, p, i, cb){
+  if (viewOnlyStop()) return;
   const num = stopNum(p, i);
   if (getDone(l).has(num) && !timerGet(l, num)){ markDone(l, p, i, false); return cb(false); }
   const places = l.places.filter((q, k) => stopNum(q, k) === num);
@@ -3006,6 +3029,7 @@ function completeStop(l, p, i, cb){
 }
 // 📷 first asks: take a picture now, or upload from the gallery
 function takePhoto(l, p, num, onAdded, kind){
+  if (viewOnlyStop()) return;
   const host = $("#dlg").open ? $("#dlg") : document.body;   // inside an open form, or the form would block it
   const old = document.getElementById("photoAsk"); if (old) old.remove();
   const ov = mkOverlay("photoAsk");
@@ -3242,7 +3266,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-29 zp";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-29 zr";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -6187,7 +6211,7 @@ function openCalls(){
   $("#callQ").oninput = callsDraw;
   const pr = $("#callProp"), cu = $("#callCust"), ds = $("#callDesc"), go = $("#callGo");
   callSugWire(pr, $("#callSug"));
-  go.onclick = async () => {
+  go.onclick = async () => { if (viewOnlyStop()) return;
     if (!pr.value.trim() || !ds.value.trim()){ $("#callMsg").textContent = !pr.value.trim() ? "Add the property first." : "Add a description first."; (!pr.value.trim() ? pr : ds).focus(); return; }
     if (!FB.db) try { fbStart(); } catch(e){}
     const u = window.firebase && window.firebase.auth && window.firebase.auth().currentUser;
@@ -6282,7 +6306,7 @@ function openEquipment(){
   un.oninput = upd; ds.oninput = upd; upd();
   if ($("#eqQ")) $("#eqQ").oninput = eqDraw;
   if ($("#eqChips")) $("#eqChips").querySelectorAll("[data-eqf]").forEach(b => b.onclick = () => { EQ.filt = b.dataset.eqf; eqDraw(); });
-  go.onclick = async () => {
+  go.onclick = async () => { if (viewOnlyStop()) return;
     if (!eqReady()){ fbStart(); $("#eqMsg").textContent = "Not connected yet. Check your signal and try again in a moment."; return; }
     const u = window.firebase.auth().currentUser;
     go.disabled = true; $("#eqMsg").textContent = "Sending…";
@@ -6394,7 +6418,7 @@ function inspKeep(add){   // true only if the phone really saved it (a full phon
   Object.values(m).forEach(x => { if (keep.has(x.rid || x.id) || waiting.has(x.id)) out[x.id] = x; });
   lsSet(INSP_L, out); const back = inspLocal(); return Object.keys(add).every(k => !out[k] || !!back[k]);
 }
-function inspQueue(items){ const q = inspQ().concat(items); lsSet(INSP_Q, q); const have = new Set(inspQ().map(x => x.id)); return items.every(x => have.has(x.id)); }
+function inspQueue(items){ if (viewOnlyStop()) return false; const q = inspQ().concat(items); lsSet(INSP_Q, q); const have = new Set(inspQ().map(x => x.id)); return items.every(x => have.has(x.id)); }
 // Same id every time, so a retry after a lost answer can't make a second copy
 async function inspPut(col, id, d){
   const ref = FB.db.collection(col).doc(id), late = ms => new Promise((_, no) => setTimeout(() => no(new Error("timeout")), ms));
