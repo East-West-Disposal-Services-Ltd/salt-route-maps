@@ -33,7 +33,7 @@
     "🚗 Drive": "🚗 Manejar", "🔍 Find a property": "🔍 Buscar una propiedad", "No property in this run matches.": "Ninguna propiedad de esta ruta coincide.", "No matches. Try adding the city.": "Sin resultados. Pruebe agregando la ciudad.", "Search above to add the first place.": "Busque arriba para agregar el primer lugar.", "Zoom to list": "Ver toda la lista", "Hide": "Ocultar", "Show": "Mostrar", "More ▾": "Más ▾",
     "Duplicate list": "Duplicar lista", "Reverse order": "Invertir orden", "⬇ Save map for offline": "⬇ Guardar mapa sin conexión",
     "Clear ✓ Done marks": "Quitar marcas ✓", "Export this list (CSV)": "Exportar esta lista (CSV)", "Export this list (KML)": "Exportar esta lista (KML)",
-    "Delete list": "Borrar lista", "Search an address or place, press Enter": "Busque una dirección o lugar y presione Enter",
+    "Delete list": "Borrar lista", "Search an address or place, press Enter": "Busque una dirección o lugar y presione Enter", "Search an address or place": "Busque una dirección o lugar",
     "Drag ⋮⋮ (or use ▲▼) to change order. Drag a pin on the map to move it.": "Arrastre ⋮⋮ (o use ▲▼) para cambiar el orden. Arrastre un pin en el mapa para moverlo.",
     "Drag ⋮⋮ to reorder. Editing a place never changes its position.": "Arrastre ⋮⋮ para reordenar. Editar un lugar no cambia su posición.",
     "Click the map to drop a pin": "Toque el mapa para poner un pin", "Edit": "Editar", "Directions": "Cómo llegar", "Map": "Mapa",

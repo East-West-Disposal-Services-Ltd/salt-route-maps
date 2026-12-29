@@ -636,7 +636,7 @@ function detailView(l){
       <input type="color" class="swatch" id="lColor" value="${l.color}" title="List colour">
       <input class="title" id="lName" value="${esc(l.name)}" aria-label="List name" ${ADMIN ? "" : "readonly"}>
     </div>
-    <form class="search" id="searchForm"><input id="q" placeholder="Search an address or place, press Enter" autocomplete="off" value="${esc(ui.q||"")}">
+    <form class="search" id="searchForm"><input id="q" placeholder="Search an address or place" autocomplete="off" value="${esc(ui.q||"")}">
       ${ui.results ? `<div class="results">${ui.results.length ? ui.results.map((r,i) => `<div data-res="${i}"><b>${esc(r.name)}</b><small>${esc(r.full)}</small></div>`).join("") : `<div style="cursor:default"><small>No matches. Try adding the city.</small></div>`}</div>` : ""}
     </form>
     <div class="toolbar">
@@ -697,6 +697,35 @@ function notesOf(p){
   const t = String(noteOf(p) || ""), i = t.search(/\bNotes?:/i);
   return i < 0 ? "" : t.slice(i).replace(/^Notes?:\s*/i, "").trim();
 }
+// keep every drop-down menu fully on screen (phones): slide it sideways and let it scroll above the bottom tabs
+function fitMenus(){
+  const vw = document.documentElement.clientWidth, vh = window.innerHeight;
+  const nav = document.getElementById("botNav"), navH = nav && getComputedStyle(nav).display !== "none" ? nav.getBoundingClientRect().height : 0;
+  document.querySelectorAll(".menu.open > .menu-pop").forEach(pop => {
+    if (pop.closest("#hdrTools")) return;   // the ☰ panel lays itself out
+    pop.style.left = pop.style.right = pop.style.maxHeight = pop.style.maxWidth = pop.style.overflowY = "";
+    pop.style.maxWidth = (vw - 16) + "px";
+    const r = pop.getBoundingClientRect(), pr = pop.offsetParent ? pop.offsetParent.getBoundingClientRect() : {left: 0};
+    if (r.left < 8 || r.right > vw - 8){
+      const mid = pop.parentElement.getBoundingClientRect(), want = mid.left + mid.width / 2 - r.width / 2;
+      const L = Math.max(8, Math.min(want, vw - 8 - r.width));
+      pop.style.left = (L - pr.left) + "px"; pop.style.right = "auto";
+    }
+    let room = vh - navH - 8 - r.top;
+    if (pop.scrollHeight > room){   // first try scrolling the page up so the whole menu fits
+      let sc = pop.parentElement;
+      while (sc && sc !== document.body && !(sc.scrollHeight > sc.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement;
+      sc = sc && sc !== document.body ? sc : document.scrollingElement;
+      const room0 = room; sc.scrollTop += Math.min(pop.scrollHeight - room, Math.max(0, r.top - 70));
+      room = vh - navH - 8 - pop.getBoundingClientRect().top; if (room < room0) room = room0;
+    }
+    if (pop.scrollHeight > room){ pop.style.maxHeight = Math.max(180, room) + "px"; pop.style.overflowY = "auto"; }
+  });
+}
+document.addEventListener("click", () => setTimeout(fitMenus, 0), true);
+new MutationObserver(ms => { if (ms.some(m => m.target.classList && m.target.classList.contains("menu") && m.target.classList.contains("open"))) fitMenus(); })
+  .observe(document.documentElement, {subtree: true, attributes: true, attributeFilter: ["class"]});
+window.addEventListener("resize", () => setTimeout(fitMenus, 50));
 const OPEN_NOTES = new Set();
 const notesBtn = p => { const n = notesOf(p); if (!n) return "";
   return `<div class="notesw${OPEN_NOTES.has(p.id) ? " open" : ""}" data-nw="${esc(p.id)}"><button type="button" class="notesbtn" data-nbtn="${esc(p.id)}">📝 Notes <span class="ncaret">▾</span></button><div class="notes-txt">${esc(n)}</div></div>`; };
@@ -3152,7 +3181,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-29 zj";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-29 zk";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
