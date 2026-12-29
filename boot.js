@@ -132,7 +132,9 @@
   }
   async function adminOpen(pw){
     try {
-      const r = await fetch("keys.enc", {cache: "no-cache"}); if (!r.ok) return false;
+      let r = null;
+      for (let n = 0; n < 3 && !(r && r.ok); n++){ try { r = await fetch("keys.enc", {cache: "no-cache"}); } catch(e){ r = null; } if (!(r && r.ok)) await new Promise(z => setTimeout(z, 1200)); }
+      if (!r || !r.ok) return null;   // no connection (not a wrong password)
       const o = await decPw(new Uint8Array(await r.arrayBuffer()), pw); if (!o) return false;
       window.__ADMIN_PW = pw;
       return openWith({role: "admin", name: "Admin", keys: o.keys, logKey: o.logKey, signedAt: Date.now()});
@@ -143,8 +145,14 @@
     const os = /Android/i.test(u) ? "Android" : /iPhone|iPad/i.test(u) ? "iPhone" : /Windows/i.test(u) ? "Windows" : /Mac/i.test(u) ? "Mac" : "Other";
     const br = /SamsungBrowser/i.test(u) ? "Samsung Internet" : /Edg\//i.test(u) ? "Edge" : /CriOS|Chrome/i.test(u) ? "Chrome" : /Safari/i.test(u) ? "Safari" : /Firefox/i.test(u) ? "Firefox" : "Browser";
     return os + " · " + br; };
-  async function driverLogin(pin, how){
-    try { const j = await api({action: "login", pin, log: how, device: device()}); return j; } catch(e){ return null; }
+  // Up to 3 tries (15s, 25s, 30s) so a slow signal or the office script waking up doesn't stop a sign-in; onTry(n) lets the screen say "Still connecting…"
+  async function driverLogin(pin, how, onTry, once){
+    const waits = once ? [15000] : [15000, 25000, 30000];
+    for (let n = 0; n < waits.length; n++){
+      if (n){ onTry && onTry(n); await new Promise(r => setTimeout(r, 1500)); }
+      try { const j = await api({action: "login", pin, log: how, device: device()}, waits[n]); if (j && typeof j === "object") return j; } catch(e){}
+    }
+    return null;
   }
   const wantAdmin = /[#&]admin\b/.test(location.hash);
   const clearHash = () => history.replaceState(null, "", location.pathname + location.search);
@@ -263,9 +271,9 @@
 
   let stored = null; try { stored = JSON.parse(localStorage.getItem("routemaps:access")); } catch(e){}
   if (!wantAdmin && stored){
-    if (stored.role === "admin"){ if (await adminOpen(stored.pw)) return chooser(); store(null); }
+    if (stored.role === "admin"){ const ok = await adminOpen(stored.pw); if (ok) return chooser(); if (ok === false) store(null); }
     else if (stored.pin){
-      const j = await driverLogin(stored.pin, "Opened the app");
+      const j = await driverLogin(stored.pin, "Opened the app", null, true);   // one try: with no signal the phone opens what it already has
       if (j && j.ok){ const a = {role: "crew", name: j.name, keys: j.keys || {}, logKey: j.logKey || "", pin: stored.pin, runs: j.runs || [], kind: j.kind || "driver", driverName: j.driverName || "", truck: j.truck || "", canSubmit: j.canSubmit !== false, sections: Array.isArray(j.sections) ? j.sections : null, spot: !!j.spot, signedAt: stored.signedAt || Date.now()}; store(a); await openWith(a); return chooser(); }
       if (j && !j.ok && (j.error === "bad pin" || j.error === "expired")) store(null);   // removed, PIN changed or guest access ended
       else { await openWith({...stored, offline: true, signedAt: Date.now()}); return chooser(); }        // no signal: use what this phone already has
@@ -286,8 +294,9 @@
       if (await adminOpen(raw)){ store({role: "admin", pw: raw}); okd = true; }          // the office's admin password
       else {
         const pin = raw.toUpperCase().replace(/[^A-Z0-9]/g, "");                          // a driver, helper or Others passcode
-        const j = pin ? await driverLogin(pin, "Signed in with PIN") : null;
-        if (!j) err.textContent = "Couldn't reach the office. Check your signal and try again.";
+        const j = pin ? await driverLogin(pin, "Signed in with PIN", () => { go.textContent = "Still connecting…"; err.style.color = "#5f6368"; err.textContent = "The office is slow to answer. Trying again…"; }) : null;
+        err.style.color = "#d93025";
+        if (!j) err.textContent = navigator.onLine === false ? "This phone is offline. Turn on Wi-Fi or mobile data, then tap Sign In." : "Couldn't reach the office. Check your signal and try again.";
         else if (!j.ok) err.textContent = j.error === "locked" ? "Too many wrong tries. Wait 10 minutes and try again." : j.error === "expired" ? "Your access has ended. Ask the office for a new passcode." : "That passcode isn't right. Check it and try again.";
         else { const acc = {role: "crew", name: j.name, keys: j.keys || {}, logKey: j.logKey || "", pin, runs: j.runs || [], kind: j.kind || "driver", driverName: j.driverName || "", truck: j.truck || "", canSubmit: j.canSubmit !== false, sections: Array.isArray(j.sections) ? j.sections : null, spot: !!j.spot, signedAt: Date.now(), fresh: true}; store(acc); await openWith(acc); okd = true; }
       }
