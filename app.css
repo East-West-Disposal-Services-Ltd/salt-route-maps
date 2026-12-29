@@ -1045,3 +1045,6 @@ body.hicon .smchip{border-width:2px!important}
 .cd-row input,.cd-all input{width:22px;height:22px;flex:none}
 .cd-btns{display:flex;gap:10px;margin-top:12px} .cd-btns .btn{flex:1;min-height:52px;font-size:17px}
 .cd-go{background:#e8710a!important;border-color:#e8710a!important;color:#fff!important;font-weight:700} .cd-go:disabled{opacity:.45}
+/* ✓ Clear Done: same as 🚗 Drive, in red */
+.toolbar .tb-col > .btn.clearbtn{background:#d93025!important;border-color:#d93025!important;color:#fff!important}
+.toolbar .tb-col > .btn.clearbtn:hover{background:#b3261e!important;border-color:#b3261e!important}

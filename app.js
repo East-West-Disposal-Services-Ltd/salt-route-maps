@@ -637,8 +637,7 @@ function detailView(l){
       <input class="title" id="lName" value="${esc(l.name)}" aria-label="List name" readonly>
     </div>
     <div class="toolbar">
-      <div class="tb-col"><button class="btn primary" id="drive">🚗 Drive</button>${ADMIN ? `<div class="menu" id="listMenu"><button class="btn" id="listMenuBtn">More ▾</button>
-        <div class="menu-pop"><button data-lact="resetdone">Clear ✓ Done marks…</button></div></div>` : ""}</div>
+      <div class="tb-col"><button class="btn primary" id="drive">🚗 Drive</button>${ADMIN ? `<button class="btn primary clearbtn" id="clearDoneBtn">✓ Clear Done</button>` : ""}</div>
       <div class="pfind"><input id="pFind" type="search" placeholder="🔍 Find a property" autocomplete="off" enterkeyhint="search" aria-label="Find a property in this run"><div class="results" id="pFindRes" hidden></div></div>
     </div>
     <div class="section-title">${callsTxt(l)} · in your order</div>
@@ -805,6 +804,7 @@ function bindDetailView(l){
     map.setView([r.lat, r.lng], Math.max(map.getZoom(), 16)); toast("Added to the bottom of " + l.name);
   });
   // list menu
+  { const cb = $("#clearDoneBtn"); if (cb) cb.onclick = () => clearDonePicker(l); }
   const lm = $("#listMenu"); if (lm) $("#listMenuBtn").onclick = ev => { ev.stopPropagation(); lm.classList.toggle("open"); };
   if (lm) lm.querySelectorAll("[data-lact]").forEach(b => b.onclick = () => { lm.classList.remove("open"); const a = b.dataset.lact;
     if (a === "resetdone") clearDonePicker(l);
@@ -3183,7 +3183,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-29 zl";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-29 zm";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
