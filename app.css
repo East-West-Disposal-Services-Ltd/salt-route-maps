@@ -995,3 +995,26 @@ body.dark .sbline{background:#173322!important;border-color:#2f6b45!important;co
 body.dark .notesbtn{background:#3a2614!important;border-color:#8a5426!important;color:#f9c08b!important}
 body.dark .notes-txt{background:#2a1d10;border-color:#8a5426;color:#f6dcc0}
 body.hicon .tagline,body.hicon .sbline,body.hicon .notesbtn{border-width:2px!important}
+
+
+/* ===== phones: Tag / Salt Box / Notes / Done line up under the stop number, not under the address ===== */
+@media (max-width:700px){
+  .place-head{display:grid!important;grid-template-columns:auto auto minmax(0,1fr) auto;grid-auto-flow:row;row-gap:0;align-items:start}
+  .place-head > .handle{grid-column:1;grid-row:1}
+  .place-head > .num{grid-column:2;grid-row:1}
+  .place-head > .place-body{display:contents}
+  .place-head > .place-body > b{grid-column:3;grid-row:1;align-self:center;cursor:pointer}
+  .place-head > .place-body > :not(b){grid-column:2 / 4;justify-self:start;max-width:100%;cursor:pointer}
+  .place-head > .place-body > .notesw{justify-self:stretch}
+  .place-head > .place-actions{grid-column:4;grid-row:1 / span 30}
+  .place.done .place-head > .place-body > *{opacity:.6}
+}
+body.lay-mobile .place-head{display:grid!important;grid-template-columns:auto auto minmax(0,1fr) auto;grid-auto-flow:row;row-gap:0;align-items:start}
+body.lay-mobile .place-head > .handle{grid-column:1;grid-row:1}
+body.lay-mobile .place-head > .num{grid-column:2;grid-row:1}
+body.lay-mobile .place-head > .place-body{display:contents}
+body.lay-mobile .place-head > .place-body > b{grid-column:3;grid-row:1;align-self:center;cursor:pointer}
+body.lay-mobile .place-head > .place-body > :not(b){grid-column:2 / 4;justify-self:start;max-width:100%;cursor:pointer}
+body.lay-mobile .place-head > .place-body > .notesw{justify-self:stretch}
+body.lay-mobile .place-head > .place-actions{grid-column:4;grid-row:1 / span 30}
+body.lay-mobile .place.done .place-head > .place-body > *{opacity:.6}
