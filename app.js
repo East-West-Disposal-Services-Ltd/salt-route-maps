@@ -2133,32 +2133,37 @@ const knownDriver = () => (ACCESS && ACCESS.role === "crew" && ACCESS.name) || "
 const IS_HELPER = !!(ACCESS && ACCESS.role === "crew" && ACCESS.kind === "helper");
 const VIEW_ONLY = IS_HELPER && ACCESS.canSubmit === false;   // a helper who can look but not record work
 const IS_DRIVER = !!(ACCESS && ACCESS.role === "crew" && (ACCESS.kind || "driver") === "driver");
+if (ACCESS && ACCESS.role === "crew" && ACCESS.kind === "guest"){   // "Others" don't bring helpers: menu says just "Truck"
+  const relabel = () => document.querySelectorAll('[data-act="truck"], #pxTruck').forEach(b => { if (/helpers/i.test(b.textContent)) b.textContent = "🚚 Truck"; });
+  relabel(); setTimeout(relabel, 0); setTimeout(relabel, 1500);
+}
 let DR_DRAFT = null;   // what was typed/ticked in Truck & helpers while adding or messaging a helper
 function askDriver(then){
   const d0 = lsGet("routemaps:driver") || {}, known = knownDriver();
   if (window.__SECTION === "disposal") return askTruckOnly(then, d0, known);   // disposal has no helpers
   if (IS_DRIVER && known && window.__rmApi) return askDriverCrew(then, d0, known);
   const field = "width:100%;box-sizing:border-box;font-size:17px;padding:11px 13px;border:1px solid var(--line);border-radius:10px";
+  const noHelpers = !!(ACCESS && ACCESS.role === "crew" && ACCESS.kind === "guest");   // "Others" sign-ins don't bring helpers
   const helpers0 = Array.isArray(d0.helpers) && d0.helpers.length ? d0.helpers : [""];
   const hRow = (v, i) => `<div class="row hrow" style="gap:6px;margin-bottom:8px"><input class="drHelper" value="${esc(v)}" placeholder="Helper's First & Last Name" autocapitalize="words" style="${field};flex:1">${i ? `<button type="button" class="btn drHdel" title="Remove this helper" style="min-width:44px">✕</button>` : ""}</div>`;
-  $("#dlgBody").innerHTML = `<h3>🚚 ${known ? "Truck & helpers" : "Who's driving?"}</h3>
+  $("#dlgBody").innerHTML = `<h3>🚚 ${known ? (noHelpers ? "Truck" : "Truck & helpers") : "Who's driving?"}</h3>
     <p>${known ? `Hi ${esc(known)}, which truck are you in? It's saved on this phone and added to each completed stop.` : "Saved on this phone and added to each completed stop."}</p>
     <form id="drForm">${known ? "" : `<input id="drName" value="${esc(d0.name || "")}" placeholder="Your name" style="${field};margin-bottom:8px">`}
     <label style="display:block;font-weight:600;margin-bottom:4px">Truck #</label>
     <input id="drTruck" value="${esc(d0.truck || "")}" placeholder="Truck # (e.g. 208)" inputmode="text" style="${field};margin-bottom:12px">
-    <label style="display:block;font-weight:600;margin-bottom:4px">Helper's First &amp; Last Name: <small style="font-weight:400;color:#6b7385">(leave blank if none)</small></label>
+    ${noHelpers ? "" : `<label style="display:block;font-weight:600;margin-bottom:4px">Helper's First &amp; Last Name: <small style="font-weight:400;color:#6b7385">(leave blank if none)</small></label>
     <div id="drHelpers">${helpers0.map(hRow).join("")}</div>
-    <button type="button" class="btn" id="drAddH">＋ Add another Helper</button>
+    <button type="button" class="btn" id="drAddH">＋ Add another Helper</button>`}
     <p id="drErr" style="color:var(--danger);min-height:20px;margin:6px 0 0"></p>
     <footer>${then && then.skippable ? `<button class="btn" type="button" id="drSkip">Skip</button>` : ""}<button class="btn primary" type="submit">Save</button></footer></form>`;
   const d = $("#dlg"); if (!d.open) d.showModal(); setTimeout(() => { const a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) a.blur(); }, 0);   // no keyboard until they tap a box
   const sk = $("#drSkip"); if (sk) sk.onclick = () => { d.close(); then(); };
-  const wire = () => $("#drHelpers").querySelectorAll(".drHdel").forEach(b => b.onclick = () => b.closest(".hrow").remove());
+  const wire = () => { const hb = $("#drHelpers"); if (hb) hb.querySelectorAll(".drHdel").forEach(b => b.onclick = () => b.closest(".hrow").remove()); };
   wire();
-  $("#drAddH").onclick = () => { $("#drHelpers").insertAdjacentHTML("beforeend", hRow("", 1)); wire(); };
+  if ($("#drAddH")) $("#drAddH").onclick = () => { $("#drHelpers").insertAdjacentHTML("beforeend", hRow("", 1)); wire(); };
   $("#drForm").onsubmit = e => { e.preventDefault();
     const name = known || ($("#drName") ? $("#drName").value.trim() : ""), truck = $("#drTruck").value.trim();
-    const helpers = [...$("#drHelpers").querySelectorAll(".drHelper")].map(x => x.value.trim().replace(/\s+/g, " ")).filter(Boolean);
+    const helpers = noHelpers ? [] : [...$("#drHelpers").querySelectorAll(".drHelper")].map(x => x.value.trim().replace(/\s+/g, " ")).filter(Boolean);
     if (!name){ $("#drErr").textContent = "Type your name."; return $("#drName").focus(); }
     if (!truck){ $("#drErr").textContent = "Type your truck number."; return $("#drTruck").focus(); }
     lsSet("routemaps:driver", {name, truck, helpers}); d.close();
@@ -3183,7 +3188,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-29 zn";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-29 zo";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
