@@ -110,7 +110,7 @@ let S = (function load(){
   const fromHash = window.__HASH_MAP;
   if (fromHash) return normalize(fromHash);
   const emb = window.EMBEDDED_MAP ? normalize(window.EMBEDDED_MAP) : null;
-  if (emb && (!ADMIN || isDispLike() || window.__SECTION === "services")) return emb;   // viewers always see the published routes; disposal is always today's orders
+  if (emb) return emb;   // runs always come from the snow database (no edits in the app, so no saved copy may replace them)
   const lastId = lsGet("routemaps:last");
   const key = "routemaps:" + (emb ? emb.id : lastId);
   const local = lsGet(key);
@@ -335,7 +335,7 @@ function popupHtml(l, p, i){
   const acts = `<div class="pop-acts">${driveBtn(p, "🚗 Drive here")}${timerBtnHtml(l, stopNum(p, i), `type="button" class="pa-timer" data-ptimer="${p.id}"`)}${!isDispLike() && isSpot() ? `<button type="button" class="pa-spot" data-spot="${p.id}">🔍 Spot Check</button>` : ""}${isD && isDispLike() ? `<button type="button" class="pa-done on" data-pdone="${p.id}">✓ Recorded · undo</button>` : ""}${logUrl() ? `<button type="button" class="pa-photo" data-pphoto="${p.id}">📷 Photo</button>` : ""}</div>`;
   return `<div class="pop">${acts}${photo}<b>${stopNum(p, i)}. ${esc(p.name || "Untitled")}</b>${p.address ? `<small>${esc(p.address)}</small>` : ""}
     <small>${esc(l.name)}</small>${isDispLike() ? scopeHtml(p) : ""}${sbHtml(p)}${wdHtml(l, stopNum(p, i), p)}${smChip(p)}
-    <div class="links"><a href="#" data-edit="${p.id}">Edit</a>${dir ? `<a href="${dir}" target="_blank" rel="noopener">Directions</a><a href="${streetLink(p)}" target="_blank" rel="noopener">Street View ↗</a>` : ""}</div></div>`;
+    <div class="links">${dir ? `<a href="${dir}" target="_blank" rel="noopener">Directions</a><a href="${streetLink(p)}" target="_blank" rel="noopener">Street View ↗</a>` : ""}</div></div>`;
 }
 // Done / Photo buttons in map popups and the list (one handler, works after any re-render)
 document.addEventListener("click", ev => {
@@ -480,7 +480,7 @@ function renderMap(){
       if (!hasLoc(p) || (iso && p.id !== iso)) return;
       pts.push([p.lat, p.lng]);
       const editable = ui.openList === l.id;
-      const m = L.marker([p.lat, p.lng], {icon: pinIcon(l.color, stopNum(p, i), dim), draggable: editable && ADMIN, zIndexOffset: dim ? 0 : 1000})
+      const m = L.marker([p.lat, p.lng], {icon: pinIcon(l.color, stopNum(p, i), dim), draggable: false, zIndexOffset: dim ? 0 : 1000})
         .bindPopup(() => popupHtml(l, p, i), {minWidth: 260, maxWidth: 320, autoPan: false, className: "placepop"});
       m.on("click", () => { ui.selPlace = p.id; if (ui.openList !== l.id){ ui.openList = l.id; render({keepMap:false, noFit:true}); setTimeout(() => markers[p.id] && markers[p.id].openPopup(), 50);} else renderSide(); scrollToPlace(p.id); });
       m.on("dragend", e => { const ll = e.target.getLatLng(); commit(() => { p.lat = +ll.lat.toFixed(6); p.lng = +ll.lng.toFixed(6); }, {noFit: true}); notePinFix(p); toast(isDispLike() ? "Pin moved. Tap ⬆ Publish to site so drivers get it." : "Pin moved"); });
@@ -602,7 +602,7 @@ function renderSide(){
 }
 function listsView(){
   const total = S.lists.reduce((n,l) => n + callCount(l), 0);
-  return `<div class="toolbar"><button class="btn primary" id="newList">＋ New list</button><button class="btn" id="fitAll">Show all</button></div>
+  return `<div class="toolbar"><button class="btn" id="fitAll">Show all</button></div>
   <div class="section-title">Lists · ${S.lists.length} · ${total} calls</div>
   ${S.publishedAt ? `<div class="updated">🕒 Routes last updated ${fmtStamp(S.publishedAt)}</div>` : ""}
   ${ACCESS && ACCESS.role === "crew" ? `<div class="updated">👤 Signed in as <b>${esc(ACCESS.name)}</b>${ACCESS.offline ? " · offline, showing your saved runs" : ""}</div>` : ""}
@@ -622,43 +622,31 @@ function bindListsView(){
   if (window.__SECTION === "commercial"){ let g = null;
     $("#lists").querySelectorAll(".list-item").forEach(el => { const l = getList(el.dataset.id); if (!l) return;
       if (ADMIN){ const sm = el.querySelector(".name small"); if (sm) sm.insertAdjacentText("beforeend", " · 👤 " + (l.driver || "No driver yet")); } }); }
-  $("#newList").onclick = () => { const id = uid(); commit(() => S.lists.push({id, name: "New list", color: COLORS[S.lists.length % COLORS.length], visible: true, places: []})); ui.openList = id; render(); const t = $(".detail-head input.title"); t && (t.focus(), t.select()); };
+  if ($("#newList")) $("#newList").onclick = () => { const id = uid(); commit(() => S.lists.push({id, name: "New list", color: COLORS[S.lists.length % COLORS.length], visible: true, places: []})); ui.openList = id; render(); const t = $(".detail-head input.title"); t && (t.focus(), t.select()); };
   $("#fitAll").onclick = fitAll;
   $("#side").querySelectorAll("[data-open]").forEach(el => el.onclick = () => { ui.openList = el.dataset.open; ui.selPlace = ui.editPlace = null; ui.results = null; render(); fitList(getList(ui.openList)); });
   $("#side").querySelectorAll("[data-vis]").forEach(el => el.onclick = () => commit(() => { const l = getList(el.dataset.vis); l.visible = !l.visible; }, {view: true}));
-  $("#side").querySelectorAll("[data-color]").forEach(el => el.onchange = () => commit(() => { getList(el.dataset.color).color = el.value; }));
-  sortables.push(Sortable.create($("#lists"), {disabled: !ADMIN || isDispLike() || S.lists.some(isHid), handle: ".handle", animation: 150, onEnd: e => { if (e.oldIndex === e.newIndex) return; commit(() => { const [x] = S.lists.splice(e.oldIndex, 1); S.lists.splice(e.newIndex, 0, x); }); }}));
+  if (false) $("#side").querySelectorAll("[data-color]").forEach(el => el.onchange = () => commit(() => { getList(el.dataset.color).color = el.value; }));
+  sortables.push(Sortable.create($("#lists"), {disabled: true, handle: ".handle", animation: 150, onEnd: e => { if (e.oldIndex === e.newIndex) return; commit(() => { const [x] = S.lists.splice(e.oldIndex, 1); S.lists.splice(e.newIndex, 0, x); }); }}));
 }
 function detailView(l){
   const others = S.lists.filter(x => x.id !== l.id);
   return `<div class="detail-head">
       <button class="icon" id="back" title="All lists">‹</button>
-      <input type="color" class="swatch" id="lColor" value="${l.color}" title="List colour">
-      <input class="title" id="lName" value="${esc(l.name)}" aria-label="List name" ${ADMIN ? "" : "readonly"}>
+      <span class="swatch swatch-dot" style="background:${l.color}" aria-hidden="true"></span>
+      <input class="title" id="lName" value="${esc(l.name)}" aria-label="List name" readonly>
     </div>
-    <form class="search" id="searchForm"><input id="q" placeholder="Search an address or place" autocomplete="off" value="${esc(ui.q||"")}">
-      ${ui.results ? `<div class="results">${ui.results.length ? ui.results.map((r,i) => `<div data-res="${i}"><b>${esc(r.name)}</b><small>${esc(r.full)}</small></div>`).join("") : `<div style="cursor:default"><small>No matches. Try adding the city.</small></div>`}</div>` : ""}
-    </form>
     <div class="toolbar">
-      <button class="btn primary" id="drive">🚗 Drive</button>
+      <div class="tb-col"><button class="btn primary" id="drive">🚗 Drive</button>${ADMIN ? `<div class="menu" id="listMenu"><button class="btn" id="listMenuBtn">More ▾</button>
+        <div class="menu-pop"><button data-lact="resetdone">Clear ✓ Done marks…</button></div></div>` : ""}</div>
       <div class="pfind"><input id="pFind" type="search" placeholder="🔍 Find a property" autocomplete="off" enterkeyhint="search" aria-label="Find a property in this run"><div class="results" id="pFindRes" hidden></div></div>
-      ${ADMIN ? `<div class="menu" id="listMenu"><button class="btn" id="listMenuBtn">More ▾</button>
-        <div class="menu-pop">
-          <button data-lact="dup">Duplicate list</button>
-          <button data-lact="reverse">Reverse order</button>
-          <button data-lact="offline">⬇ Save map for offline</button>
-          <button data-lact="resetdone">Clear ✓ Done marks</button>
-          <button data-lact="csv">Export this list (CSV)</button>
-          <button data-lact="kml">Export this list (KML)</button>
-          <hr><button data-lact="del" style="color:var(--danger)">Delete list</button>
-        </div></div>` : ""}
     </div>
     <div class="section-title">${callsTxt(l)} · in your order</div>
     <div id="runTime"></div>
     <div class="focusbar"><button type="button" id="focusBack">‹ Back to list</button></div>
     <div id="places">${(() => { const fi = ui.focusPlace ? l.places.findIndex(p => p.id === ui.focusPlace) : -1;
       return fi >= 0 ? placeCard(l, l.places[fi], fi, others) : l.places.map((p,i) => placeCard(l,p,i,others)).join(""); })()}</div>
-    ${l.places.length ? `<div class="hint edit-hint">Drag ⋮⋮ (or use ▲▼) to change order. Drag a pin on the map to move it.</div>` : `<div class="hint">Search above to add the first place.</div>`}`;
+    ${l.places.length ? "" : `<div class="hint">No properties in this run yet. Add them in the snow database, then sync.</div>`}`;
 }
 // 🚗 starts the app's own Drive (turn-by-turn) from where the phone is now to this property
 const driveBtn = (p, label) => hasLoc(p) ? `<button type="button" class="drivebtn" data-drive="${p.id}" title="Drive here from where you are">${label || "<i>🚗</i>Drive"}</button>` : "";
@@ -786,8 +774,6 @@ function addPlace(l, data){
 function bindDetailView(l){
   const side = $("#side");
   $("#back").onclick = () => { ui.openList = null; ui.focusPlace = ui.isoPlace = null; ui.selPlace = ui.editPlace = null; ui.results = null; ui.q = ""; render(); };
-  $("#lName").onchange = e => commit(() => { l.name = e.target.value.trim() || "Untitled list"; }, {noFit: true});
-  $("#lColor").onchange = e => commit(() => { l.color = e.target.value; });
   showRunTime(l);
   $("#drive").onclick = () => { unlockSpeech(); driveRun(l); };
   // 🔍 Find a property (everyone): type part of a name, address, stop #, tag or note, pick it, and only that property shows (list and map)
@@ -807,7 +793,7 @@ function bindDetailView(l){
     pf.onkeydown = e => { if (e.key === "Enter"){ e.preventDefault(); const f = pr.querySelector("[data-pf]"); if (f) pick(f.dataset.pf); }
       if (e.key === "Escape"){ pf.value = ""; draw(); } };
     pf.onblur = () => setTimeout(() => { pr.hidden = true; }, 200); }
-  $("#searchForm").onsubmit = async e => {
+  if ($("#searchForm")) $("#searchForm").onsubmit = async e => {
     e.preventDefault(); const q = $("#q").value.trim(); ui.q = q; if (!q){ ui.results = null; renderSide(); return; }
     toast("Searching…");
     try { ui.results = await geocode(q); } catch(err){ ui.results = []; toast("Search failed. Check your connection."); }
@@ -821,19 +807,13 @@ function bindDetailView(l){
   // list menu
   const lm = $("#listMenu"); if (lm) $("#listMenuBtn").onclick = ev => { ev.stopPropagation(); lm.classList.toggle("open"); };
   if (lm) lm.querySelectorAll("[data-lact]").forEach(b => b.onclick = () => { lm.classList.remove("open"); const a = b.dataset.lact;
-    if (a === "dup"){ const c = JSON.parse(JSON.stringify(l)); c.id = uid(); c.name = l.name + " (copy)"; c.places.forEach(p => p.id = uid()); commit(() => S.lists.splice(S.lists.indexOf(l)+1, 0, c)); ui.openList = c.id; render(); }
-    if (a === "reverse") commit(() => l.places.reverse(), {noFit: true});
-    if (a === "offline") saveOffline(l);
-    if (a === "resetdone"){ setDone(l, new Set()); renderSide(); toast("Done marks cleared"); }
-    if (a === "csv") download(slug(l.name) + ".csv", toCSV([l]), "text/csv");
-    if (a === "kml") download(slug(l.name) + ".kml", toKML([l]), "application/vnd.google-earth.kml+xml");
-    if (a === "del"){ if (!confirm(`Delete “${l.name}” and its ${l.places.length} places? (You can Undo.)`)) return; commit(() => S.lists.splice(S.lists.indexOf(l), 1)); ui.openList = null; render(); toast("List deleted. Undo to restore."); }
+    if (a === "resetdone") clearDonePicker(l);
   });
   // places
   const fb = $("#focusBack"); if (fb) fb.onclick = () => { const id = ui.focusPlace, iso = ui.isoPlace; ui.focusPlace = ui.isoPlace = null; renderSide(); if (iso) renderMap(); $("#side").scrollTop = 0; if (id) setTimeout(() => scrollToPlace(id), 30); };
   side.querySelectorAll("[data-go]").forEach(el => el.onclick = () => { const f = findPlace(el.dataset.go); ui.selPlace = f.place.id; ui.focusPlace = f.place.id; if (ui.isoPlace && ui.isoPlace !== f.place.id){ ui.isoPlace = null; renderMap(); } renderSide(); $("#side").scrollTop = 0;
     if (hasLoc(f.place)){ map.setView([f.place.lat, f.place.lng], Math.max(map.getZoom(), 17)); markers[f.place.id] && markers[f.place.id].openPopup(); } });
-  side.querySelectorAll("[data-edit]").forEach(el => el.onclick = () => { ui.editPlace = ui.editPlace === el.dataset.edit ? null : el.dataset.edit; ui.selPlace = el.dataset.edit; renderSide(); scrollToPlace(el.dataset.edit); });
+  side.querySelectorAll("[data-edit]").forEach(el => el.onclick = () => { return; ui.editPlace = ui.editPlace === el.dataset.edit ? null : el.dataset.edit; ui.selPlace = el.dataset.edit; renderSide(); scrollToPlace(el.dataset.edit); });
   const move = (id, d) => { const i = l.places.findIndex(p => p.id === id), j = i + d; if (j < 0 || j >= l.places.length) return; commit(() => { const [x] = l.places.splice(i,1); l.places.splice(j,0,x); }, {noFit: true}); };
   side.querySelectorAll("[data-done]").forEach(el => el.onclick = ev => { ev.stopPropagation(); const f = findPlace(el.dataset.done); if (!f) return;
     const num = stopNum(f.place, f.index);
@@ -858,7 +838,7 @@ function bindDetailView(l){
     f.querySelector("[data-setloc]").onclick = () => startPick("Click the map to set this place's location", ll => {
       commit(() => { const p = l.places.find(p => p.id === pid); p.lat = +ll.lat.toFixed(6); p.lng = +ll.lng.toFixed(6); }, {noFit: true}); notePinFix(l.places.find(p => p.id === pid)); });
   });
-  sortables.push(Sortable.create($("#places"), {disabled: !ADMIN, handle: ".handle", animation: 150, onEnd: e => { if (e.oldIndex === e.newIndex) return;
+  sortables.push(Sortable.create($("#places"), {disabled: true, handle: ".handle", animation: 150, onEnd: e => { if (e.oldIndex === e.newIndex) return;
     commit(() => { const [x] = l.places.splice(e.oldIndex,1); l.places.splice(e.newIndex,0,x); }, {noFit: true}); }}));
 }
 
@@ -2619,6 +2599,28 @@ function svcTap(l, num, p, after){
   }
 }
 // Big yes / no box (easier to hit with gloves than the phone's own confirm)
+// More → Clear ✓ Done marks…: pick which properties, then confirm
+function clearDonePicker(l){
+  const done = getDone(l), rows = l.places.map((p, i) => ({p, num: String(stopNum(p, i))})).filter(r => done.has(r.num));
+  if (!rows.length){ toast("No ✓ Done marks to clear in this run."); return; }
+  const old = document.getElementById("cdPick"); if (old) old.remove();
+  const ov = mkOverlay("cdPick");
+  ov.style.cssText = OV_BASE + "display:flex;align-items:center;justify-content:center;padding:16px";
+  ov.innerHTML = `<div class="cd-box"><b class="cd-t">Clear ✓ Done marks</b><p class="cd-s">Choose the properties to clear in ${esc(l.name)}.</p>
+      <label class="cd-all"><input type="checkbox" id="cdAll"> Select all (${rows.length})</label>
+      <div class="cd-list">${rows.map(r => `<label class="cd-row"><input type="checkbox" value="${esc(r.num)}"><span><b>${esc(r.num)}.</b> ${esc(r.p.name || r.p.address || "Stop")}</span></label>`).join("")}</div>
+      <div class="cd-btns"><button type="button" class="btn" data-n>Cancel</button><button type="button" class="btn cd-go" data-y disabled>Clear</button></div></div>`;
+  showOv(ov);
+  const boxes = [...ov.querySelectorAll(".cd-list input")], all = ov.querySelector("#cdAll"), go = ov.querySelector("[data-y]");
+  const upd = () => { const n = boxes.filter(b => b.checked).length; go.disabled = !n; go.textContent = n ? `Clear (${n})` : "Clear"; all.checked = n === boxes.length; all.indeterminate = n > 0 && n < boxes.length; };
+  boxes.forEach(b => b.onchange = upd); all.onchange = () => { boxes.forEach(b => b.checked = all.checked); upd(); };
+  ov.querySelector("[data-n]").onclick = () => ov.remove();
+  ov.onclick = e => { if (e.target === ov) ov.remove(); };
+  go.onclick = () => { const pick = boxes.filter(b => b.checked).map(b => b.value); if (!pick.length) return; ov.remove();
+    askYes("Clear ✓ Done?", `Remove the ✓ Done mark from ${pick.length} ${pick.length === 1 ? "property" : "properties"} in ${l.name}? This can't be undone.`, "Yes, clear", () => {
+      const keep = getDone(l); pick.forEach(k => keep.delete(k)); setDone(l, keep); renderSide(); renderMap();
+      toast(`✓ Done cleared on ${pick.length} ${pick.length === 1 ? "property" : "properties"}`); }); };
+}
 function askYes(title, msg, yes, onYes){
   const host = $("#dlg").open ? $("#dlg") : document.body;
   const old = document.getElementById("yesAsk"); if (old) old.remove();
@@ -3181,7 +3183,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-29 zk";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-29 zl";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;

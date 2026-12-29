@@ -1018,3 +1018,30 @@ body.lay-mobile .place-head > .place-body > :not(b){grid-column:2 / 4;justify-se
 body.lay-mobile .place-head > .place-body > .notesw{justify-self:stretch}
 body.lay-mobile .place-head > .place-actions{grid-column:4;grid-row:1 / span 30}
 body.lay-mobile .place.done .place-head > .place-body > *{opacity:.6}
+
+/* ===== 2026-12-29: runs are read-only in the app (all changes come from the snow database) ===== */
+.detail-head .swatch-dot{width:28px;height:28px;border-radius:50%;flex:none;border:3px solid #fff;box-shadow:0 0 0 1px #d5d9e0;display:inline-block;padding:0}
+.detail-head input.title[readonly]{cursor:default}
+#places .handle,#lists .handle{display:none!important}
+.edit-hint{display:none!important}
+/* Drive with More right under it, Find a property beside them */
+.toolbar .tb-col{display:flex;flex-direction:column;gap:8px;flex:none}
+.toolbar .tb-col > .btn,.toolbar .tb-col > .menu > .btn{width:100%}
+.toolbar .tb-col > .menu{width:100%}
+.toolbar:has(.tb-col){align-items:flex-start}
+/* 📄 Site map: same chip as Salt Box Count, in yellow */
+.smchip,.place-body .smchip,.pop .smchip{font:inherit;font-size:.95em!important;font-weight:600;line-height:1.3;border:1px solid #f2d36b!important;border-radius:8px!important;padding:4px 10px!important;margin-top:6px!important;background:#fef7d6!important;color:#8a6100!important;gap:6px;text-decoration:none;box-sizing:border-box;max-width:100%}
+.smchip:hover{background:#fdeeb0!important}
+#side.focusing .smchip{font-size:18px!important;padding:6px 12px!important}
+body.bigui .smchip{font-size:16px!important;padding:8px 14px!important}
+body.dark .smchip{background:#3a3110!important;border-color:#8a7220!important;color:#f5d97a!important}
+body.hicon .smchip{border-width:2px!important}
+/* Clear ✓ Done picker */
+.cd-box{background:#fff;border-radius:18px;padding:18px;width:min(440px,100%);max-height:calc(100dvh - 32px);display:flex;flex-direction:column;box-shadow:0 8px 30px rgba(0,0,0,.3);box-sizing:border-box}
+.cd-t{font-size:20px} .cd-s{margin:6px 0 12px;font-size:15px;color:#3c4352}
+.cd-all{display:flex;align-items:center;gap:10px;font-weight:700;padding:10px 4px;border-bottom:1px solid #e3e6ec}
+.cd-list{overflow:auto;flex:1 1 auto;min-height:60px;padding:4px 0}
+.cd-row{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid #f0f2f5;font-size:16px;cursor:pointer}
+.cd-row input,.cd-all input{width:22px;height:22px;flex:none}
+.cd-btns{display:flex;gap:10px;margin-top:12px} .cd-btns .btn{flex:1;min-height:52px;font-size:17px}
+.cd-go{background:#e8710a!important;border-color:#e8710a!important;color:#fff!important;font-weight:700} .cd-go:disabled{opacity:.45}
