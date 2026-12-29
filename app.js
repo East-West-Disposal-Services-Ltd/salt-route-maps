@@ -3152,7 +3152,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-22 zg";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-29 zh";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3615,8 +3615,8 @@ async function openDash(){
     pane = document.createElement("div"); pane.id = "dashPane";
     pane.style.cssText = "position:fixed;inset:0;z-index:3000;background:#fff;display:flex;flex-direction:column";
     pane.style.paddingTop = "env(safe-area-inset-top)"; pane.style.background = "#14306E";
-    pane.innerHTML = `<button class="btn" id="dashLive" style="position:absolute;top:calc(10px + env(safe-area-inset-top));right:110px;z-index:2;min-height:38px;background:#fff!important;color:#1D3F8C!important;border-color:#fff!important;opacity:1!important;font-weight:700">⚡ Live Dashboard</button><button class="btn" id="dashClose" style="position:absolute;top:calc(10px + env(safe-area-inset-top));right:10px;z-index:2;min-height:38px;background:#fff!important;color:#000!important;border-color:#fff!important;opacity:1!important;font-weight:600">✕ Close</button>
-      <div id="dashMsg" style="padding:24px;font-size:16px;color:#fff">Opening the dashboard…</div>
+    pane.innerHTML = `<div id="dashTop"><button class="btn" id="dashLive">⚡ Live Dashboard</button><button class="btn" id="dashClose">✕ Close</button></div>
+      <div id="dashMsg"><span class="dash-spin" aria-hidden="true"></span><span id="dashMsgT">Opening the dashboard…</span></div>
       <iframe id="dashFrame" title="Dashboard" style="flex:1;border:0;width:100%;display:none" allow="clipboard-write"></iframe>`;
     document.body.appendChild(pane);
     $("#dashClose").onclick = () => { pane.style.display = "none"; };
@@ -3639,14 +3639,14 @@ async function openDash(){
           const lv = rb.cloneNode(false); lv.id = "ewLive"; lv.type = "button"; lv.textContent = "⚡ Live Dashboard"; lv.title = "Today, updating the moment work comes in";
           lv.style.marginLeft = "6px"; lv.onclick = () => { pane.style.display = "none"; PG.armed = Date.now(); openLiveDash(0); }; c.after(lv); }
         ok = !!(doc && doc.getElementById("ewClose")); } catch(e){}
-      $("#dashClose").style.display = ok ? "none" : ""; $("#dashLive").style.display = ok ? "none" : "";
+      $("#dashTop").style.display = ok ? "none" : "";
       try { dashEqPaint(); } catch(e){}
     });
   }
   pane.style.display = "flex";
   if (!DASH_URL){
     const j = await adminApi("dash.link");
-    if (!j || !j.ok){ $("#dashMsg").textContent = j && j.error === "Unknown action" ? "The dashboard needs the updated Google Sheet script. Publish the new version, then try again." : "Couldn't open the dashboard: " + apiErr(j); return; }
+    if (!j || !j.ok){ dashMsg(j && j.error === "Unknown action" ? "The dashboard needs the updated Google Sheet script. Publish the new version, then try again." : "Couldn't open the dashboard: " + apiErr(j)); return; }
     DASH_URL = j.url; lsSet("routemaps:dashurl", DASH_URL);
   }
   loadDash(dashToday());   // every tap on Dashboard opens on today's date
@@ -3685,14 +3685,21 @@ function dashBadge(text, onTap){
   b.textContent = text; b.style.display = ""; b.onclick = onTap || null; b.style.cursor = onTap ? "pointer" : "default";
 }
 function dashShow(url, html){
-  const f = $("#dashFrame"); DASH_CUR = url; DASH_TOUCHED = false; $("#dashClose").style.display = "";
+  const f = $("#dashFrame"); DASH_CUR = url; DASH_TOUCHED = false;
   f.srcdoc = html; f.style.display = ""; $("#dashMsg").style.display = "none";
 }
+// the message under the Live Dashboard / Close row (spinner while it's still working)
+function dashMsg(text, busy){
+  const m = $("#dashMsg"); if (!m) return; $("#dashTop").style.display = "";
+  if (!text){ m.style.display = "none"; return; }
+  $("#dashMsgT").textContent = text; m.classList.toggle("busy", !!busy); m.style.display = "";
+  const f = $("#dashFrame"); if (f && !busy) f.style.display = "none";
+}
 async function loadDash(url){
-  if (!url) return; const seq = ++DASH_SEQ, msg = $("#dashMsg");
+  if (!url) return; const seq = ++DASH_SEQ;
   const saved = dashSaved(url);
   if (saved){ dashShow(url, saved.html); dashBadge("⟳ Updating…"); }
-  else { msg.textContent = "Loading the dashboard…"; msg.style.display = ""; dashBadge(""); }
+  else { const f = $("#dashFrame"); if (f) f.style.display = "none"; dashMsg("Loading the dashboard…", true); dashBadge(""); }
   try {
     const html = await dashFetch(url); if (seq !== DASH_SEQ) return;
     if (!saved || DASH_CUR !== url){ dashShow(url, html); dashBadge(""); return; }
@@ -3702,7 +3709,7 @@ async function loadDash(url){
     else { dashShow(url, html); dashBadge(""); }
   } catch(e){
     if (seq !== DASH_SEQ) return;
-    if (saved) dashBadge("Showing the last saved copy (no connection)"); else msg.textContent = "Couldn't load the dashboard. Check the connection and tap ⟳ Refresh.";
+    if (saved) dashBadge("Showing the last saved copy (no connection)"); else dashMsg("Couldn't load the dashboard. Check the connection, then close and open it again.");
   }
 }
 // get the dashboard ready in the background after an admin opens the app, so the first tap is instant

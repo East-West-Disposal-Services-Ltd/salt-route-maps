@@ -951,3 +951,30 @@ body:not(.sec-disposal):not(.sec-commercial):not(.sec-services).viewonly #hdrToo
 .in-tools{display:grid;grid-template-columns:minmax(150px,220px) 1fr;gap:8px;margin-bottom:10px}
 .in-s1{background:#fff;border:1px solid #DDE5EC;border-radius:12px;padding:12px 14px;margin:8px 0} .in-2{display:grid;grid-template-columns:1fr 1fr;gap:14px;font-size:14px;margin-top:6px} .in-2 em{font-style:normal;font-weight:700;color:#7a3f00} .in-2 div + div em{color:#b3261e} .in-2 p{margin:4px 0}
 @media (max-width:480px){ .in-2,.in-tools{grid-template-columns:1fr} .in-steps span{font-size:13px} }
+
+/* ===== 2026-12-29 mobile clean-up ===== */
+/* 📊 Full dashboard panel: Live Dashboard / Close get their own row, never on top of the message or the page */
+#dashTop{display:flex;justify-content:flex-end;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;flex:0 0 auto}
+#dashTop .btn{min-height:42px;padding:0 16px;border-radius:12px;background:#fff!important;border-color:#fff!important;opacity:1!important;font-weight:700;white-space:nowrap}
+#dashLive{color:#1D3F8C!important} #dashClose{color:#000!important}
+#dashMsg{flex:1 1 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px 28px 80px;color:#fff;font:600 17px/1.45 system-ui,sans-serif;text-align:center}
+#dashMsg .dash-spin{display:none;width:38px;height:38px;border-radius:50%;border:4px solid rgba(255,255,255,.25);border-top-color:#fff;animation:dashSpin .9s linear infinite}
+#dashMsg.busy .dash-spin{display:block}
+@keyframes dashSpin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){ #dashMsg .dash-spin{animation-duration:2.5s} }
+/* notices (toasts) sit above the bottom tabs instead of covering them, and wrap neatly on narrow phones */
+body.has-bn:not(.navmode) #toast{bottom:calc(76px + env(safe-area-inset-bottom))}
+#toast{text-align:center;max-width:min(90vw,420px);line-height:1.35}
+#dashBadge{max-width:calc(100vw - 32px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* ⚡ Live Dashboard header on phones: [☰ logo title ✕] / [status ··· 📊 Full dashboard] / [tabs in one even row] */
+@media (max-width:600px){
+  .ldp-head{row-gap:10px;padding-bottom:12px}
+  .ldp-head h1{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ldp-state{order:3;margin-left:-54px;margin-right:auto;min-height:34px}
+  .ldp-full{order:4;margin-right:-52px;padding:7px 12px;white-space:nowrap}
+  .ldp-tabs{order:5;flex:0 0 calc(100% + 110px);max-width:none;margin:0 -54px 0 -56px;display:flex;flex-wrap:nowrap;justify-content:space-between;gap:0;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .ldp-tabs::-webkit-scrollbar{display:none}
+  .ldp-tabs button{flex:1 1 auto;padding:8px 6px;font-size:13.5px;white-space:nowrap;text-align:center}
+  .ldp-filter label,.ldp-filter label.grow{flex:1 1 100%;min-width:0}
+  .ldp-filter select,.ldp-filter input{width:100%;max-width:none;box-sizing:border-box}
+}
