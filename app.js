@@ -1901,6 +1901,8 @@ function editAccess(kind, x){
       <div style="margin-bottom:12px"></div>`}
     <label style="display:block;font-weight:600">📱 Phone <small style="font-weight:400;color:#6b7385">(for sending their sign-in by SMS / WhatsApp)</small></label>
     <input id="dvPhone" type="tel" inputmode="tel" value="${esc(x && x.phone || "")}" placeholder="e.g. 416 555 0123" style="${fld};margin:4px 0 12px">
+    ${guest ? `<label style="display:block;font-weight:600">🚚 Helper for <small style="font-weight:400;color:#6b7385">(rides with this driver and sees their runs)</small></label>
+      <select id="gDrv" style="${fld};margin:4px 0 12px" disabled><option value="">Loading drivers…</option></select>` : ""}
     ${!guest && x ? `<div style="display:flex;justify-content:space-between;align-items:center"><b>👷 Helpers</b><a href="#" id="dvAddH">＋ Add helper</a></div>
       <div id="dvHelpers" style="margin:4px 0 12px">${(x.helpers || []).length ? x.helpers.map(h => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:6px 10px;margin:4px 0">
         <span style="flex:1;min-width:0">👷 ${esc(h.name)} <small style="color:#6b7385">PIN ${esc(h.pin)}${h.phone ? " · 📱 " + esc(h.phone) : ""}</small>
@@ -1943,20 +1945,58 @@ function editAccess(kind, x){
   $("#dvAll").onclick = e => { e.preventDefault(); snowLists().forEach(l => sel.set(l.id, new Set(runStops(l).map(s => s.num)))); draw(); };
   $("#dvNone").onclick = e => { e.preventDefault(); sel.clear(); draw(); };
   const gen = $("#dvGen"); if (gen) gen.onclick = () => { $("#dvPin").value = suggest(); };
-  const ah = $("#dvAddH"); if (ah) ah.onclick = e => { e.preventDefault(); if ($("#dvHNew")) return;
-    $("#dvHelpers").insertAdjacentHTML("beforeend", `<div id="dvHNew" style="border:1px dashed #9aa0a6;border-radius:10px;padding:8px;margin:6px 0">
-      <input id="dvHPhone" type="tel" inputmode="tel" placeholder="Helper's phone number (must be in Others)" style="width:100%;box-sizing:border-box;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px">
-      <input id="dvHName" placeholder="Name (optional)" autocapitalize="words" style="width:100%;box-sizing:border-box;font-size:16px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px">
+  const ah = $("#dvAddH"); if (ah) ah.onclick = async e => { e.preventDefault(); if ($("#dvHNew")) return;
+    const f8 = "width:100%;box-sizing:border-box;font-size:16px;padding:9px 11px;border:1px solid var(--line);border-radius:8px";
+    $("#dvHelpers").insertAdjacentHTML("beforeend", `<div id="dvHNew" class="hpick">
+      <b>Add a helper for ${esc(x.name)}</b>
+      <div class="hpick-tabs"><button type="button" class="on" data-hmode="old">From Others</button><button type="button" data-hmode="new">＋ New other</button></div>
+      <div id="dvHOld"><input id="dvHQ" type="search" placeholder="🔍 Search Others by name or phone" style="${f8};margin:0 0 6px"><div id="dvHList" class="hpick-list"><small style="color:#6b7385">Loading Others…</small></div></div>
+      <div id="dvHNewBox" hidden>
+        <input id="dvHName" placeholder="First & last name" autocapitalize="words" style="${f8};margin-bottom:6px">
+        <input id="dvHPhone" type="tel" inputmode="tel" placeholder="Phone number (10 digits)" style="${f8};margin-bottom:4px">
+        <small style="color:#6b7385;display:block;margin-bottom:6px">They're added to Others with their own 4-number PIN, and ride with ${esc(x.name)}.</small></div>
       ${permChoice("dvHPerm", false)}
-      <button class="btn primary" id="dvHGo" type="button">Add &amp; get PIN</button></div>`);
-    $("#dvHPhone").focus();
-    $("#dvHGo").onclick = async () => { const nm = $("#dvHName").value.trim().replace(/\s+/g, " "), ph = $("#dvHPhone").value.trim();
-    if (ph.replace(/\D/g, "").length < 10){ toast("Type the helper's 10-digit phone number.", 3500); return $("#dvHPhone").focus(); }
-    const canSubmit = (document.querySelector('[name="dvHPerm"]:checked') || {}).value === "yes";
-    $("#dvHGo").disabled = true;
-    const r = await adminApi("helpers.save", {helper: {driverId: x.id, name: nm.trim(), phone: ph.trim(), canSubmit}});
-    if (!r || !r.ok){ $("#dvHGo").disabled = false; return toast(r && /^(not in others|phone|already helper|helper elsewhere)$/.test(r.error) ? helperErr(r) : "Couldn't add: " + apiErr(r), 4000); }
-    x.helpers = (x.helpers || []).concat(r.helper); sendHelperPin(r.helper, x.name, () => editAccess(kind, x)); }; };
+      <div class="row" style="gap:8px;margin-top:6px"><button class="btn" id="dvHCancel" type="button">Cancel</button><button class="btn primary" id="dvHGo" type="button" style="flex:1">Add &amp; get PIN</button></div></div>`);
+    let mode = "old", pickCode = "", others = [];
+    const ph10 = v => String(v || "").replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "");
+    $("#dvHNew").querySelectorAll("[data-hmode]").forEach(b => b.onclick = () => { mode = b.dataset.hmode;
+      $("#dvHNew").querySelectorAll("[data-hmode]").forEach(q => q.classList.toggle("on", q === b));
+      $("#dvHOld").hidden = mode !== "old"; $("#dvHNewBox").hidden = mode !== "new"; if (mode === "new") $("#dvHName").focus(); });
+    $("#dvHCancel").onclick = () => $("#dvHNew").remove();
+    const drawList = () => { const box = $("#dvHList"); if (!box) return; const q = ($("#dvHQ").value || "").trim().toLowerCase(), qd = q.replace(/\D/g, "");
+      const rows = others.filter(o => !q || o.name.toLowerCase().includes(q) || (qd && ph10(o.phone).includes(qd)));
+      box.innerHTML = rows.length ? rows.map(o => { const off = o.mine || o.with || !ph10(o.phone);
+        const why = o.mine ? "Already helping " + esc(x.name) : o.with ? "Helping " + esc(o.with) : !ph10(o.phone) ? "No phone yet: add one in their Others page" : "📱 " + esc(o.phone);
+        return `<label class="hpick-row${off ? " off" : ""}"><input type="radio" name="dvHPick" value="${esc(o.code)}" ${off ? "disabled" : ""} ${pickCode === o.code ? "checked" : ""}><span><b>${esc(o.name)}</b><small>${why}</small></span></label>`; }).join("")
+        : `<small style="color:#6b7385">${others.length ? "No Others match." : "No Others yet. Use ＋ New other."}</small>`;
+      box.querySelectorAll('input[name="dvHPick"]').forEach(r => r.onchange = () => { pickCode = r.value; }); };
+    $("#dvHQ").oninput = drawList;
+    const [gj, dj] = await Promise.all([adminApi("guests.list"), adminApi("drivers.list")]);
+    if (!$("#dvHList")) return;
+    if (!gj || !gj.ok){ $("#dvHList").innerHTML = `<small style="color:var(--danger)">Couldn't load Others: ${esc(apiErr(gj))}</small>`; return; }
+    const helping = {}; ((dj && dj.drivers) || []).forEach(d => (d.helpers || []).forEach(h => { const k = ph10(h.phone); if (k) helping[k] = d; if (h.pin) helping["pin:" + h.pin] = d; }));
+    others = (gj.guests || []).map(g => { const d = helping[ph10(g.phone)] || helping["pin:" + g.code]; return {code: g.code, name: g.name, phone: g.phone || "", mine: !!d && d.id === x.id, with: d && d.id !== x.id ? d.name : ""}; })
+      .sort((a, b) => (a.mine || a.with ? 1 : 0) - (b.mine || b.with ? 1 : 0) || a.name.localeCompare(b.name));
+    drawList();
+    $("#dvHGo").onclick = async () => {
+      const canSubmit = (document.querySelector('[name="dvHPerm"]:checked') || {}).value === "yes", go = $("#dvHGo");
+      let name = "", phone = "";
+      if (mode === "old"){ const o = others.find(q => q.code === pickCode); if (!o) return toast("Pick someone from Others, or tap ＋ New other.", 3500); name = o.name; phone = o.phone; }
+      else { name = $("#dvHName").value.trim().replace(/\s+/g, " "); phone = $("#dvHPhone").value.trim();
+        if (!name){ toast("Type their name.", 3000); return $("#dvHName").focus(); }
+        if (ph10(phone).length !== 10){ toast("Type their 10-digit phone number.", 3500); return $("#dvHPhone").focus(); }
+        const same = others.find(o => ph10(o.phone) === ph10(phone));
+        if (same && (same.mine || same.with)) return toast(`That number is ${same.name}, already ${same.mine ? "helping " + x.name : "helping " + same.with}.`, 4500); }
+      go.disabled = true; go.textContent = "Adding…";
+      if (mode === "new" && !others.some(o => ph10(o.phone) === ph10(phone))){   // make them an Other first (their own PIN, no runs of their own)
+        let g = null;
+        for (let t = 0; t < 4 && !(g && g.ok); t++){ g = await adminApi("guests.save", {guest: {code: "", pin: suggest(), name, runs: [], stops: {}, runNames: [], keys: {}, expires: 0, phone}}); if (g && !g.ok && g.error !== "pin taken") break; }
+        if (!g || !g.ok){ go.disabled = false; go.textContent = "Add & get PIN"; return toast(g && g.error === "no free guest" ? "All 100 PINs for others are in use. End one first." : "Couldn't add them to Others: " + apiErr(g), 4500); }
+      }
+      const r = await adminApi("helpers.save", {helper: {driverId: x.id, name, phone, canSubmit}});
+      if (!r || !r.ok){ go.disabled = false; go.textContent = "Add & get PIN"; return toast(r && /^(not in others|phone|already helper|helper elsewhere)$/.test(r.error) ? helperErr(r) : "Couldn't add: " + apiErr(r), 4500); }
+      x.helpers = (x.helpers || []).concat(r.helper); sendHelperPin(r.helper, x.name, () => editAccess(kind, x)); };
+  };
   document.querySelectorAll("[data-hsend]").forEach(b => b.onclick = () => { const h = (x.helpers || []).find(q => q.id === b.dataset.hsend); if (h) sendHelperPin(h, x.name, () => editAccess(kind, x)); });
   document.querySelectorAll("[data-hperm]").forEach(c => c.onchange = async () => { const h = (x.helpers || []).find(q => q.id === c.dataset.hperm); if (!h) return; c.disabled = true;
     const r = await adminApi("helpers.permission", {id: h.id, canSubmit: c.checked}); c.disabled = false;
@@ -1975,6 +2015,13 @@ function editAccess(kind, x){
     x.helpers = x.helpers.filter(q => q.id !== h.id); toast(h.name + " removed. Their PIN stops working within 2 minutes."); editAccess(kind, x); });
   $("#dvBack").onclick = () => openDrivers();
   $("#dvName").focus();
+  let gHelp = null;   // this Other's current helper row + driver (Others screen)
+  if (guest) (async () => { const sel0 = $("#gDrv"), dj = await adminApi("drivers.list"); if (!sel0 || !document.body.contains(sel0)) return;
+    if (!dj || !dj.ok){ sel0.innerHTML = `<option value="">Couldn't load drivers</option>`; return; }
+    const p10 = v => String(v || "").replace(/\D/g, "").replace(/^1(?=\d{10}$)/, ""), drv = (dj.drivers || []).slice().sort((a, b) => a.name.localeCompare(b.name));
+    if (x) drv.forEach(d => (d.helpers || []).forEach(h => { if ((h.pin && h.pin === x.code) || (p10(x.phone) && p10(h.phone) === p10(x.phone))) gHelp = {id: h.id, driverId: d.id, canSubmit: !!h.canSubmit}; }));
+    sel0.innerHTML = `<option value="">Nobody (not a helper)</option>` + drv.map(d => `<option value="${esc(d.id)}" ${gHelp && gHelp.driverId === d.id ? "selected" : ""}>${esc(d.name)}</option>`).join("");
+    sel0.disabled = false; })();
   $("#dvSave").onclick = async () => {
     const name = $("#dvName").value.trim().replace(/\s+/g, " ");
     const runs = snowLists().filter(l => sel.has(l.id)).map(l => l.id), stops = {};
@@ -1984,6 +2031,8 @@ function editAccess(kind, x){
     pin = $("#dvPin").value.toUpperCase().replace(/[^A-Z0-9]/g, "");
     if (!/^\d{4}$/.test(pin) && !(x && pin === (guest ? x.code : x.pin))) return ($("#dvErr").textContent = "PINs are 4 numbers, e.g. 4821.");
     const phone = $("#dvPhone").value.trim();
+    const wantDrv = guest && $("#gDrv") && !$("#gDrv").disabled ? $("#gDrv").value : (gHelp ? gHelp.driverId : "");
+    if (guest && wantDrv && String(phone).replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "").length !== 10) return ($("#dvErr").textContent = "Add their 10-digit phone number to make them a helper.");
     if (Object.keys(stops).length && SHEET_V < 2){ const chk = await adminApi("drivers.list"); if (chk && chk.ok) SHEET_V = chk.v || 1; }
     if (Object.keys(stops).length && SHEET_V < 2)
       return ($("#dvErr").innerHTML = "Giving single properties needs the updated Google Sheet script (<b>Code.gs</b>). Until then, tick whole runs.");
@@ -2002,6 +2051,11 @@ function editAccess(kind, x){
       j = await adminApi("drivers.save", {section: "snow", driver: {id: x ? x.id : "", name, pin, runs, stops, runNames, keys, phone}});
       if (j && j.ok && !x && spotOn && j.id) await adminApi("spot.set", {kind: "d", id: j.id, on: true}); }   // new driver: Spot Checker once they have an id
     if (!j || !j.ok){ $("#dvSave").disabled = false; $("#dvSave").textContent = "Save"; $("#dvErr").textContent = j && j.error === "no free guest" ? "All 100 PINs for others are in use. End one first." : j && j.error === "pin taken" ? "Someone else already has that PIN. Tap 🎲 New." : j && j.error === "bad pin format" ? "PINs are 4 numbers, e.g. 4821." : apiErr(j); return; }
+    if (guest && wantDrv !== (gHelp ? gHelp.driverId : "")){   // moved to another driver, made a helper, or no longer a helper
+      if (gHelp){ const rd = await adminApi("helpers.delete", {id: gHelp.id}); if (!rd || !rd.ok) toast("Saved, but couldn't change who they help: " + apiErr(rd), 5000); }
+      if (wantDrv){ const rh = await adminApi("helpers.save", {helper: {driverId: wantDrv, name, phone, canSubmit: gHelp ? gHelp.canSubmit : false}});
+        if (!rh || !rh.ok) toast("Saved, but couldn't make them a helper: " + (rh && /^(not in others|phone|already helper|helper elsewhere)$/.test(rh.error) ? helperErr(rh) : apiErr(rh)), 5500); }
+    }
     if (guest && !x){ toast(`${name} is set up: PIN ${j.code}`, 5000);
       SHARE_CTX = {lists: sharedLists(runs, stops), link: HOSTED, pin: j.code, name, phone}; DV_TAB = "guests"; return openShareDialog(); }
     if (guest && x && j.code && j.code !== x.code) toast(`${name}'s PIN is now ${j.code}. Send it to them; the old one stopped working.`, 6000);
@@ -3188,7 +3242,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-29 zo";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-29 zp";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
