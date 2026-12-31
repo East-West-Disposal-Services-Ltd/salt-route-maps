@@ -3266,7 +3266,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-29 zr";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-31 zt";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3744,14 +3744,16 @@ async function openDash(){
         st.textContent = "header.top{row-gap:16px!important;column-gap:22px!important;padding-bottom:16px!important}"
           + "header.top nav.views,header.top div.controls{display:flex!important;flex-wrap:wrap!important;align-items:center!important;gap:12px!important}"
           + "header.top nav.views>*,header.top div.controls>*{margin:0!important}"
-          + "header.top .brand div:has(>button),header.top .brand nav{gap:10px!important;flex-wrap:wrap}";
+          + "header.top .brand div:has(>button),header.top .brand nav{gap:10px!important;flex-wrap:wrap}"
+          + "header.top{position:relative!important;padding-right:130px!important}"
+          + "#ewClose{position:absolute!important;top:12px!important;right:12px!important;margin:0!important;font-weight:800!important;z-index:5;white-space:nowrap}";
         doc.head.appendChild(st); } } catch(e){}
       try { const doc = $("#dashFrame").contentDocument, rb = doc && [...doc.querySelectorAll("button")].find(b => b.textContent.trim() === "Refresh");
         if (rb && !doc.getElementById("ewClose")){ const c = rb.cloneNode(false); c.id = "ewClose"; c.type = "button"; c.textContent = "✕ Close"; c.title = "Close the dashboard";
-          c.style.marginLeft = "6px"; c.onclick = () => { pane.style.display = "none"; }; rb.after(c);
+          c.onclick = () => { pane.style.display = "none"; }; rb.after(c);
           // ⚡ Live Dashboard sits in the dashboard's own header (scrolls away with it), next to Close
           const lv = rb.cloneNode(false); lv.id = "ewLive"; lv.type = "button"; lv.textContent = "⚡ Live Dashboard"; lv.title = "Today, updating the moment work comes in";
-          lv.style.marginLeft = "6px"; lv.onclick = () => { pane.style.display = "none"; PG.armed = Date.now(); openLiveDash(0); }; c.after(lv); }
+          lv.style.marginLeft = "6px"; lv.onclick = () => { pane.style.display = "none"; PG.armed = Date.now(); openLiveDash(0); }; rb.after(lv); }
         ok = !!(doc && doc.getElementById("ewClose")); } catch(e){}
       $("#dashTop").style.display = ok ? "none" : "";
       try { dashEqPaint(); } catch(e){}
@@ -4418,7 +4420,7 @@ function openLiveDash(off, tab){
     ldMapDraw(live, all, pill, stopTxt, tm);
   };
   $("#dlgBody").classList.add("ldp");
-  $("#dlgBody").innerHTML = `<div id="ldMark" class="ldp-head"><button type="button" id="ldX" class="ldp-x" aria-label="Close" title="Close">✕</button><img src="ew-logo-192.png" alt=""><h1>Live Dashboard</h1><span class="ldp-state" id="ldState"></span>
+  $("#dlgBody").innerHTML = `<div id="ldMark" class="ldp-head"><button type="button" id="ldX" class="ldp-x" title="Close the Live Dashboard">✕ Close</button><img src="ew-logo-192.png" alt=""><h1>Live Dashboard</h1><span class="ldp-state" id="ldState"></span>
       <span class="ldp-tabs" id="ldTabs"><button data-ldt="ov">Overview</button><button data-ldt="map">Map</button><button data-ldt="ph">Photos</button><button data-ldt="pe">People</button><button data-ldt="pr">Properties</button></span>
       <button class="ldp-full" id="ldFull">📊 Full dashboard</button></div>
     <div class="ldp-bar"><span class="ldp-lbl">DATES</span><button data-ldo="0" class="${LD.off === 0 ? "on" : ""}">Today</button><button data-ldo="1" class="${LD.off === 1 ? "on" : ""}">Yesterday</button></div>

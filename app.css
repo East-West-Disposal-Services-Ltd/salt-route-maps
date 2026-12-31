@@ -971,8 +971,8 @@ body.has-bn:not(.navmode) #toast{bottom:calc(76px + env(safe-area-inset-bottom))
   .ldp-head{row-gap:10px;padding-bottom:12px}
   .ldp-head h1{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .ldp-state{order:3;margin-left:-54px;margin-right:auto;min-height:34px}
-  .ldp-full{order:4;margin-right:-52px;padding:7px 12px;white-space:nowrap}
-  .ldp-tabs{order:5;flex:0 0 calc(100% + 110px);max-width:none;margin:0 -54px 0 -56px;display:flex;flex-wrap:nowrap;justify-content:space-between;gap:0;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  .ldp-full{order:4;margin-right:-108px;padding:7px 12px;white-space:nowrap}
+  .ldp-tabs{order:5;flex:0 0 calc(100% + 166px);max-width:none;margin:0 -110px 0 -56px;display:flex;flex-wrap:nowrap;justify-content:space-between;gap:0;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch}
   .ldp-tabs::-webkit-scrollbar{display:none}
   .ldp-tabs button{flex:1 1 auto;padding:8px 6px;font-size:13.5px;white-space:nowrap;text-align:center}
   .ldp-filter label,.ldp-filter label.grow{flex:1 1 100%;min-width:0}
@@ -1070,3 +1070,8 @@ body.helperlook .donebtn:not(.vscopebtn):not(.spotb),body.helperlook .svcbtn,bod
 .vo-row small{color:#137333} .vo-ck{width:22px;flex:none;text-align:center;font-weight:700;color:#9aa0a6} .vo-row.done .vo-ck{color:#137333}
 .vo-notes{background:#fff7ed;border:1px solid #f9c08b;border-radius:10px;padding:8px 10px;margin:6px 0 10px;white-space:pre-wrap;color:#5c3307}
 #helperBanner{flex:none!important;border-radius:0;font-weight:600}
+
+/* ✕ Close: bold, top-right corner on both dashboards */
+.ldp-head{padding-right:120px!important}
+.ldp-x{width:auto!important;padding:0 14px!important;font:800 16px system-ui!important;white-space:nowrap;gap:4px}
+#dashTop{justify-content:flex-end} #dashClose{font-weight:800!important;order:2} #dashLive{order:1}
