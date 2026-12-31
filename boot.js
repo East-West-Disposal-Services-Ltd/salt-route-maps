@@ -274,7 +274,7 @@
     if (stored.role === "admin"){ const ok = await adminOpen(stored.pw); if (ok) return chooser(); if (ok === false) store(null); }
     else if (stored.pin){
       const j = await driverLogin(stored.pin, "Opened the app", null, true);   // one try: with no signal the phone opens what it already has
-      if (j && j.ok){ const a = {role: "crew", name: j.name, keys: j.keys || {}, logKey: j.logKey || "", pin: stored.pin, runs: j.runs || [], kind: j.kind || "driver", driverName: j.driverName || "", truck: j.truck || "", canSubmit: j.canSubmit !== false, sections: Array.isArray(j.sections) ? j.sections : null, spot: !!j.spot, signedAt: stored.signedAt || Date.now()}; store(a); await openWith(a); return chooser(); }
+      if (j && j.ok){ const a = {role: "crew", name: j.name, keys: j.keys || {}, logKey: j.logKey || "", pin: stored.pin, runs: j.runs || [], kind: j.kind || "driver", driverName: j.driverName || "", truck: j.truck || "", canSubmit: j.canSubmit !== false, sections: Array.isArray(j.sections) ? j.sections : null, signedAt: stored.signedAt || Date.now()}; store(a); await openWith(a); return chooser(); }
       if (j && !j.ok && (j.error === "bad pin" || j.error === "expired")) store(null);   // removed, PIN changed or guest access ended
       else { await openWith({...stored, offline: true, signedAt: Date.now()}); return chooser(); }        // no signal: use what this phone already has
     }
@@ -298,7 +298,7 @@
         err.style.color = "#d93025";
         if (!j) err.textContent = navigator.onLine === false ? "This phone is offline. Turn on Wi-Fi or mobile data, then tap Sign In." : "Couldn't reach the office. Check your signal and try again.";
         else if (!j.ok) err.textContent = j.error === "locked" ? "Too many wrong tries. Wait 10 minutes and try again." : j.error === "expired" ? "Your access has ended. Ask the office for a new passcode." : "That passcode isn't right. Check it and try again.";
-        else { const acc = {role: "crew", name: j.name, keys: j.keys || {}, logKey: j.logKey || "", pin, runs: j.runs || [], kind: j.kind || "driver", driverName: j.driverName || "", truck: j.truck || "", canSubmit: j.canSubmit !== false, sections: Array.isArray(j.sections) ? j.sections : null, spot: !!j.spot, signedAt: Date.now(), fresh: true}; store(acc); await openWith(acc); okd = true; }
+        else { const acc = {role: "crew", name: j.name, keys: j.keys || {}, logKey: j.logKey || "", pin, runs: j.runs || [], kind: j.kind || "driver", driverName: j.driverName || "", truck: j.truck || "", canSubmit: j.canSubmit !== false, sections: Array.isArray(j.sections) ? j.sections : null, signedAt: Date.now(), fresh: true}; store(acc); await openWith(acc); okd = true; }
       }
       if (okd){ clearHash(); chooser(); } else { go.disabled = false; go.textContent = label; inp.select(); }
     };

@@ -332,7 +332,7 @@ function popupHtml(l, p, i){
       <div class="photo-body"><div class="msg">Loading Street View…</div></div>
     </div>` : "";
   const isD = getDone(l).has(stopNum(p, i));
-  const acts = `<div class="pop-acts">${driveBtn(p, "🚗 Drive here")}${timerBtnHtml(l, stopNum(p, i), `type="button" class="pa-timer" data-ptimer="${p.id}"`)}${!isDispLike() && isSpot() ? `<button type="button" class="pa-spot" data-spot="${p.id}">🔍 Spot Check</button>` : ""}${isD && isDispLike() ? `<button type="button" class="pa-done on" data-pdone="${p.id}">✓ Recorded · undo</button>` : ""}${logUrl() ? `<button type="button" class="pa-photo" data-pphoto="${p.id}">📷 Photo</button>` : ""}</div>`;
+  const acts = `<div class="pop-acts">${driveBtn(p, "🚗 Drive here")}${timerBtnHtml(l, stopNum(p, i), `type="button" class="pa-timer" data-ptimer="${p.id}"`)}${isD && isDispLike() ? `<button type="button" class="pa-done on" data-pdone="${p.id}">✓ Recorded · undo</button>` : ""}${logUrl() ? `<button type="button" class="pa-photo" data-pphoto="${p.id}">📷 Photo</button>` : ""}</div>`;
   return `<div class="pop">${acts}${photo}<b>${stopNum(p, i)}. ${esc(p.name || "Untitled")}</b>${p.address ? `<small>${esc(p.address)}</small>` : ""}
     <small>${esc(l.name)}</small>${isDispLike() ? scopeHtml(p) : ""}${sbHtml(p)}${wdHtml(l, stopNum(p, i), p)}${smChip(p)}
     <div class="links">${dir ? `<a href="${dir}" target="_blank" rel="noopener">Directions</a><a href="${streetLink(p)}" target="_blank" rel="noopener">Street View ↗</a>` : ""}</div></div>`;
@@ -744,7 +744,7 @@ function placeCard(l,p,i,others){
           if (!isDispLike() && !t0 && stopAnyDone(l, num0)) return `<button class="donebtn playsub resv" data-resv="${esc(l.name)}" data-resvnum="${esc(num0)}" title="Reservice this property"><i>↻</i>Re-<br>Service</button>`;
           return isDone && !t0 && isDispLike() ? `<button class="donebtn on" data-done="${p.id}" title="Mark not done">✓ Done</button>`
             : t0 ? `<button class="donebtn run" data-done="${p.id}" title="Stop and record progress">■ <span data-tclock="${t0}">${fmtClock(Date.now() - t0)}</span></button>`
-            : `<button class="donebtn playsub" data-done="${p.id}" title="Start service"><i>▶</i>${isDispLike() ? "Submit<br>Work" : "See<br>Scope"}</button>`; })()}${!isDispLike() && isSpot() ? `<button class="donebtn playsub spotb" data-spot="${p.id}" title="Spot check this property"><i>🔍</i>Spot<br>Check</button>` : ""}${!isDispLike() ? svcBtnHtml(l, stopNum(p, i), p.id) : ""}${VIEW_ONLY ? `<button class="donebtn playsub vscopebtn" data-vscope="${p.id}" title="See what needs to be done"><i>👀</i>See<br>Scope</button>` : ""}${logUrl() ? `<button class="photobtn" data-pphoto="${p.id}" title="Take or upload photos">📷</button>` : ""}${logUrl() && window.__SECTION === "disposal" ? wlBtnHtml(l, stopNum(p, i), `type="button" class="wlbtn" data-wl="${p.id}"`) : ""}</div>
+            : `<button class="donebtn playsub" data-done="${p.id}" title="Start service"><i>▶</i>${isDispLike() ? "Submit<br>Work" : "See<br>Scope"}</button>`; })()}${!isDispLike() ? svcBtnHtml(l, stopNum(p, i), p.id) : ""}${VIEW_ONLY ? `<button class="donebtn playsub vscopebtn" data-vscope="${p.id}" title="See what needs to be done"><i>👀</i>See<br>Scope</button>` : ""}${logUrl() ? `<button class="photobtn" data-pphoto="${p.id}" title="Take or upload photos">📷</button>` : ""}${logUrl() && window.__SECTION === "disposal" ? wlBtnHtml(l, stopNum(p, i), `type="button" class="wlbtn" data-wl="${p.id}"`) : ""}</div>
       </div>
     </div>
     ${editing ? `<form class="edit" data-form="${p.id}">
@@ -1150,8 +1150,6 @@ async function openPushSend(board){
 // shows on the dashboard as "Wayne (Admin)" instead of just "Admin".
 const ADMIN_NAMES = ["Wayne", "Larry", "Jesse", "Jay", "Kathy"];
 const adminWho = () => { const v = String(lsGet("routemaps:adminWho") || "").trim(); return v === "Jessie" ? "Jesse" : v; };   // old spelling → Jesse
-// 🔍 Spot Checker: every admin, plus drivers / helpers the office ticks as Spot Checker
-const isSpot = () => isAdminNow() || !!(window.__ACCESS && window.__ACCESS.spot);
 const isAdminNow = () => !!((typeof ADMIN !== "undefined" && ADMIN) || (ACCESS && ACCESS.role === "admin"));
 // 👥 Other admins: a name typed under "Other" is saved (on this phone and for every admin phone) so it's a choice next time.
 // Only the first admins (ADMIN_NAMES) can remove one; a removed admin's phone is signed out of admin and can't use that name again.
@@ -1654,57 +1652,6 @@ const sharedLists = (runs, stops) => runs.map(getList).filter(Boolean).map(l => 
   const set = new Set(pick); return {...l, places: l.places.filter((p, i) => set.has(stopNum(p, i)))}; });
 const fmtWhen = t => new Date(t).toLocaleString([], {month: "short", day: "numeric", hour: "numeric", minute: "2-digit"});
 let DV_Q = "", DV_SORT = "az";
-// 📤 Send sign-in to many drivers / others at once: pick people, edit one message, each person gets their own name and PIN
-async function openBulkSignin(G, arr){
-  const now = Date.now(), app = isDispLike() ? "East-West route app" : "salt route app";
-  const people = (arr || []).map(x => ({name: x.name, pin: G ? x.code : x.pin, phone: String(x.phone || "").replace(/\D/g, "").replace(/^1(?=\d{10}$)/, ""),
-    ended: G && x.expires && x.expires < now})).sort((a, b) => String(a.name).localeCompare(String(b.name)));
-  const can = p => p.phone.length === 10 && !p.ended;
-  const def = `🔑 {name}, here's the ${app}.\n\nPlease press on the blue link: {link}\n\nSign in with your PIN: {pin}\nYou'll see the runs the office assigns you, and they update automatically.`;
-  const saved = lsGet("routemaps:bulkmsg");
-  const fld = "width:100%;box-sizing:border-box;font-size:16px;padding:9px 11px;border:1px solid var(--line);border-radius:10px";
-  $("#dlgBody").innerHTML = `<h3>📤 Send sign-in to employees</h3>
-    <div class="row" style="justify-content:space-between;align-items:center"><b>Who</b><span style="font-size:14px"><a href="#" id="bsAll">Everyone</a> · <a href="#" id="bsNone">None</a></span></div>
-    <div id="bsList" style="max-height:30vh;overflow:auto;border:1px solid var(--line);border-radius:10px;padding:4px 8px;margin-top:6px">${people.map((p, i) => `<label style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid #f1f3f4;${can(p) ? "" : "opacity:.5"}">
-      <input type="checkbox" data-bsx="${i}" ${can(p) ? "checked" : "disabled"}><span style="min-width:0"><b>${esc(p.name)}</b> <small style="color:#6b7385">PIN ${esc(p.pin)} · ${p.ended ? "access ended" : p.phone.length === 10 ? esc(p.phone) : "no phone number"}</small></span></label>`).join("") || `<p style="color:#6b7385">Nobody here yet.</p>`}</div>
-    <div class="row" style="justify-content:space-between;align-items:center;margin-top:10px"><b>Message</b><a href="#" id="bsReset" style="font-size:14px">Reset to standard</a></div>
-    <small style="color:#3c4352;display:block;margin:2px 0 6px">Each person gets their own copy: <b>{name}</b>, <b>{pin}</b> and <b>{link}</b> are filled in for them.</small>
-    <textarea id="bsText" style="${fld};min-height:150px;font:15px/1.4 system-ui"></textarea>
-    <small style="color:#6b7385;display:block;margin-top:6px">Preview for <span id="bsWho">…</span>:</small>
-    <div id="bsPrev" style="white-space:pre-wrap;background:#f3f5f9;border-radius:10px;padding:8px 10px;font-size:14px;margin-top:4px"></div>
-    <small id="bsCount" style="color:#6b7385;display:block;margin-top:6px"></small>
-    <footer><button class="btn" id="bsBack">Back</button><button class="btn primary" id="bsGo">💬 Send texts</button></footer>`;
-  const d = $("#dlg"); if (!d.open) d.showModal();
-  $("#bsText").value = saved || def;
-  const boxes = () => [...$("#bsList").querySelectorAll("[data-bsx]")];
-  const picked = () => boxes().filter(b => b.checked).map(b => people[+b.dataset.bsx]);
-  const fill = (t, p) => t.replace(/\{name\}/gi, p.name).replace(/\{pin\}/gi, p.pin).replace(/\{link\}/gi, HOSTED);
-  const upd = () => { const ps = picked(), t = $("#bsText").value, ex = ps[0] || people.find(can) || {name: "Name", pin: "0000"};
-    $("#bsWho").textContent = ex.name; $("#bsPrev").textContent = fill(t, ex);
-    const missing = !/\{pin\}/i.test(t) ? " · ⚠️ the message has no {pin}" : "";
-    $("#bsCount").textContent = `${ps.length} ${ps.length === 1 ? "person" : "people"} · ${people.filter(p => !can(p)).length ? people.filter(p => !can(p)).length + " greyed out (no phone or access ended)" : "everyone has a phone"}${missing}`;
-    $("#bsGo").disabled = !ps.length || !t.trim(); };
-  $("#dlgBody").addEventListener("input", upd); $("#dlgBody").addEventListener("change", upd); upd();
-  $("#bsText").onchange = () => lsSet("routemaps:bulkmsg", $("#bsText").value === def ? null : $("#bsText").value);
-  const setAll = on => e => { e.preventDefault(); boxes().forEach(b => { if (!b.disabled) b.checked = on; }); upd(); };
-  $("#bsAll").onclick = setAll(true); $("#bsNone").onclick = setAll(false);
-  $("#bsReset").onclick = e => { e.preventDefault(); $("#bsText").value = def; lsSet("routemaps:bulkmsg", null); upd(); };
-  $("#bsBack").onclick = () => openDrivers(G ? "guests" : "drivers");
-  $("#bsGo").onclick = async () => {
-    const ps = picked(), t = $("#bsText").value; if (!ps.length || !t.trim()) return;
-    if (!confirm(`Text the sign-in to ${ps.length} ${ps.length === 1 ? "person" : "people"} from the ${smsLine()} line?\n\nThey go out one at a time, a couple of seconds apart.`)) return;
-    const go = $("#bsGo"), bad = []; let sent = 0; go.disabled = true;
-    for (let i = 0; i < ps.length; i++){
-      const p = ps[i]; go.textContent = `Sending ${i + 1} of ${ps.length}…`;
-      let r = null; try { r = await adminApi("sms.send", {to: [p.phone], text: fill(t, p), app: smsLine()}); } catch(e){}
-      const res = r && r.results && r.results[0];
-      if (r && r.ok) sent++; else bad.push(p.name + ((res && res.error) || (r && r.error) ? " (" + ((res && res.error) || r.error) + ")" : ""));
-      if (i < ps.length - 1) await new Promise(ok2 => setTimeout(ok2, 2500));
-    }
-    go.textContent = "💬 Send texts"; upd();
-    toast(`💬 Sign-in sent to ${sent} of ${ps.length}${bad.length ? " · failed: " + bad.join(", ") : ""}`, bad.length ? 8000 : 4000);
-  };
-}
 // 👥 Employees (admins): one place for every section, whichever section is open: ❄️ Snow · 🚛 Disposal · 🗑️ Commercial · 🎫 Others,
 // each with its drivers and, under it, assigning that section's work (Disposal orders, Commercial routes, Commercial helpers).
 let DV_SEC = null;
@@ -1736,7 +1683,7 @@ async function openDrivers(tab){
   const tabBtn = (k, label) => `<button class="btn ${DV_TAB === k ? "primary" : ""}" data-dvtab="${k}" style="flex:1;justify-content:center">${label}</button>`;
   const fld = "box-sizing:border-box;font-size:16px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;min-height:42px";
   $("#dlgBody").innerHTML = `<h3>👥 Employees</h3>${dvTabs(G ? "guests" : "snow")}
-    <button class="btn primary" id="dvBulk" style="width:100%;justify-content:center;min-height:44px;margin-bottom:8px">📤 Send sign-in to employees (everyone or pick)</button>
+    <button class="btn primary" id="dvManage" style="width:100%;justify-content:center;min-height:44px;margin-bottom:8px">📋 Manage</button>
     <div class="row" style="gap:8px;margin-bottom:4px;flex-wrap:nowrap">
       <input id="dvQ" type="search" value="${esc(DV_Q)}" placeholder="🔍 Search employees" style="${fld};flex:1;min-width:0">
       <select id="dvSort" title="Sort" style="${fld};flex:none;max-width:42%">
@@ -1748,7 +1695,7 @@ async function openDrivers(tab){
   $("#dvSort").value = DV_SORT;
   dvWire();
   $("#dvClose").onclick = () => d.close();
-  $("#dvBulk").onclick = () => { const arr = G ? GUESTS : DRIVERS; if (!$("#dvBody .btn")) return toast("Still loading… try again in a second."); openBulkSignin(G, arr); };
+  $("#dvManage").onclick = () => openManage(G ? "guests" : "snow");
   $("#dvAdd").onclick = () => G ? (GUEST_FREE > 0 ? editAccess("guest", null) : toast("All 100 PINs for others are in use. End one first.", 4000)) : editAccess("driver", null);
   const card = inner => `<div style="border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:8px 0">${inner}</div>`;
   // search + sort; items keep their position in the original list (i) for the buttons
@@ -1794,10 +1741,10 @@ async function openDrivers(tab){
     const v = shown(DRIVERS, x => x.pin, o => o.i);   // sheet order = order they were added
     $("#dvBody").innerHTML = !DRIVERS.length ? `<p>No employees yet. Tap <b>＋ Add employee</b> to create one with their own PIN.</p>` : !v.length ? none("employees")
       : `<div style="max-height:48vh;overflow:auto">${v.map(({x, i}) => card(`
-        <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b style="font-size:16px">${esc(x.name)}${x.spot ? ` <small style="color:#c5221f;font-weight:700">🔍 Spot Checker</small>` : ""}</b>
+        <div style="display:flex;justify-content:space-between;gap:8px;align-items:baseline"><b style="font-size:16px">${esc(x.name)}</b>
           <span style="font:700 15px ui-monospace,Consolas,monospace;color:#174ea6">PIN ${esc(x.pin)}</span></div>
         ${x.phone ? `<small style="color:#6b7385;display:block">📱 ${esc(x.phone)}</small>` : ""}
-        ${(x.helpers || []).length ? `<small style="color:#137333;display:block">👷 ${x.helpers.map(h => esc(h.name) + (h.canSubmit ? "" : " (view only)") + (h.spot ? " 🔍" : "")).join(", ")}</small>` : ""}
+        ${(x.helpers || []).length ? `<small style="color:#137333;display:block">👷 ${x.helpers.map(h => esc(h.name) + (h.canSubmit ? "" : " (view only)")).join(", ")}</small>` : ""}
         <small style="color:#3c4352;display:block;margin:4px 0 8px">${x.runs.length ? accessText(x.runs, x.stops) : "<i>No runs assigned</i>"}</small>
         <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn" data-dvedit="${i}" style="min-height:36px">✏️ Edit</button>
           <button class="btn" data-dvsend="${i}" style="min-height:36px">📤 Send sign-in</button>
@@ -1909,11 +1856,9 @@ function editAccess(kind, x){
     ${!guest && x ? `<div style="display:flex;justify-content:space-between;align-items:center"><b>👷 Helpers</b><a href="#" id="dvAddH">＋ Add helper</a></div>
       <div id="dvHelpers" style="margin:4px 0 12px">${(x.helpers || []).length ? x.helpers.map(h => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;border:1px solid var(--line);border-radius:10px;padding:6px 10px;margin:4px 0">
         <span style="flex:1;min-width:0">👷 ${esc(h.name)} <small style="color:#6b7385">PIN ${esc(h.pin)}${h.phone ? " · 📱 " + esc(h.phone) : ""}</small>
-          <label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-top:4px;cursor:pointer"><input type="checkbox" data-hperm="${esc(h.id)}" ${h.canSubmit ? "checked" : ""} style="width:20px;height:20px">Can record work</label>
-          <label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-top:4px;cursor:pointer;color:#c5221f"><input type="checkbox" data-hspot="${esc(h.id)}" ${h.spot ? "checked" : ""} style="width:20px;height:20px">🔍 Spot Checker</label></span>
+          <label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-top:4px;cursor:pointer"><input type="checkbox" data-hperm="${esc(h.id)}" ${h.canSubmit ? "checked" : ""} style="width:20px;height:20px">Can record work</label></span>
         <span style="display:flex;flex-direction:column;gap:4px"><button class="btn" data-hsend="${esc(h.id)}" style="min-height:32px;padding:0 10px">📤 Send</button>
         <button class="btn danger" data-hdel="${esc(h.id)}" style="min-height:32px;padding:0 10px">Remove</button></span></div>`).join("") : `<small style="color:#6b7385">None. Helpers sign in on their own phone and see the same runs as ${esc(x.name)}.</small>`}</div>` : ""}
-    ${!guest ? `<label style="display:flex;gap:10px;align-items:center;border:1px solid #f6aea9;background:#fef6f5;border-radius:10px;padding:8px 10px;margin:0 0 12px;cursor:pointer;color:#c5221f;font-weight:600"><input type="checkbox" id="dvSpot" ${x && x.spot ? "checked" : ""} style="width:22px;height:22px;flex:none">🔍 Spot Checker <small style="font-weight:400;color:#6b7385">(red Spot Check button on every property)</small></label>` : ""}
     <div style="display:flex;justify-content:space-between;align-items:center"><b>What they can see</b><span><a href="#" id="dvAll">Select all</a> · <a href="#" id="dvNone">None</a></span></div>
     <small style="color:#6b7385">Tick a whole run, or tap <b>Pick properties</b> to give only some stops.</small>
     <div id="dvRuns" style="border:1px solid var(--line);border-radius:10px;padding:2px 10px;margin-top:6px"></div>
@@ -2005,14 +1950,6 @@ function editAccess(kind, x){
     const r = await adminApi("helpers.permission", {id: h.id, canSubmit: c.checked}); c.disabled = false;
     if (!r || !r.ok){ c.checked = !c.checked; return toast("Couldn't change: " + apiErr(r), 4000); }
     h.canSubmit = c.checked; toast(`${h.name}: ${c.checked ? "can record work" : "view only"}`, 3000); });
-  document.querySelectorAll("[data-hspot]").forEach(c => c.onchange = async () => { const h = (x.helpers || []).find(q => q.id === c.dataset.hspot); if (!h) return; c.disabled = true;
-    const r = await adminApi("spot.set", {kind: "h", id: h.id, on: c.checked}); c.disabled = false;
-    if (!r || !r.ok){ c.checked = !c.checked; return toast("Couldn't change: " + apiErr(r), 4000); }
-    h.spot = c.checked; toast(`${h.name}: ${c.checked ? "is a Spot Checker" : "not a Spot Checker"}. Their phone updates within 2 minutes.`, 3500); });
-  { const sc = $("#dvSpot"); if (sc && x) sc.onchange = async () => { sc.disabled = true;   // existing driver: saved right away
-      const r = await adminApi("spot.set", {kind: "d", id: x.id, on: sc.checked}); sc.disabled = false;
-      if (!r || !r.ok){ sc.checked = !sc.checked; return toast("Couldn't change: " + apiErr(r), 4000); }
-      x.spot = sc.checked; toast(`${x.name}: ${sc.checked ? "is a Spot Checker" : "not a Spot Checker"}`, 3000); }; }
   document.querySelectorAll("[data-hdel]").forEach(b => b.onclick = async () => { const h = (x.helpers || []).find(q => q.id === b.dataset.hdel); if (!h) return;
     b.disabled = true; const r = await adminApi("helpers.delete", {id: h.id}); if (!r || !r.ok){ b.disabled = false; return toast("Couldn't remove: " + apiErr(r), 4000); }
     x.helpers = x.helpers.filter(q => q.id !== h.id); toast(h.name + " removed. Their PIN stops working within 2 minutes."); editAccess(kind, x); });
@@ -2050,9 +1987,7 @@ function editAccess(kind, x){
       const expires = v === "keep" ? x.expires : v === "today" ? new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59).getTime()
         : v === "24h" ? now.getTime() + 864e5 : v === "3d" ? now.getTime() + 3 * 864e5 : v === "7d" ? now.getTime() + 7 * 864e5 : 0;
       j = await adminApi("guests.save", {guest: {code: x ? x.code : "", pin, name, runs, stops, runNames, keys, expires, phone}});
-    } else { const spotOn = !!($("#dvSpot") && $("#dvSpot").checked);
-      j = await adminApi("drivers.save", {section: "snow", driver: {id: x ? x.id : "", name, pin, runs, stops, runNames, keys, phone}});
-      if (j && j.ok && !x && spotOn && j.id) await adminApi("spot.set", {kind: "d", id: j.id, on: true}); }   // new driver: Spot Checker once they have an id
+    } else j = await adminApi("drivers.save", {section: "snow", driver: {id: x ? x.id : "", name, pin, runs, stops, runNames, keys, phone}});
     if (!j || !j.ok){ $("#dvSave").disabled = false; $("#dvSave").textContent = "Save"; $("#dvErr").textContent = j && j.error === "no free guest" ? "All 100 PINs for others are in use. End one first." : j && j.error === "pin taken" ? "Someone else already has that PIN. Tap 🎲 New." : j && j.error === "bad pin format" ? "PINs are 4 numbers, e.g. 4821." : apiErr(j); return; }
     if (guest && wantDrv !== (gHelp ? gHelp.driverId : "")){   // moved to another driver, made a helper, or no longer a helper
       if (gHelp){ const rd = await adminApi("helpers.delete", {id: gHelp.id}); if (!rd || !rd.ok) toast("Saved, but couldn't change who they help: " + apiErr(rd), 5000); }
@@ -2117,9 +2052,7 @@ async function refreshAccess(){
   if (!j || !j.ok) return;
   const nk = j.keys || {}, ok = ACCESS.keys || {};
   const same = Object.keys(nk).length === Object.keys(ok).length && Object.keys(nk).every(k => JSON.stringify(nk[k]) === JSON.stringify(ok[k]));
-  save({role: "crew", name: j.name, keys: nk, logKey: j.logKey || "", pin: ACCESS.pin, runs: j.runs || [], kind: j.kind || "driver", driverName: j.driverName || "", truck: j.truck || "", canSubmit: j.canSubmit !== false, sections: Array.isArray(j.sections) ? j.sections : null, spot: !!j.spot, signedAt: ACCESS.signedAt});
-  if (!!j.spot !== !!ACCESS.spot){ ACCESS.spot = !!j.spot; if (window.__ACCESS) window.__ACCESS.spot = !!j.spot;   // 🔍 Spot Checker switched on/off by the office
-    toast(j.spot ? "🔍 You're now a Spot Checker" : "Spot Checker turned off", 3000); try { renderSide(); } catch(e){} }
+  save({role: "crew", name: j.name, keys: nk, logKey: j.logKey || "", pin: ACCESS.pin, runs: j.runs || [], kind: j.kind || "driver", driverName: j.driverName || "", truck: j.truck || "", canSubmit: j.canSubmit !== false, sections: Array.isArray(j.sections) ? j.sections : null, signedAt: ACCESS.signedAt});
   if (IS_HELPER && (j.canSubmit !== false) !== (ACCESS.canSubmit !== false)){ toast(j.canSubmit === false ? "Your driver set you to view only" : "You can now record work", 3000); setTimeout(() => location.reload(), 1500); return; }
   if (!same){ if (NAV.on) RELOAD_AFTER_NAV = true; else runsBar("🔄 The office updated your runs"); }
 }
@@ -2190,7 +2123,7 @@ const knownDriver = () => (ACCESS && ACCESS.role === "crew" && ACCESS.name) || "
 const IS_HELPER = !!(ACCESS && ACCESS.role === "crew" && ACCESS.kind === "helper");
 const VIEW_ONLY = IS_HELPER && ACCESS.canSubmit === false;   // a helper who can look but not record work
 const IS_DRIVER = !!(ACCESS && ACCESS.role === "crew" && (ACCESS.kind || "driver") === "driver");
-// 👀 View-only helpers: can see runs, scope and notes, but can't record or send anything (clocking their own shift and Spot Checks, if they're a Spot Checker, still work)
+// 👀 View-only helpers: can see runs, scope and notes, but can't record or send anything (clocking their own shift still works)
 function viewOnlyStop(){ if (typeof VIEW_ONLY === "undefined" || !VIEW_ONLY) return false; toast("👀 You're view only. Ask your driver or the office to let you record work.", 3500); return true; }
 if (ACCESS && ACCESS.role === "crew" && ACCESS.kind === "guest"){   // "Others" don't bring helpers: menu says just "Truck"
   const relabel = () => document.querySelectorAll('[data-act="truck"], #pxTruck').forEach(b => { if (/helpers/i.test(b.textContent)) b.textContent = "🚚 Truck"; });
@@ -2306,7 +2239,7 @@ async function logEvent(event, l, p, num, photo, extra = {}){
   if (event === "done" && !extra.start && l){ const ar = arrivalFor(l, num);
     if (ar){ const t1 = extra.t || Date.now(); extra = {...extra, start: ar.t, stop: t1, service: svcDur(t1 - ar.t), startPos: {lat: ar.lat, lng: ar.lng}}; arrivalClear(l, num); } }
   if (!logUrl()) return;
-  if (VIEW_ONLY && event !== "signout" && event !== "shiftend" && event !== "shiftstart" && event !== "signin" && !(event === "spotcheck" && isSpot())) return;
+  if (VIEW_ONLY && event !== "signout" && event !== "shiftend" && event !== "shiftstart" && event !== "signin") return;
   if (!CREW_PW){ if (!warnedCrew){ warnedCrew = true; toast("Saved on this phone. Sign in as crew to send it to the office log.", 3500); } return; }
   const dv = lsGet("routemaps:driver") || {};
   if (knownDriver()) dv.name = knownDriver();
@@ -2337,7 +2270,7 @@ async function logEvent(event, l, p, num, photo, extra = {}){
   flushLog();
 }
 // Instant copy for the office dashboards (Firebase "ev"); the script writes the full row over it moments later
-const EV_STATUS = {arrived: "Arrived", departed: "Left site", photo: "Photo", reset: "Progress cleared", signin: "Signed in", signout: "Signed out", start: "Service started", refill: "Salt refill", refillundo: "Refill undone", shiftstart: "Shift started", shiftend: "Shift ended", progress: "In progress", spotcheck: "Spot Check"};
+const EV_STATUS = {arrived: "Arrived", departed: "Left site", photo: "Photo", reset: "Progress cleared", signin: "Signed in", signout: "Signed out", start: "Service started", refill: "Salt refill", refillundo: "Refill undone", shiftstart: "Shift started", shiftend: "Shift ended", progress: "In progress"};
 function fbEv(id, event, l, p, num, dv, t, x){
   if (!FB.db) return;
   const st = event === "done" ? (!x.missed ? "Completed" : (x.work ? "Partially Done" : "Not Attempted")) : (EV_STATUS[event] || event || "");
@@ -2479,15 +2412,6 @@ function stopAllDone(l, num){
     const st = wdState(l, num, q.name); if (items.some(t => !st[wdNorm(t)])) return false; }
   return any ? true : getDone(l).has(num) || getDone(l).has(String(num));
 }
-// 🔍 Spot Check (red, under See Scope): same form as the scope of work, logged as its own "Spot Check" report for the office
-document.addEventListener("click", ev => {
-  const a = ev.target.closest && ev.target.closest("[data-spot]"); if (!a) return;
-  ev.preventDefault(); ev.stopPropagation();
-  if (isAdminNow() && !adminWho()) return askAdminWho(true);   // the office needs to know which admin checked it
-  const f = findPlace(a.dataset.spot); if (!f) return;
-  const l = f.list, num = stopNum(f.place, f.index), places = l.places.filter((q, k) => String(stopNum(q, k)) === String(num));
-  doneForm(l, places.length ? places : [f.place], num, det => { logEvent("spotcheck", l, f.place, num, "", det); toast("🔍 Spot check sent for stop " + num, 3000); }, {spot: true});
-}, true);
 // "↻ Re-Service" button (yellow): the only way to reopen finished snow work
 document.addEventListener("click", ev => {
   const a = ev.target.closest && ev.target.closest("[data-resv]"); if (!a) return;
@@ -2892,10 +2816,8 @@ function doneForm(l, places, num, onSave, opts = {}){
   // which property each scope item belongs to (a stop can hold two addresses), and whether it's already done there
   const owner = items.map(t => places.find(q => scopeItems([q]).some(x => wdNorm(x) === wdNorm(t))) || p0);
   const doneBy = () => items.map((t, i) => wdState(l, num, owner[i].name)[wdNorm(t)] || null);
-  const spot = !!opts.spot;
-  $("#dlgBody").innerHTML = `${spot ? `<h3 style="color:#c5221f">🔍 Spot Check · Stop ${esc(num)}</h3>` : `<h3>✓ Record Progress · Stop ${esc(num)}</h3>`}<p style="margin-top:0"><b>${esc(p0.name)}</b></p>
-    ${spot ? `<p style="background:#fce8e6;border:1px solid #f6aea9;border-radius:10px;padding:8px 10px;margin:0 0 8px;font-size:14px">Tick what was done properly. Anything left unticked goes to the office as <b>Not done</b>. This doesn't change the drivers' checklist.</p>` : ""}
-    ${t0 && !spot ? `<p style="background:#e6f4ea;border:1px solid #b7e1c1;border-radius:10px;padding:8px 10px;margin:0 0 8px">⏱ Service run: <b><span data-tclock="${t0}">${fmtClock(Date.now() - t0)}</span></b> (started ${fmtClockT(t0)}). Saving stops the timer.</p>` : ""}
+  $("#dlgBody").innerHTML = `<h3>✓ Record Progress · Stop ${esc(num)}</h3><p style="margin-top:0"><b>${esc(p0.name)}</b></p>
+    ${t0 ? `<p style="background:#e6f4ea;border:1px solid #b7e1c1;border-radius:10px;padding:8px 10px;margin:0 0 8px">⏱ Service run: <b><span data-tclock="${t0}">${fmtClock(Date.now() - t0)}</span></b> (started ${fmtClockT(t0)}). Saving stops the timer.</p>` : ""}
     <form id="dfForm">
     ${items.length ? `<div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px"><b>Work completed</b><a href="#" id="dfAll">Select all</a></div>
       <div style="border:1px solid var(--line);border-radius:10px;padding:0 10px;margin:6px 0 10px;max-height:32vh;overflow:auto">${items.map((t, i) => cb("work", t, i)).join("")}</div>` : ""}
@@ -2906,7 +2828,7 @@ function doneForm(l, places, num, onSave, opts = {}){
     <div class="dfgrid" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px"><button class="btn" type="button" id="dfPhoto">📷 Add photo</button><button class="btn" type="button" id="dfNotes" ${notes ? "" : "disabled"}>${notes ? "📝 Notes" : "📝 No notes"}</button></div>
     <small id="dfPhotoN" style="color:#6b7385;display:block;margin-top:4px"></small>
     <p id="dfNeed" style="color:var(--danger);font-weight:600;min-height:0;margin:6px 0 0"></p>
-    <footer class="dfgrid" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px"><button class="btn" type="button" id="dfCancel">Cancel</button><button class="btn primary" type="submit" ${spot ? 'style="background:#d93025;border-color:#b3261e"' : ""}>${spot ? "🔍 Submit Spot Check" : "✓ Submit"}</button></footer></form>`;
+    <footer class="dfgrid" style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px"><button class="btn" type="button" id="dfCancel">Cancel</button><button class="btn primary" type="submit">✓ Submit</button></footer></form>`;
   const d = $("#dlg"); if (!d.open) d.showModal();
   // Bulk salt / salt bags / ice melt: ticking one asks how much (full keyboard); OK keeps it ticked even if blank, Cancel un-ticks it
   const QTY = {};
@@ -2929,7 +2851,7 @@ function doneForm(l, places, num, onSave, opts = {}){
       b.checked = true; b.disabled = true; lab.classList.add("dfdone"); lab.style.cursor = "pointer";
       if (!sp.querySelector("small")) sp.insertAdjacentHTML("beforeend", ` <small>· already done · tap to reservice</small>`);
       lab.onclick = e => { e.preventDefault(); reservicePrompt(l, num, places, items[+b.value], null, null, 0, picked => { picked.forEach(t => allow.add(wdNorm(t))); lockDone(); }); }; }); };
-  if (!spot){ lockDone(); WD.onChange = () => { if ($("#dfForm")) lockDone(); else WD.onChange = null; }; wdPoll(); }
+  lockDone(); WD.onChange = () => { if ($("#dfForm")) lockDone(); else WD.onChange = null; }; wdPoll();
   const all = $("#dfAll"); if (all) all.onclick = e => { e.preventDefault(); const bs = [...$("#dfForm").querySelectorAll("input[name=work]:not(:disabled)")]; const on = bs.some(b => !b.checked); bs.forEach(b => b.checked = on); all.textContent = on ? "Clear all" : "Select all"; };
   $("#dfCancel").onclick = () => d.close();
   { const nb = $("#dfNotes"); if (nb && notes) nb.onclick = () => {   // the property's notes, big and easy to read
@@ -2951,8 +2873,7 @@ function doneForm(l, places, num, onSave, opts = {}){
     { const c = lsGet("routemaps:dphotos") || {}; delete c[phKey]; lsSet("routemaps:dphotos", c); }   // the next visit needs its own photo
     d.close();
     const det = {work: work.join("; "), missed: missed.join("; "), materials: mats.join("; "), comment: $("#dfCom").value.trim()};
-    if (spot) return onSave(det);
-    if (opts.resv || work.some(t => allow.has(wdNorm(t)))) det.work = (det.work ? det.work + "; " : "") + "↻ Re-Service";   // the dashboard shows "(Re-Service)" by the property   // a spot check is its own report: no shared checklist, no timer
+    if (opts.resv || work.some(t => allow.has(wdNorm(t)))) det.work = (det.work ? det.work + "; " : "") + "↻ Re-Service";   // the dashboard shows "(Re-Service)" by the property
     const parts = places.map(q => ({n: q.name || "", w: work.filter(t => owner[items.indexOf(t)] === q).join("; ")})).filter(x => x.w);
     det.wparts = parts; det.wid = uid() + uid(); wdLocalAdd(l, num, parts);
     wdSend(l, num, parts, det.wid);   // tell the other phones right away, before the photo uploads
@@ -3266,7 +3187,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-31 zv";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-31 zw";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -4167,7 +4088,7 @@ function tcRange(now){
 }
 // groups / positions the office sets for each person (Firestore cfg/people); until then a best guess from how they sign in
 function tcPplListen(){ if (TCA.pplUn || !FB.db) return;
-  TCA.pplUn = FB.db.collection("cfg").doc("people").onSnapshot(dc => { TCA.ppl = ((dc.exists && dc.data()) || {}).m || {}; try { TM.onChange && TM.onChange(); } catch(e){} },
+  TCA.pplUn = FB.db.collection("cfg").doc("people").onSnapshot(dc => { TCA.ppl = ((dc.exists && dc.data()) || {}).m || {}; TCA.pplOk = true; try { TM.onChange && TM.onChange(); } catch(e){} },
     e => { console.warn("[firebase cfg people]", e && e.code); TCA.pplUn = null; }); }
 const TC_SEC = {snow: "❄️ Snow", disposal: "🚛 Disposal", commercial: "🗑️ Commercial", services: "🧰 Services", "": "❄️ Snow"};
 const tcIsAdm = x => (x.g || "") === "admin" || /\(admin\)\s*$/i.test(x.n || "");
@@ -4296,10 +4217,104 @@ function tcPeopleEdit(){
   };
 }
 let tcBackTo = "live";
+// 📋 Manage (Employees): everyone in one table with their Position and Employee Group, plus search, filters and
+// changing several people at once. Only the changed field of the changed people is written, so two admins don't undo each other.
+const MNG = {q: "", grp: "", pos: "", sec: "", pick: new Set()};
+async function openManage(back){
+  if (!ADMIN) return;
+  screenIs(openManage, arguments, "#mngList");
+  const d = $("#dlg"); let guests = [], drs = [], loaded = false, all = [];
+  d.classList.add("wide");
+  if (!d.dataset.wideHook){ d.dataset.wideHook = "1"; d.addEventListener("close", () => { d.classList.remove("wide"); clearInterval(TCA.timer); }); }
+  if (!FB.db) fbStart(); tmListen(); tcPplListen();
+  const opts = (list, cur) => list.map(v => `<option value="${esc(v)}" ${v === cur ? "selected" : ""}>${esc(v)}</option>`).join("");
+  const SECK = ["snow", "disposal", "commercial", "services"];
+  const filt = (k, ph, list) => `<select class="tcf-sel${MNG[k] ? " set" : ""}" data-mflt="${k}" aria-label="Filter by ${ph}"><option value="">${ph}</option>${list}</select>`;
+  $("#dlgBody").innerHTML = `<h3>📋 Manage employees</h3>
+    <div class="mng">
+      <div class="mng-main">
+        <div class="mng-bar"><button class="btn" id="mngNew">Create</button><input id="mngQ" type="search" value="${esc(MNG.q)}" placeholder="🔍 Search name" aria-label="Search name"></div>
+        <div class="mng-bulk" id="mngBulk" hidden></div>
+        <div id="mngList"><p>Loading…</p></div>
+      </div>
+      <div class="mng-filt"><div class="tcf-h">FILTER</div>${filt("grp", "Group", opts(TC_GRPS, MNG.grp))}${filt("pos", "Position", opts(TC_POSS, MNG.pos))}${filt("sec", "Section", SECK.map(k => `<option value="${k}" ${MNG.sec === k ? "selected" : ""}>${esc(TC_SEC[k])}</option>`).join(""))}<button type="button" class="tcf-clear" id="mngClr">Clear filters</button></div>
+    </div>
+    <p id="mngMsg" role="status"></p>
+    <footer><button class="btn" id="mngBack">Back</button></footer>`;
+  if (!d.open) d.showModal();
+  const msg = t => { if ($("#mngMsg")) $("#mngMsg").textContent = t; };
+  const leave = () => { TM.onChange = null; MNG.pick.clear(); d.classList.remove("wide"); };
+  const people = () => { const L = empPeople(), have = new Set(L.map(p => empKey(p.n)));
+    guests.forEach(g => { if (!have.has(empKey(g.name))) L.push({n: g.name + " (Other)", kind: "guest", secs: [], tm: null, tmId: ""}); });
+    return L.map(p => { const who = p.tm || {n: p.n, g: p.kind}, m = /^(.*?)\s*\((helper|other|admin)\)\s*$/i.exec(p.n), w = (m ? m[1] : p.n).trim().split(/\s+/);
+      return {n: p.n, first: w[0], last: w.slice(1).join(" "), tag: m ? m[2] : p.kind === "admin" ? "Admin" : "", secs: p.secs || [], who, k: tcKey(who), tmId: p.tmId,
+        dr: p.kind === "driver" ? drs.find(x => empKey(x.name) === empKey(p.n)) : null, gu: p.kind === "guest" ? guests.find(x => empKey(x.name) === empKey(p.n)) : null}; })
+      .sort((a, b) => a.n.localeCompare(b.n, undefined, {sensitivity: "base"})); };
+  const save = async (ps, f, v) => {
+    msg("Saving…");
+    const m = {}; ps.forEach(p => { m[p.k] = {[f]: v}; });
+    try { await FB.db.collection("cfg").doc("people").set({m, t: Date.now()}, {merge: true});
+      ps.forEach(p => { TCA.ppl[p.k] = {...(TCA.ppl[p.k] || {}), [f]: v}; });
+      msg(`✓ Saved: ${ps.length === 1 ? ps[0].n : ps.length + " people"} · ${v}`); }
+    catch(e){ msg("Couldn't save. Check your signal and try again."); }
+    draw(true);
+  };
+  const shown = () => { const q = MNG.q.trim().toLowerCase();
+    return all.filter(p => (!q || p.n.toLowerCase().includes(q)) && (!MNG.grp || tcGrp(p.who) === MNG.grp) && (!MNG.pos || tcPos(p.who) === MNG.pos) && (!MNG.sec || p.secs.includes(MNG.sec))); };
+  const bulk = () => { const b = $("#mngBulk"), ps = all.filter(p => MNG.pick.has(p.k)); b.hidden = !ps.length; if (!ps.length){ b.innerHTML = ""; return; }
+    b.innerHTML = `<b>${ps.length} selected</b><select data-mb="p" aria-label="Set position for selected"><option value="">Set position…</option>${opts(TC_POSS)}</select><select data-mb="g" aria-label="Set group for selected"><option value="">Set group…</option>${opts(TC_GRPS)}</select><button type="button" class="tcf-clear" id="mngNone">Clear</button>`;
+    b.querySelectorAll("[data-mb]").forEach(s => s.onchange = () => { const v = s.value; if (!v) return;
+      if (ps.length > 1 && !confirm(`Set ${s.dataset.mb === "g" ? "group" : "position"} to ${v} for ${ps.length} people?`)){ s.value = ""; return; }
+      MNG.pick.clear(); save(ps, s.dataset.mb, v); });
+    $("#mngNone").onclick = () => { MNG.pick.clear(); draw(true); }; };
+  const menu = (btn, p) => { const old = $("#mngMenu"); if (old) old.remove();
+    const m = document.createElement("div"); m.id = "mngMenu"; m.className = "mng-menu";
+    m.innerHTML = `${p.dr || p.gu ? `<button type="button" data-a="edit">✏️ Edit name, PIN, phone</button>` : ""}${p.tmId ? `<button type="button" data-a="tc">🗂 Time card</button>` : ""}` || `<span>Nothing else to change here</span>`;
+    btn.parentElement.appendChild(m);
+    setTimeout(() => document.addEventListener("click", () => m.remove(), {once: true}), 0);
+    m.querySelectorAll("button").forEach(b => b.onclick = () => { leave();
+      if (b.dataset.a === "tc"){ tcBackTo = "live"; return openTimecard(undefined, p.tmId); }
+      if (p.gu){ DV_SEC = DV_TAB = "guests"; return editAccess("guest", p.gu); }
+      const sec = p.secs.includes("snow") || !p.secs.length ? "snow" : p.secs[0]; DV_SEC = sec;
+      if (sec === "snow"){ DV_TAB = "drivers"; return editAccess("driver", p.dr); }
+      editSecDriver(p.dr, [], sec); }); };
+  const draw = force => {
+    const box = $("#mngList"); if (!box) return;
+    if (!force && (box.contains(document.activeElement) || $("#mngMenu") || $("#mngBulk").contains(document.activeElement))) return;   // someone is picking from a list
+    if (!loaded || !TCA.pplOk){ box.innerHTML = "<p>Loading…</p>"; return; }
+    if (/^Still/.test($("#mngMsg").textContent)) msg("");
+    all = people(); const L = shown();
+    const top = box.scrollTop, sel = (p, i, f, list, cur) => `<select data-mi="${i}" data-mf="${f}" aria-label="${f === "g" ? "Group" : "Position"} for ${esc(p.n)}">${opts(list, cur)}</select>`;
+    box.innerHTML = !L.length ? `<p>No employees match.</p>` : `<table class="mng-t"><thead><tr><th class="c"><input type="checkbox" id="mngAll" aria-label="Select everyone shown" ${L.every(p => MNG.pick.has(p.k)) ? "checked" : ""}></th><th class="m"></th><th>First Name</th><th>Last Name</th><th>Position</th><th>Group</th><th class="s">Section</th></tr></thead><tbody>${L.map((p, i) => `<tr>
+      <td class="c"><input type="checkbox" data-mc="${i}" aria-label="Select ${esc(p.n)}" ${MNG.pick.has(p.k) ? "checked" : ""}></td>
+      <td class="m"><button type="button" class="mng-more" data-mm="${i}" aria-label="More for ${esc(p.n)}">⋮</button></td>
+      <td class="f">${esc(p.first)}${p.tag ? ` <small>${esc(p.tag)}</small>` : ""}</td><td class="l">${esc(p.last)}</td>
+      <td class="p">${sel(p, i, "p", TC_POSS, tcPos(p.who))}</td><td class="g">${sel(p, i, "g", TC_GRPS, tcGrp(p.who))}</td>
+      <td class="s">${p.secs.map(k => esc(TC_SEC[k] || k)).join("<br>") || "—"}</td></tr>`).join("")}</tbody></table>`;
+    box.scrollTop = top; bulk();
+    box.querySelectorAll("[data-mf]").forEach(s => s.onchange = () => save([L[+s.dataset.mi]], s.dataset.mf, s.value));
+    box.querySelectorAll("[data-mc]").forEach(c => c.onchange = () => { const k = L[+c.dataset.mc].k; if (c.checked) MNG.pick.add(k); else MNG.pick.delete(k); bulk(); $("#mngAll").checked = L.every(p => MNG.pick.has(p.k)); });
+    box.querySelectorAll("[data-mm]").forEach(b => b.onclick = () => menu(b, L[+b.dataset.mm]));
+    if ($("#mngAll")) $("#mngAll").onchange = e => { L.forEach(p => e.target.checked ? MNG.pick.add(p.k) : MNG.pick.delete(p.k)); draw(true); };
+  };
+  // searching or filtering clears the ticks, so nobody hidden from view gets changed
+  $("#mngQ").oninput = () => { MNG.q = $("#mngQ").value; MNG.pick.clear(); draw(true); };
+  $("#dlgBody").querySelectorAll("[data-mflt]").forEach(s => s.onchange = () => { MNG[s.dataset.mflt] = s.value; s.classList.toggle("set", !!s.value); MNG.pick.clear(); draw(true); });
+  $("#mngClr").onclick = () => { MNG.grp = MNG.pos = MNG.sec = ""; $("#dlgBody").querySelectorAll("[data-mflt]").forEach(s => { s.value = ""; s.classList.remove("set"); }); MNG.pick.clear(); draw(true); };
+  $("#mngNew").onclick = () => { leave(); DV_SEC = "snow"; DV_TAB = "drivers"; editAccess("driver", null); };
+  $("#mngBack").onclick = () => { leave(); openDrivers(back || "snow"); };
+  TM.onChange = () => { if (d.open && $("#mngList")) draw(); };
+  setTimeout(() => { if ($("#mngList") && !TCA.pplOk) msg("Still connecting to live data. Check your signal if this doesn't load."); }, 12000);
+  const [, j, g] = await Promise.all([empRoster(), adminApi("drivers.list"), adminApi("guests.list")]);
+  if (!$("#mngList")) return;
+  if (j && j.ok){ drs = j.drivers || []; SHEET_V = j.v || SHEET_V; } else msg("Couldn't load the full employee list: " + apiErr(j));
+  if (g && g.ok){ guests = g.guests || []; GUEST_FREE = g.free || 0; }
+  loaded = true; draw(true);
+}
 // ---------- ⚡ Live dashboard (admins): today's log straight from Firebase, updates the moment work is sent ----------
 const LD = window.__LD = {hideAttn: (() => { try { return !!localStorage.getItem("routemaps:ldHideAttn"); } catch(e){ return false; } })(), unsub: null, date: "", docs: {}, seen: {}, first: true, timer: 0, q: "", flash: {}};
 const ldDay = off => { const d = new Date(Date.now() + (off || 0) * 864e5); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
-const LD_PILL = {"Completed": "on", "Partially Done": "br", "Not Attempted": "bad", "Spot Check": "bad", "Salt refill": "info", "Photo": "info", "In progress": "info", "Shift started": "off", "Shift ended": "off", "Signed in": "off", "Signed out": "off"};
+const LD_PILL = {"Completed": "on", "Partially Done": "br", "Not Attempted": "bad", "Salt refill": "info", "Photo": "info", "In progress": "info", "Shift started": "off", "Shift ended": "off", "Signed in": "off", "Signed out": "off"};
 function ldListen(day){
   if (!FB.db) return false;
   if (LD.unsub && LD.date === day) return true;
@@ -4313,8 +4328,8 @@ function ldListen(day){
 }
 const LD_DOT = ["#c2185b", "#1f4e8c", "#d84315", "#2e5a9c", "#6a1b9a", "#00897b", "#ef6c00", "#5d4037", "#3949ab", "#7cb342"];
 const ldDot = n => { let h = 0; String(n).split("").forEach(c => h = (h * 31 + c.charCodeAt(0)) >>> 0); return LD_DOT[h % LD_DOT.length]; };
-const LD_ST = {"Completed": "c", "Partially Done": "p", "Not Attempted": "n", "Spot Check": "s", "Salt refill": "r", "Arrived": "a", "Photo": "a", "In progress": "a", "Service started": "a"};
-const ldStatus = st => ({"Partially Done": "Partially done", "Not Attempted": "Not attempted", "Spot Check": "Spot check"}[st] || st || "—");
+const LD_ST = {"Completed": "c", "Partially Done": "p", "Not Attempted": "n", "Salt refill": "r", "Arrived": "a", "Photo": "a", "In progress": "a", "Service started": "a"};
+const ldStatus = st => ({"Partially Done": "Partially done", "Not Attempted": "Not attempted"}[st] || st || "—");
 // crew GPS (same feed as 📍 Crew): phones report about every 30 s while the app is open
 const LDG = window.__LDG = {people: [], at: 0, busy: false, map: null, crew: null, work: null, fitted: false};
 async function ldGps(){ if (LDG.busy) return; LDG.busy = true;
@@ -4350,12 +4365,12 @@ function openLiveDash(off, tab){
     const list = all.filter(x => !q || [x.driver, x.property, x.address, x.run, x.status, x.truck, x.comments, x.notdone, x.workdone].join(" ").toLowerCase().includes(q)).sort((a, b) => (b.at || 0) - (a.at || 0));
     LD.list = list;   // (Export CSV takes the tile filter too, below)
     const cnt = st => all.filter(x => x.status === st).length;
-    const visited = new Set(all.filter(x => /Completed|Partially Done|Not Attempted|Spot Check/.test(x.status)).map(x => (x.property || x.address || "").toLowerCase())).size;
+    const visited = new Set(all.filter(x => /Completed|Partially Done|Not Attempted/.test(x.status)).map(x => (x.property || x.address || "").toLowerCase())).size;
     const pill = st => `<span class="ldp-pill ${LD_ST[st] || "o"}">${esc(ldStatus(st))}</span>`;
     const short = r => String(r || "").replace(/^SALT /, "").replace(/ 20\d\d-\d\d$/, "");
     const stopTxt = x => `${x.stop ? "#" + esc(x.stop) + " · " : ""}${esc(x.property || x.address || "(no stop)")}${x.run ? ` · <span class="ldp-mut">${esc(short(x.run))}</span>` : ""}`;
     const tile = (dot, lbl, n, sub, k) => `<button type="button" class="ldp-tile${LD.st === k ? " on" : ""}" data-ldst="${k}"><div class="ldp-tl"><i style="background:${dot}"></i>${lbl}</div><b>${n}</b><small>${sub}</small></button>`;
-    const stOk = x => !LD.st || (LD.st === "photo" ? x.photos.some(Boolean) : LD.st === "visited" ? /Completed|Partially Done|Not Attempted|Spot Check/.test(x.status) : LD.st === "resv" ? !!x.resv : x.status === LD.st);
+    const stOk = x => !LD.st || (LD.st === "photo" ? x.photos.some(Boolean) : LD.st === "visited" ? /Completed|Partially Done|Not Attempted/.test(x.status) : LD.st === "resv" ? !!x.resv : x.status === LD.st);
     const shown = list.filter(stOk);
     const tmBy = {}; Object.values(TM.docs || {}).forEach(t => { tmBy[ldNorm(t.n)] = t; });
     // who is out right now: GPS on and a fix in the last 2½ minutes
@@ -4367,7 +4382,7 @@ function openLiveDash(off, tab){
     const mw = $("#ldMapWrap"); mw.style.display = LD.tab === "ov" || LD.tab === "map" ? "" : "none"; mw.classList.toggle("big", LD.tab === "map");
     let html = "";
     if (LD.tab === "ov"){
-      const attn = all.filter(x => /Not Attempted|Partially Done|Spot Check/.test(x.status)).sort((a, b) => (b.at || 0) - (a.at || 0));
+      const attn = all.filter(x => /Not Attempted|Partially Done/.test(x.status)).sort((a, b) => (b.at || 0) - (a.at || 0));
       html = `<div class="ldp-sec"><h2>Where is everyone</h2><span class="ldp-note">Only people with GPS on and sending now · updates every 15 s</span></div>
       <div class="ldp-cards">${live.map(p => { const k = ldNorm(p.name), mine = byName[k] || [], x = mine[0], t = tmBy[k], near = ldNear(p.lat, p.lng);
         const clock = t && t.s ? (t.bc ? `☕ On break ${fmtHMS(now - t.bc)}` : `⏱️ On shift ${fmtHMS(Math.max(0, now - t.s - (t.bt || 0)))}`) : (p.shift ? "🟢 On shift" : "");
@@ -4379,10 +4394,10 @@ function openLiveDash(off, tab){
         || `<p class="ldp-empty">${LDG.at ? "No one is sending GPS right now." : "Checking who is out…"}</p>`}</div>
       <div class="ldp-tiles">
         ${tile("#188038", "Completed", cnt("Completed"), "stops finished", "Completed")}${tile("#f9ab00", "Partially done", cnt("Partially Done"), "follow up", "Partially Done")}
-        ${tile("#d93025", "Not attempted", cnt("Not Attempted"), "check the reasons", "Not Attempted")}${tile("#d93025", "Spot checks", cnt("Spot Check"), "to look at", "Spot Check")}
+        ${tile("#d93025", "Not attempted", cnt("Not Attempted"), "check the reasons", "Not Attempted")}
         ${tile("#8e44ad", '<span class="saltico" style="margin:0"></span>Salt refills', cnt("Salt refill"), "loads", "Salt refill")}${tile("#1a73e8", "Photos", all.reduce((n, x) => n + x.photos.filter(Boolean).length, 0), "sent in", "photo")}
         ${tile("#1a73e8", "Properties visited", visited, "see each property", "visited")}${tile("#e37400", "↻ Re-Service", all.filter(x => x.resv).length, "done again", "resv")}${tile("#1D3F8C", "Out now", live.length, "GPS on", "out")}</div>
-      ${attn.length ? `<div class="ldp-sec"><h2>Needs attention <span class="ldp-n">${attn.length}</span> <button class="ldp-btn ldp-hide" id="ldAttnTog">${LD.hideAttn ? "Show" : "Hide"}</button></h2><span class="ldp-note">Not attempted · partially done · spot checks</span></div>${LD.hideAttn ? "" : `<div class="ldp-feed">${attn.map(x => ldRow(x, now, ago, pill, stopTxt)).join("")}</div>`}` : ""}
+      ${attn.length ? `<div class="ldp-sec"><h2>Needs attention <span class="ldp-n">${attn.length}</span> <button class="ldp-btn ldp-hide" id="ldAttnTog">${LD.hideAttn ? "Show" : "Hide"}</button></h2><span class="ldp-note">Not attempted · partially done</span></div>${LD.hideAttn ? "" : `<div class="ldp-feed">${attn.map(x => ldRow(x, now, ago, pill, stopTxt)).join("")}</div>`}` : ""}
       <div id="ldAct"></div>
       ${(LD.list = shown, "")}<div class="ldp-sec"><h2>Activity <span class="ldp-n">${shown.length}</span>${LD.st && LD.st !== "out" ? ` <button class="ldp-btn ldp-hide" id="ldStClear">Showing: ${esc({photo: "Photos", visited: "Properties visited", resv: "Re-Service"}[LD.st] || ldStatus(LD.st))} ✕</button>` : ""}</h2><span class="ldp-note">Newest first · tap a box above to show only that kind</span></div>
       <div class="ldp-feed">${shown.map(x => ldRow(x, now, ago, pill, stopTxt)).join("") || `<p class="ldp-empty">${LD.err ? "Couldn't reach live data (" + esc(LD.err) + ")." : FB.db ? "Nothing logged yet." : "Connecting…"}</p>`}</div>`;
@@ -4395,17 +4410,17 @@ function openLiveDash(off, tab){
           ${th ? `<img src="${th}" loading="lazy" alt="" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'ldp-noimg',textContent:'📷'}))">` : `<span class="ldp-noimg">📷</span>`}
           <div><b>${esc(x.driver || "")}</b> · ${tm(x.at)}<br><span class="ldp-mut">${stopTxt(x)}</span></div></a>`; }).join("") || `<p class="ldp-empty">No photos yet. They appear a few seconds after the driver sends them.</p>`}</div>`;
     } else if (LD.tab === "pe"){
-      const ppl = {}; all.forEach(x => { const k = x.driver || "?"; const r = ppl[k] || (ppl[k] = {n: k, e: 0, c: 0, p: 0, na: 0, sc: 0, rf: 0, ph: 0, f: Infinity, l: 0});
-        r.e++; if (x.status === "Completed") r.c++; if (x.status === "Partially Done") r.p++; if (x.status === "Not Attempted") r.na++; if (x.status === "Spot Check") r.sc++; if (x.status === "Salt refill") r.rf++; r.ph += x.photos.filter(Boolean).length;
+      const ppl = {}; all.forEach(x => { const k = x.driver || "?"; const r = ppl[k] || (ppl[k] = {n: k, e: 0, c: 0, p: 0, na: 0, rf: 0, ph: 0, f: Infinity, l: 0});
+        r.e++; if (x.status === "Completed") r.c++; if (x.status === "Partially Done") r.p++; if (x.status === "Not Attempted") r.na++; if (x.status === "Salt refill") r.rf++; r.ph += x.photos.filter(Boolean).length;
         r.f = Math.min(r.f, x.at || Infinity); r.l = Math.max(r.l, x.at || 0); });
       html = `<div class="ldp-sec"><h2>People <span class="ldp-n">${Object.keys(ppl).length}</span></h2><span class="ldp-note">Tap a name to see only their work</span></div>
-        <div class="tca-tw"><table class="tca-t"><thead><tr><th>Name</th><th>Now</th><th class="n">Entries</th><th class="n">Completed</th><th class="n">Partial</th><th class="n">Not att.</th><th class="n">Spot</th><th class="n">Refills</th><th class="n">Photos</th><th class="n">First</th><th class="n">Last</th></tr></thead><tbody>
+        <div class="tca-tw"><table class="tca-t"><thead><tr><th>Name</th><th>Now</th><th class="n">Entries</th><th class="n">Completed</th><th class="n">Partial</th><th class="n">Not att.</th><th class="n">Refills</th><th class="n">Photos</th><th class="n">First</th><th class="n">Last</th></tr></thead><tbody>
         ${Object.values(ppl).sort((a, b) => b.l - a.l).map(r => { const g = LDG.people.find(p => ldNorm(p.name) === ldNorm(r.n)), t = tmBy[ldNorm(r.n)];
           const now2 = ldLive(g) ? `<span class="pill on">📍 GPS on</span>` : `<span class="pill off">${g ? "No signal" : "—"}</span>`;
           return `<tr data-ldpe="${esc(r.n)}"><td class="ldt-h"><b>${esc(r.n)}</b></td><td data-l="Now">${now2}${t && t.s ? (t.bc ? ` <span class="pill br">☕</span>` : ` <span class="pill on">⏱️</span>`) : ""}</td>
-          <td class="n" data-l="Entries">${r.e}</td><td class="n" data-l="Completed">${r.c}</td><td class="n" data-l="Partial">${r.p}</td><td class="n" data-l="Not att.">${r.na}</td><td class="n" data-l="Spot">${r.sc}</td><td class="n" data-l="Refills">${r.rf}</td><td class="n" data-l="Photos">${r.ph}</td><td class="n" data-l="First">${tm(r.f)}</td><td class="n" data-l="Last">${tm(r.l)}</td></tr>`; }).join("")}</tbody></table></div>`;
+          <td class="n" data-l="Entries">${r.e}</td><td class="n" data-l="Completed">${r.c}</td><td class="n" data-l="Partial">${r.p}</td><td class="n" data-l="Not att.">${r.na}</td><td class="n" data-l="Refills">${r.rf}</td><td class="n" data-l="Photos">${r.ph}</td><td class="n" data-l="First">${tm(r.f)}</td><td class="n" data-l="Last">${tm(r.l)}</td></tr>`; }).join("")}</tbody></table></div>`;
     } else if (LD.tab === "pr"){
-      const pr = {}; all.filter(x => /Completed|Partially Done|Not Attempted|Spot Check|Photo/.test(x.status)).forEach(x => { const k = String(x.property || x.address || "").toLowerCase(); if (!k) return;
+      const pr = {}; all.filter(x => /Completed|Partially Done|Not Attempted|Photo/.test(x.status)).forEach(x => { const k = String(x.property || x.address || "").toLowerCase(); if (!k) return;
         const r = pr[k] || (pr[k] = {n: x.property || x.address, run: x.run, stop: x.stop, v: 0, last: null, who: new Set(), ph: 0}); r.v++; r.who.add(x.driver); r.ph += x.photos.filter(Boolean).length;
         if (x.status !== "Photo" && (!r.last || (x.at || 0) > (r.last.at || 0))) r.last = x; });
       html = `<div class="ldp-sec"><h2>Properties <span class="ldp-n">${Object.keys(pr).length}</span></h2><span class="ldp-note">Latest result per property (work finished on a later visit counts as done)</span></div>
@@ -4460,7 +4475,7 @@ function openLiveDash(off, tab){
     if (n % 15000 < 1000) LD.draw();
   }, 1000);
 }
-const LD_COL = {"Completed": "#188038", "Partially Done": "#f9ab00", "Not Attempted": "#d93025", "Spot Check": "#d93025", "Salt refill": "#8e44ad", "Photo": "#1a73e8"};
+const LD_COL = {"Completed": "#188038", "Partially Done": "#f9ab00", "Not Attempted": "#d93025", "Salt refill": "#8e44ad", "Photo": "#1a73e8"};
 function ldMapDraw(live, all, pill, stopTxt, tm){
   const wrap = $("#ldMapWrap"); if (!wrap || wrap.style.display === "none") return;
   if (!LDG.map){
@@ -4514,7 +4529,7 @@ function ldPop(x, pill){
   </div>`;
 }
 function ldFold(list){
-  const isRep = x => /^(Completed|Partially Done|Not Attempted|Spot Check|In progress|Service started)$/.test(x.status);
+  const isRep = x => /^(Completed|Partially Done|Not Attempted|In progress|Service started)$/.test(x.status);
   const pk = x => String(x.property || x.address || "").trim().toLowerCase();
   const out = list.map(x => Object.assign({}, x, {photos: x.photo ? [x.photo] : []}));
   const reps = out.filter(isRep), drop = new Set();
