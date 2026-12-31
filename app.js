@@ -3266,7 +3266,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-31 zu";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-31 zv";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3750,6 +3750,10 @@ async function openDash(){
           + "background:#d93025!important;color:#fff!important;border:2.5px solid #fff!important;border-radius:12px!important;padding:8px 16px!important;"
           + "font:900 16px/1.1 system-ui,sans-serif!important;letter-spacing:.3px;box-shadow:0 2px 8px rgba(0,0,0,.35)!important;cursor:pointer}"
           + "#ewClose:hover{background:#b3261e!important}";
+      // the dashboard's "❄️ SALT" section switch reads "❄️ Snow" (kept relabelled when the dashboard redraws)
+      try { const doc = $("#dashFrame").contentDocument, rel = () => doc.querySelectorAll("a, button").forEach(b => { if (b.children.length) return; const t = b.textContent.replace(/\s+/g, " ").trim();
+          if (/^(❄️\s*)?SALT$/i.test(t)) b.textContent = b.textContent.replace(/SALT/i, "Snow"); });
+        rel(); if (doc && doc.body && !doc.__ewSnow){ doc.__ewSnow = new MutationObserver(rel); doc.__ewSnow.observe(doc.body, {childList: true, subtree: true}); } } catch(e){}
         doc.head.appendChild(st); } } catch(e){}
       try { const doc = $("#dashFrame").contentDocument, rb = doc && [...doc.querySelectorAll("button")].find(b => b.textContent.trim() === "Refresh");
         if (rb && !doc.getElementById("ewClose")){ const c = rb.cloneNode(false); c.id = "ewClose"; c.type = "button"; c.textContent = "✕ Close"; c.title = "Close the dashboard";
