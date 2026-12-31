@@ -3187,7 +3187,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-31 zw";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-31 zx";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3642,6 +3642,11 @@ async function openContacts(){
 }
 // 📊 Dashboard inside the app (admins): the dashboard page opens in a full-screen panel, no Google sign-in needed
 let DASH_URL = ADMIN ? (lsGet("routemaps:dashurl") || null) : null;   // remembered on admin phones, so the passcode isn't needed again
+// the dashboard's private link, always straight from the office script (never a saved answer: its key can be replaced)
+async function dashLink(){
+  const ak = await getAdminKeys(); if (!ak) return null;
+  try { return await apiCall({action: "dash.link", admin: ak.pw}); } catch(e){ return {ok: false, error: "offline"}; }
+}
 async function openDash(){
   if (!ADMIN) return;
   { const dd = $("#dlg"); if (dd.open) dd.close(); }
@@ -3689,7 +3694,7 @@ async function openDash(){
   }
   pane.style.display = "flex";
   if (!DASH_URL){
-    const j = await adminApi("dash.link");
+    const j = await dashLink();
     if (!j || !j.ok){ dashMsg(j && j.error === "Unknown action" ? "The dashboard needs the updated Google Sheet script. Publish the new version, then try again." : "Couldn't open the dashboard: " + apiErr(j)); return; }
     DASH_URL = j.url; lsSet("routemaps:dashurl", DASH_URL);
   }
@@ -3753,6 +3758,12 @@ async function loadDash(url){
     else { dashShow(url, html); dashBadge(""); }
   } catch(e){
     if (seq !== DASH_SEQ) return;
+    // refused: the dashboard's key may have been replaced since this device saved its link, so get the current one and try once more
+    if (navigator.onLine !== false && DASH_URL && url.startsWith(DASH_URL)){
+      const j = await dashLink(); if (seq !== DASH_SEQ) return;
+      if (j && j.ok && j.url && j.url !== DASH_URL){ const rest = url.slice(DASH_URL.length); DASH_URL = j.url; lsSet("routemaps:dashurl", DASH_URL);
+        try { localStorage.removeItem(DASH_KEEP); } catch(_){} return loadDash(DASH_URL + rest); }
+    }
     if (saved) dashBadge("Showing the last saved copy (no connection)"); else dashMsg("Couldn't load the dashboard. Check the connection, then close and open it again.");
   }
 }
