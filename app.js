@@ -3187,7 +3187,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-31 zx";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-31 zy";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3960,11 +3960,11 @@ function openTimecard(off, who){
     <div class="tc-tot"><div>Today<b>${hm(list.filter(x => x.s >= new Date().setHours(0,0,0,0)).reduce((t, x) => t + len(x), 0))}</b></div><div>This week<b>${hm(total)}</b></div></div>
     ${rows || `<p style="color:#6b7385">No shifts this week.</p>`}
     <p style="font-size:12.5px;color:#6b7385;margin-top:10px">${tcWho ? "From their phone, live. The office log stays the official record." : "Shifts started and ended on this phone. The office keeps the official log."}</p>
-    <footer>${tcWho ? `<button class="btn" id="tcBack">‹ ${tcBackTo === "cards" ? "Crew Time Cards" : "Employee Hours"}</button>` : `<button class="btn" id="tcClock">⏱️ Clock</button>`}<button class="btn primary" id="tcOk">Close</button></footer>`;
+    <footer>${tcWho ? `<button class="btn" id="tcBack">‹ ${tcBackTo.person ? esc(tcBackTo.person) : tcBackTo === "cards" ? "Crew Time Cards" : "Employee Hours"}</button>` : `<button class="btn" id="tcClock">⏱️ Clock</button>`}<button class="btn primary" id="tcOk">Close</button></footer>`;
   const d = $("#dlg"); if (!d.open) d.showModal(); $("#tcOk").onclick = () => d.close();
   $("#tcPrev").onclick = () => openTimecard(tcWeek - 1); $("#tcNext").onclick = () => { if (tcWeek < 0) openTimecard(tcWeek + 1); };
   if ($("#tcClock")) $("#tcClock").onclick = () => openClock();
-  if ($("#tcBack")) $("#tcBack").onclick = () => tcBackTo === "cards" ? openTimeCards() : openEmployees();
+  if ($("#tcBack")) $("#tcBack").onclick = () => tcBackTo.person ? openPerson(tcBackTo.person, tcBackTo.back) : tcBackTo === "cards" ? openTimeCards() : openEmployees();
 }
 // ---------- Live crew time: each phone keeps tm/{its uid} current; admins watch them all ----------
 const TM = window.__TM = {docs: {}, unsub: null, beat: 0};
@@ -4221,20 +4221,113 @@ function tcPeopleEdit(){
   $("#tcpBack").onclick = () => openTimeCards();
   $("#tcpSave").onclick = async () => {
     const m = Object.assign({}, TCA.ppl);
-    P.forEach((x, i) => { m[tcKey(x)] = {g: $(`[data-pg="${i}"]`).value, p: $(`[data-pp="${i}"]`).value}; });
+    P.forEach((x, i) => { m[tcKey(x)] = {...(m[tcKey(x)] || {}), g: $(`[data-pg="${i}"]`).value, p: $(`[data-pp="${i}"]`).value}; });
     $("#tcpSave").disabled = true; $("#tcpMsg").textContent = "Saving…";
     try { await FB.db.collection("cfg").doc("people").set({m, t: Date.now()}); TCA.ppl = m; toast("👥 Saved", 2500); openTimeCards(); }
     catch(e){ $("#tcpSave").disabled = false; $("#tcpMsg").textContent = "Couldn't save. Check your signal and try again."; }
   };
 }
 let tcBackTo = "live";
+// 👤 One person's page (Manage › tap a name): profile, sign-in, contact, work, hours and phone. Rows with › can be changed.
+// Employee ID and Subcontractor sit next to Group / Position in cfg/people. Wages and emails are not kept in the app.
+function mngPeople(drs, guests){
+  const L = empPeople(), have = new Set(L.map(p => empKey(p.n)));
+  guests.forEach(g => { if (!have.has(empKey(g.name))) L.push({n: g.name + " (Other)", ck: "", kind: "guest", secs: [], tm: null, tmId: ""}); });
+  return L.map(p => { const who = p.tm || {n: p.n, g: p.kind}, m = /^(.*?)\s*\((helper|other|admin)\)\s*$/i.exec(p.n), base = (m ? m[1] : p.n).trim(), w = base.split(/\s+/); let hp = null;
+    if (/\(helper\)\s*$/i.test(p.n)) drs.forEach(d => (d.helpers || []).forEach(h => { if (!hp && empKey(h.name) === empKey(base)) hp = {h, d}; }));
+    return {n: p.n, base, first: w[0], last: w.slice(1).join(" "), tag: m ? m[2] : p.kind === "admin" ? "Admin" : "", kind: p.kind, secs: p.secs || [], who, k: tcKey(who), tmId: p.tmId, emp: p, hp,
+      dr: p.kind === "driver" ? drs.find(x => empKey(x.name) === empKey(p.n)) : null, gu: guests.find(x => empKey(x.name) === empKey(base)) && p.kind !== "driver" && p.kind !== "admin" ? guests.find(x => empKey(x.name) === empKey(base)) : null}; })
+    .sort((a, b) => a.n.localeCompare(b.n, undefined, {sensitivity: "base"}));
+}
+async function mngLoad(){
+  const [, j, g] = await Promise.all([empRoster(), adminApi("drivers.list"), adminApi("guests.list")]);
+  if (j && j.ok){ MNG.drs = j.drivers || []; SHEET_V = j.v || SHEET_V; }
+  if (g && g.ok){ MNG.guests = g.guests || []; GUEST_FREE = g.free || 0; }
+  return j;
+}
+const pplSave = (k, o) => FB.db.collection("cfg").doc("people").set({m: {[k]: o}, t: Date.now()}, {merge: true}).then(() => { TCA.ppl[k] = {...(TCA.ppl[k] || {}), ...o}; });
+// small box over the page to change one thing; save(value) returns an error message, or a function to run once the box has closed
+function personAsk(title, note, field, save){
+  const ov = mkOverlay("personAsk"); ov.style.cssText = OV_BASE + "display:flex;align-items:center;justify-content:center;padding:16px";
+  ov.innerHTML = `<form style="background:#fff;color:#1f2430;border-radius:16px;padding:18px;width:min(400px,100%);box-shadow:0 8px 30px rgba(0,0,0,.3)"><b class="pf-skip" style="font-size:18px">${esc(title)}</b>
+    ${note ? `<p style="margin:6px 0 0;font-size:14px;color:#5f6778">${esc(note)}</p>` : ""}<div class="pp-f">${field}</div><p class="pp-err" role="alert"></p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><button type="button" class="btn" style="justify-content:center">Cancel</button><button type="submit" class="btn primary" style="justify-content:center">Save</button></div></form>`;
+  const f = ov.querySelector("form"), inp = f.querySelector("[name=v]"), go = f.querySelector("[type=submit]");
+  f.querySelector("button[type=button].btn:not(.pp-gen)").onclick = () => ov.remove();
+  const gen = f.querySelector(".pp-gen"); if (gen) gen.onclick = () => { inp.value = [...crypto.getRandomValues(new Uint8Array(4))].map(v => v % 10).join(""); };
+  f.onsubmit = async e => { e.preventDefault(); if (go.disabled) return; go.disabled = true; go.textContent = "Saving…"; let er;
+    try { er = await save(inp.value.trim().replace(/\s+/g, " ")); } catch(x){ er = "Couldn't save. Check your signal and try again."; }
+    if (typeof er === "string"){ go.disabled = false; go.textContent = "Save"; f.querySelector(".pp-err").textContent = er; } else { ov.remove(); if (er) er(); } };
+  showOv(ov); inp.focus();
+}
+async function openPerson(name, back){
+  if (!ADMIN) return;
+  screenIs(openPerson, arguments, "#ppBody");
+  const d = $("#dlg"); d.classList.add("wide"); MNG.drs = MNG.drs || []; MNG.guests = MNG.guests || [];
+  if (!d.dataset.wideHook){ d.dataset.wideHook = "1"; d.addEventListener("close", () => { d.classList.remove("wide"); clearInterval(TCA.timer); }); }
+  if (!FB.db) fbStart(); tmListen(); tcPplListen();
+  $("#dlgBody").innerHTML = `<h3>👤 Employee</h3><div id="ppBody"><p>Loading…</p></div><footer><button class="btn" id="ppBack">‹ Manage employees</button></footer>`;
+  if (!d.open) d.showModal(); d.scrollTop = 0;
+  const leave = () => { TM.onChange = null; d.classList.remove("wide"); };
+  $("#ppBack").onclick = () => { TM.onChange = null; openManage(back); };
+  const find = () => mngPeople(MNG.drs, MNG.guests).find(p => empKey(p.n) === empKey(name));
+  const draw = () => {
+    const box = $("#ppBody"); if (!box || $("#personAsk")) return;
+    const p = find(); if (!p){ box.innerHTML = `<p>${esc(name)} isn't on the list any more.</p>`; return; }
+    if (p.emp.ck && FB.db) empClkListen(p.emp);
+    const now = Date.now(), st = empState(p.emp, now), x = TCA.ppl[p.k] || {}, tm = p.emp.tm, img = pfImg(p.base), lv = EMP.live[empKey(p.n)], src = p.dr || p.gu, pin = p.dr ? p.dr.pin : p.gu ? p.gu.code : p.hp ? p.hp.h.pin : "", phone = src ? src.phone : p.hp ? p.hp.h.phone : "";
+    const row = (l, v, act, html) => { const t = act ? "button" : "div"; return `<${t} ${act ? `type="button" data-pp="${act}"` : ""} class="pp-row"><span><small>${l}</small><span class="pp-v">${html || esc(v || "---")}</span></span>${act ? `<i aria-hidden="true">›</i>` : ""}</${t}>`; };
+    const card = (h, rows) => `<section><h4>${h}</h4><div class="pp-card">${rows}</div></section>`, ed = a => p.dr ? a : p.gu ? "guest" : "";
+    const runs = src && (src.runs || []).length ? accessText(src.runs, src.stops) : "";
+    box.innerHTML = `<div class="pp-top">${img ? `<img src="${img}" alt="">` : `<span class="pp-av" aria-hidden="true">${esc((p.first[0] || "") + (p.last[0] || ""))}</span>`}<div><div class="pp-name">${esc(p.base)}</div><small>${esc(tcPos(p.who))}${p.tag && p.tag !== tcPos(p.who) ? " · " + esc(p.tag) : ""}</small></div></div>
+      <div class="pp-cols"><div>
+      ${card("Profile", row("Name", p.base, ed("name")) + row("Employee ID", x.id, "id") + row("Position", tcPos(p.who), "pos") + row("Group", tcGrp(p.who), "grp") + row("Subcontractor", x.sub ? "Yes" : "No", "sub"))}
+      ${card("Login", (pin ? row("PIN", pin, ed("pin")) : row("Sign-in", p.kind === "admin" ? "Admin password" : "")) + (src ? row("Sign-in message", "📤 Send sign-in", "send") : ""))}
+      ${card("Contact", row("Phone", phone, ed("phone")))}
+      </div><div>
+      ${card("Work", row("Sections", p.secs.map(k => TC_SEC[k] || k).join(" · ")) + (p.hp ? row("Helper for", p.hp.d.name) + row("Can record work", p.hp.h.canSubmit ? "Yes" : "No, view only") : "") + (p.dr && (p.dr.helpers || []).length ? row("Helpers", p.dr.helpers.map(h => h.name + (h.canSubmit ? "" : " (view only)")).join(", ")) : "") + (src && (p.gu || p.secs.includes("snow")) ? row("Snow runs", "None assigned", p.dr ? "runs" : "guest", runs) : "") + (p.gu ? row("Access ends", p.gu.expires ? fmtWhen(p.gu.expires) : "When you end it", "guest") : ""))}
+      ${card("Hours", row("Right now", st.brk ? "☕ On break" : st.on ? "Clocked in since " + fmtClockT(st.s) : "Clocked out") + row("Today", hm(st.td)) + row("This pay week (Thu–Wed)", hm(st.wk)) + (p.tmId ? row("Time card", "🗂 Open time card", "tc") : ""))}
+      ${card("Mobile", row("Last opened the app", tm && tm.t ? fmtWhen(tm.t) : "Not yet") + row("App version", tm && tm.v) + row("Location", "Only shown while clocked in", "", st.on && lv && lv.lat && !lv.off ? `<a href="https://www.google.com/maps?q=${encodeURIComponent(lv.lat + "," + lv.lng)}" target="_blank" rel="noopener">📍 Seen ${esc(fmtClockT(lv.t))}</a>` : ""))}
+      </div></div>`;
+    const inp = (v, a) => `<input name="v" value="${esc(v || "")}" ${a || ""}>`, pick = (L, c) => `<select name="v">${L.map(v => `<option ${v === c ? "selected" : ""}>${esc(v)}</option>`).join("")}</select>`;
+    const done = t => () => { draw(); toast(t, 3500); };
+    // name, PIN and phone live in the office sheet; their runs and sections stay as they are
+    const basic = async ch => { const r = await adminApi("drivers.saveBasic", {section: p.secs[0] || "snow", driver: {id: p.dr.id, name: p.dr.name, pin: p.dr.pin, phone: p.dr.phone, ...ch}});
+      if (!r || !r.ok) return r && r.error === "pin taken" ? "Someone else already has that PIN." : r && r.error === "bad pin format" ? "PINs are 4 numbers, e.g. 4821." : "Couldn't save: " + apiErr(r);
+      Object.assign(p.dr, ch); await mngLoad(); };
+    const A = {
+      name: () => personAsk("Name", "Changes it everywhere they work.", inp(p.dr.name, 'maxlength="60" autocapitalize="words"'), async v => { if (!v) return "Type their name.";
+        const er = await basic({name: v}); if (er) return er;
+        if (Object.keys(x).length && tcKey(v) !== p.k) try { await pplSave(tcKey(v), {...x}); } catch(e){ name = v; SCREEN.args = [v, back]; return done("Name saved, but check their group and position."); }
+        name = v; SCREEN.args = [v, back]; return done(v + " saved"); }),
+      id: () => personAsk("Employee ID", "", inp(x.id, 'maxlength="30"'), async v => { await pplSave(p.k, {id: v}); return done("Employee ID saved"); }),
+      pos: () => personAsk("Position", "", pick(TC_POSS, tcPos(p.who)), async v => { await pplSave(p.k, {p: v}); return done("Position saved"); }),
+      grp: () => personAsk("Group", "", pick(TC_GRPS, tcGrp(p.who)), async v => { await pplSave(p.k, {g: v}); return done("Group saved"); }),
+      sub: () => personAsk("Subcontractor", "", pick(["No", "Yes"], x.sub ? "Yes" : "No"), async v => { await pplSave(p.k, {sub: v === "Yes"}); return done("Saved"); }),
+      pin: () => personAsk("PIN", "The old PIN stops working, so send them the new one.", inp(p.dr.pin, 'inputmode="numeric" maxlength="4" autocomplete="off"') + `<button type="button" class="btn pp-gen">🎲 New</button>`, async v => {
+        if (!/^\d{4}$/.test(v)) return "PINs are 4 numbers, e.g. 4821."; const er = await basic({pin: v}); if (er) return er; return done("PIN saved. Tap Send sign-in to text it to them."); }),
+      phone: () => personAsk("Phone", "Used to text their sign-in.", inp(p.dr.phone, 'type="tel" inputmode="tel" maxlength="20"'), async v => { if (v && String(v).replace(/\D/g, "").replace(/^1(?=\d{10}$)/, "").length !== 10) return "Type a 10-digit phone number."; const er = await basic({phone: v}); if (er) return er; return done("Phone saved"); }),
+      send: () => { leave(); SHARE_CTX = {lists: sharedLists(src.runs || [], src.stops || {}), link: HOSTED, pin, name: src.name, phone: src.phone}; openShareDialog(); },
+      runs: () => { leave(); DV_SEC = "snow"; DV_TAB = "drivers"; editAccess("driver", p.dr); },
+      guest: () => { leave(); DV_SEC = DV_TAB = "guests"; editAccess("guest", p.gu); },
+      tc: () => { leave(); tcBackTo = {person: p.n, back}; openTimecard(undefined, p.tmId); }
+    };
+    box.querySelectorAll("[data-pp]").forEach(b => b.onclick = () => { if (/^(id|pos|grp|sub)$/.test(b.dataset.pp) && !FB.db) return toast("Still connecting… try again in a moment.", 3000); A[b.dataset.pp](); });
+  };
+  TM.onChange = () => { if (d.open && $("#ppBody")) draw(); };
+  if (find() && TCA.pplOk) draw();
+  empLive().then(() => { if ($("#ppBody") && find()) draw(); });
+  const j = await mngLoad(); if (!$("#ppBody")) return;
+  if (!j || !j.ok) toast("Couldn't load the latest details: " + apiErr(j), 4000);
+  draw();
+}
 // 📋 Manage (Employees): everyone in one table with their Position and Employee Group, plus search, filters and
 // changing several people at once. Only the changed field of the changed people is written, so two admins don't undo each other.
-const MNG = {q: "", grp: "", pos: "", sec: "", pick: new Set()};
+const MNG = {drs: null, guests: null, q: "", grp: "", pos: "", sec: "", pick: new Set()};
 async function openManage(back){
   if (!ADMIN) return;
   screenIs(openManage, arguments, "#mngList");
-  const d = $("#dlg"); let guests = [], drs = [], loaded = false, all = [];
+  const d = $("#dlg"); let loaded = false, all = [];
   d.classList.add("wide");
   if (!d.dataset.wideHook){ d.dataset.wideHook = "1"; d.addEventListener("close", () => { d.classList.remove("wide"); clearInterval(TCA.timer); }); }
   if (!FB.db) fbStart(); tmListen(); tcPplListen();
@@ -4255,12 +4348,7 @@ async function openManage(back){
   if (!d.open) d.showModal();
   const msg = t => { if ($("#mngMsg")) $("#mngMsg").textContent = t; };
   const leave = () => { TM.onChange = null; MNG.pick.clear(); d.classList.remove("wide"); };
-  const people = () => { const L = empPeople(), have = new Set(L.map(p => empKey(p.n)));
-    guests.forEach(g => { if (!have.has(empKey(g.name))) L.push({n: g.name + " (Other)", kind: "guest", secs: [], tm: null, tmId: ""}); });
-    return L.map(p => { const who = p.tm || {n: p.n, g: p.kind}, m = /^(.*?)\s*\((helper|other|admin)\)\s*$/i.exec(p.n), w = (m ? m[1] : p.n).trim().split(/\s+/);
-      return {n: p.n, first: w[0], last: w.slice(1).join(" "), tag: m ? m[2] : p.kind === "admin" ? "Admin" : "", secs: p.secs || [], who, k: tcKey(who), tmId: p.tmId,
-        dr: p.kind === "driver" ? drs.find(x => empKey(x.name) === empKey(p.n)) : null, gu: p.kind === "guest" ? guests.find(x => empKey(x.name) === empKey(p.n)) : null}; })
-      .sort((a, b) => a.n.localeCompare(b.n, undefined, {sensitivity: "base"})); };
+  const people = () => mngPeople(MNG.drs || [], MNG.guests || []);
   const save = async (ps, f, v) => {
     msg("Saving…");
     const m = {}; ps.forEach(p => { m[p.k] = {[f]: v}; });
@@ -4299,12 +4387,13 @@ async function openManage(back){
     box.innerHTML = !L.length ? `<p>No employees match.</p>` : `<table class="mng-t"><thead><tr><th class="c"><input type="checkbox" id="mngAll" aria-label="Select everyone shown" ${L.every(p => MNG.pick.has(p.k)) ? "checked" : ""}></th><th class="m"></th><th>First Name</th><th>Last Name</th><th>Position</th><th>Group</th><th class="s">Section</th></tr></thead><tbody>${L.map((p, i) => `<tr>
       <td class="c"><input type="checkbox" data-mc="${i}" aria-label="Select ${esc(p.n)}" ${MNG.pick.has(p.k) ? "checked" : ""}></td>
       <td class="m"><button type="button" class="mng-more" data-mm="${i}" aria-label="More for ${esc(p.n)}">⋮</button></td>
-      <td class="f">${esc(p.first)}${p.tag ? ` <small>${esc(p.tag)}</small>` : ""}</td><td class="l">${esc(p.last)}</td>
+      <td class="f"><button type="button" class="mng-name" data-mn="${i}" aria-label="Open ${esc(p.n)}">${esc(p.first)}</button>${p.tag ? ` <small>${esc(p.tag)}</small>` : ""}</td><td class="l">${p.last ? `<button type="button" class="mng-name" data-mn="${i}" tabindex="-1" aria-hidden="true">${esc(p.last)}</button>` : ""}</td>
       <td class="p">${sel(p, i, "p", TC_POSS, tcPos(p.who))}</td><td class="g">${sel(p, i, "g", TC_GRPS, tcGrp(p.who))}</td>
       <td class="s">${p.secs.map(k => esc(TC_SEC[k] || k)).join("<br>") || "—"}</td></tr>`).join("")}</tbody></table>`;
     box.scrollTop = top; bulk();
     box.querySelectorAll("[data-mf]").forEach(s => s.onchange = () => save([L[+s.dataset.mi]], s.dataset.mf, s.value));
     box.querySelectorAll("[data-mc]").forEach(c => c.onchange = () => { const k = L[+c.dataset.mc].k; if (c.checked) MNG.pick.add(k); else MNG.pick.delete(k); bulk(); $("#mngAll").checked = L.every(p => MNG.pick.has(p.k)); });
+    box.querySelectorAll("[data-mn]").forEach(b => b.onclick = () => { leave(); openPerson(L[+b.dataset.mn].n, back); });
     box.querySelectorAll("[data-mm]").forEach(b => b.onclick = () => menu(b, L[+b.dataset.mm]));
     if ($("#mngAll")) $("#mngAll").onchange = e => { L.forEach(p => e.target.checked ? MNG.pick.add(p.k) : MNG.pick.delete(p.k)); draw(true); };
   };
@@ -4316,10 +4405,8 @@ async function openManage(back){
   $("#mngBack").onclick = () => { leave(); openDrivers(back || "snow"); };
   TM.onChange = () => { if (d.open && $("#mngList")) draw(); };
   setTimeout(() => { if ($("#mngList") && !TCA.pplOk) msg("Still connecting to live data. Check your signal if this doesn't load."); }, 12000);
-  const [, j, g] = await Promise.all([empRoster(), adminApi("drivers.list"), adminApi("guests.list")]);
-  if (!$("#mngList")) return;
-  if (j && j.ok){ drs = j.drivers || []; SHEET_V = j.v || SHEET_V; } else msg("Couldn't load the full employee list: " + apiErr(j));
-  if (g && g.ok){ guests = g.guests || []; GUEST_FREE = g.free || 0; }
+  const j = await mngLoad(); if (!$("#mngList")) return;
+  if (!j || !j.ok) msg("Couldn't load the full employee list: " + apiErr(j));
   loaded = true; draw(true);
 }
 // ---------- ⚡ Live dashboard (admins): today's log straight from Firebase, updates the moment work is sent ----------
