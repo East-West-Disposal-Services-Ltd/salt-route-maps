@@ -1073,5 +1073,6 @@ body.helperlook .donebtn:not(.vscopebtn):not(.spotb),body.helperlook .svcbtn,bod
 
 /* ✕ Close: bold, top-right corner on both dashboards */
 .ldp-head{padding-right:120px!important}
-.ldp-x{width:auto!important;padding:0 14px!important;font:800 16px system-ui!important;white-space:nowrap;gap:4px}
-#dashTop{justify-content:flex-end} #dashClose{font-weight:800!important;order:2} #dashLive{order:1}
+.ldp-x{width:auto!important;height:42px!important;padding:0 16px!important;font:900 16px system-ui!important;letter-spacing:.3px;white-space:nowrap;gap:4px;background:#d93025!important;color:#fff!important;border:2.5px solid #fff!important;border-radius:12px!important;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.ldp-x:hover{background:#b3261e!important}
+#dashTop{justify-content:flex-end} #dashClose{order:2;background:#d93025!important;color:#fff!important;border:2.5px solid #fff!important;font-weight:900!important;box-shadow:0 2px 8px rgba(0,0,0,.35)} #dashLive{order:1}

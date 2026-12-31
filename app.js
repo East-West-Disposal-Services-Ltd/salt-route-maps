@@ -3266,7 +3266,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-31 zt";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-31 zu";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -3746,7 +3746,10 @@ async function openDash(){
           + "header.top nav.views>*,header.top div.controls>*{margin:0!important}"
           + "header.top .brand div:has(>button),header.top .brand nav{gap:10px!important;flex-wrap:wrap}"
           + "header.top{position:relative!important;padding-right:130px!important}"
-          + "#ewClose{position:absolute!important;top:12px!important;right:12px!important;margin:0!important;font-weight:800!important;z-index:5;white-space:nowrap}";
+          + "#ewClose{position:absolute!important;top:10px!important;right:12px!important;margin:0!important;z-index:5;white-space:nowrap;"
+          + "background:#d93025!important;color:#fff!important;border:2.5px solid #fff!important;border-radius:12px!important;padding:8px 16px!important;"
+          + "font:900 16px/1.1 system-ui,sans-serif!important;letter-spacing:.3px;box-shadow:0 2px 8px rgba(0,0,0,.35)!important;cursor:pointer}"
+          + "#ewClose:hover{background:#b3261e!important}";
         doc.head.appendChild(st); } } catch(e){}
       try { const doc = $("#dashFrame").contentDocument, rb = doc && [...doc.querySelectorAll("button")].find(b => b.textContent.trim() === "Refresh");
         if (rb && !doc.getElementById("ewClose")){ const c = rb.cloneNode(false); c.id = "ewClose"; c.type = "button"; c.textContent = "✕ Close"; c.title = "Close the dashboard";
