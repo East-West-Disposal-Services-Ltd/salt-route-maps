@@ -3187,7 +3187,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-31 zy";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-31 zz";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -4260,6 +4260,16 @@ function personAsk(title, note, field, save){
     if (typeof er === "string"){ go.disabled = false; go.textContent = "Save"; f.querySelector(".pp-err").textContent = er; } else { ov.remove(); if (er) er(); } };
   showOv(ov); inp.focus();
 }
+// someone's runs as short grouped lists: "SALT KUBOTA BAY ST 2026-27" shows as "Bay St" under Salt · Kubota
+function personRuns(ids, stops){
+  const nice = t => t.replace(/[A-Z][A-Z']*/g, w => w.length > 2 && !/[AEIOUY]/.test(w) ? w : w[0] + w.slice(1).toLowerCase());
+  const G = [["Salt", /^SALT\s+(?!KUBOTA\b)/i], ["Salt · Kubota", /^SALT\s+KUBOTA\s+/i], ["Plow only", /^PLOW\s+ONLY\s+/i], ["Other runs", /^/]].map(([h, re]) => ({h, re, L: []}));
+  const yr = [...new Set(ids.map(id => (/\b(20\d\d-\d\d)\s*$/.exec(runName(id)) || [])[1] || ""))], one = yr.length === 1 ? yr[0] : "";
+  ids.forEach(id => { const full = one ? runName(id).replace(/\s*20\d\d-\d\d\s*$/, "") : runName(id), g = G.find(x => x.re.test(full)), l = getList(id), pick = stops && stops[id];
+    g.L.push({n: g.h === "Other runs" ? full : nice(full.replace(g.re, "")), part: pick && l ? `${pick.length} of ${stopCount(l)} stops` : ""}); });
+  return `<span class="pp-sum">${ids.length} run${ids.length === 1 ? "" : "s"}${one ? " · " + one + " season" : ""}</span>` + G.filter(g => g.L.length).map(g => `<span class="pp-rg"><span class="pp-rh">${g.h} <span>${g.L.length}</span></span><span class="pp-rl">${
+    g.L.sort((a, b) => a.n.localeCompare(b.n, undefined, {numeric: true, sensitivity: "base"})).map(r => `<span>${esc(r.n)}${r.part ? `<em>${r.part}</em>` : ""}</span>`).join("")}</span></span>`).join("");
+}
 async function openPerson(name, back){
   if (!ADMIN) return;
   screenIs(openPerson, arguments, "#ppBody");
@@ -4278,7 +4288,7 @@ async function openPerson(name, back){
     const now = Date.now(), st = empState(p.emp, now), x = TCA.ppl[p.k] || {}, tm = p.emp.tm, img = pfImg(p.base), lv = EMP.live[empKey(p.n)], src = p.dr || p.gu, pin = p.dr ? p.dr.pin : p.gu ? p.gu.code : p.hp ? p.hp.h.pin : "", phone = src ? src.phone : p.hp ? p.hp.h.phone : "";
     const row = (l, v, act, html) => { const t = act ? "button" : "div"; return `<${t} ${act ? `type="button" data-pp="${act}"` : ""} class="pp-row"><span><small>${l}</small><span class="pp-v">${html || esc(v || "---")}</span></span>${act ? `<i aria-hidden="true">›</i>` : ""}</${t}>`; };
     const card = (h, rows) => `<section><h4>${h}</h4><div class="pp-card">${rows}</div></section>`, ed = a => p.dr ? a : p.gu ? "guest" : "";
-    const runs = src && (src.runs || []).length ? accessText(src.runs, src.stops) : "";
+    const runs = src && (src.runs || []).length ? personRuns(src.runs, src.stops) : "";
     box.innerHTML = `<div class="pp-top">${img ? `<img src="${img}" alt="">` : `<span class="pp-av" aria-hidden="true">${esc((p.first[0] || "") + (p.last[0] || ""))}</span>`}<div><div class="pp-name">${esc(p.base)}</div><small>${esc(tcPos(p.who))}${p.tag && p.tag !== tcPos(p.who) ? " · " + esc(p.tag) : ""}</small></div></div>
       <div class="pp-cols"><div>
       ${card("Profile", row("Name", p.base, ed("name")) + row("Employee ID", x.id, "id") + row("Position", tcPos(p.who), "pos") + row("Group", tcGrp(p.who), "grp") + row("Subcontractor", x.sub ? "Yes" : "No", "sub"))}
