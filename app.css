@@ -228,7 +228,7 @@
   .pp-row>span:has(.pp-rg){flex:1} .pp-sum{display:block;font-weight:600} .pp-rg{display:block;margin-top:12px}
   .pp-rh{display:block;font-size:13px;font-weight:700;color:#1f4fb4;padding-bottom:4px;border-bottom:1px solid var(--line)} .pp-rh span{font-weight:400;color:#5f6778}
   .pp-rl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px} .pp-rl>span{font-size:15px;line-height:1.35;padding:6px 0;border-bottom:1px solid #eef1f6} .pp-rl em{display:block;font-style:normal;font-size:13px;color:#a05a00}
-  @media(max-width:760px){.pp-cols{grid-template-columns:minmax(0,1fr)}}
+  @media(max-width:760px){.pp-cols{grid-template-columns:minmax(0,1fr)} .pp-row2>:last-child{order:-1}}
   #mngMsg{min-height:20px;margin:0;padding:8px 0;font-size:14px}
   @media(max-width:760px){.mng{grid-template-columns:minmax(0,1fr)} .mng-filt{order:-1;border:0;padding:0;display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px} .mng-filt .tcf-h{display:none} .mng-filt .tcf-clear{grid-column:1/-1;padding:2px}
     .mng-t thead,.mng-t td.s{display:none} .mng-t tr{display:grid;grid-template-columns:30px 36px minmax(0,1fr) minmax(0,1fr);align-items:center;border-bottom:1px solid var(--line);padding:6px 0} .mng-t td{border:0;padding:4px 6px 4px 0} .mng-t td.p{grid-column:1/4} .mng-t td.g{grid-column:4} .mng-t td.f{font-weight:600} .mng-t select{width:100%}}

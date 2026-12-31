@@ -3187,7 +3187,7 @@ function runLeft(etaToStop){
 }
 
 // ---------- "New version available": check the website every few minutes, offer a one-tap reload ----------
-const APP_VER = "2026-12-31 zz";   // keep in step with the version shown in ☰ (the check reads that line from the website)
+const APP_VER = "2026-12-31 zza";   // keep in step with the version shown in ☰ (the check reads that line from the website)
 let verBusy = false, verShown = false;
 async function checkUpdate(){
   if (verBusy || verShown || !/^https?:$/.test(location.protocol) || !navigator.onLine) return; verBusy = true;
@@ -4296,8 +4296,10 @@ async function openPerson(name, back){
       ${card("Contact", row("Phone", phone, ed("phone")))}
       </div><div>
       ${card("Work", row("Sections", p.secs.map(k => TC_SEC[k] || k).join(" · ")) + (p.hp ? row("Helper for", p.hp.d.name) + row("Can record work", p.hp.h.canSubmit ? "Yes" : "No, view only") : "") + (p.dr && (p.dr.helpers || []).length ? row("Helpers", p.dr.helpers.map(h => h.name + (h.canSubmit ? "" : " (view only)")).join(", ")) : "") + (src && (p.gu || p.secs.includes("snow")) ? row("Snow runs", "None assigned", p.dr ? "runs" : "guest", runs) : "") + (p.gu ? row("Access ends", p.gu.expires ? fmtWhen(p.gu.expires) : "When you end it", "guest") : ""))}
-      ${card("Hours", row("Right now", st.brk ? "☕ On break" : st.on ? "Clocked in since " + fmtClockT(st.s) : "Clocked out") + row("Today", hm(st.td)) + row("This pay week (Thu–Wed)", hm(st.wk)) + (p.tmId ? row("Time card", "🗂 Open time card", "tc") : ""))}
+      </div></div><div class="pp-cols pp-row2"><div>
       ${card("Mobile", row("Last opened the app", tm && tm.t ? fmtWhen(tm.t) : "Not yet") + row("App version", tm && tm.v) + row("Location", "Only shown while clocked in", "", st.on && lv && lv.lat && !lv.off ? `<a href="https://www.google.com/maps?q=${encodeURIComponent(lv.lat + "," + lv.lng)}" target="_blank" rel="noopener">📍 Seen ${esc(fmtClockT(lv.t))}</a>` : ""))}
+      </div><div>
+      ${card("Hours", row("Right now", st.brk ? "☕ On break" : st.on ? "Clocked in since " + fmtClockT(st.s) : "Clocked out") + row("Today", hm(st.td)) + row("This pay week (Thu–Wed)", hm(st.wk)) + (p.tmId ? row("Time card", "🗂 Open time card", "tc") : ""))}
       </div></div>`;
     const inp = (v, a) => `<input name="v" value="${esc(v || "")}" ${a || ""}>`, pick = (L, c) => `<select name="v">${L.map(v => `<option ${v === c ? "selected" : ""}>${esc(v)}</option>`).join("")}</select>`;
     const done = t => () => { draw(); toast(t, 3500); };
